@@ -141,10 +141,17 @@ fn assert_release_workflow_invariants(workflow_path: &Path, content: &str) {
         }
 
         if in_publish_job {
-            if trimmed == "needs: build" {
-                publish_needs_build = true;
-            } else if trimmed == "if: startsWith(github.ref, 'refs/tags/v')" {
-                publish_tag_gate = true;
+            let is_job_key = raw_line.starts_with("    ")
+                && raw_line
+                    .as_bytes()
+                    .get(4)
+                    .is_some_and(|b| !b.is_ascii_whitespace());
+            if is_job_key {
+                if trimmed == "needs: build" {
+                    publish_needs_build = true;
+                } else if trimmed == "if: startsWith(github.ref, 'refs/tags/v')" {
+                    publish_tag_gate = true;
+                }
             }
         }
     }
@@ -250,6 +257,22 @@ fn ci_parity_release_workflow_check_handles_crlf_line_endings() {
     assert_release_workflow_invariants(&release_path, &crlf_content);
 }
 
+fn assert_panics_with<F: FnOnce() + std::panic::UnwindSafe>(f: F, expected_substring: &str) {
+    let err = std::panic::catch_unwind(f)
+        .expect_err("expected panic from assert_release_workflow_invariants");
+    let msg = if let Some(s) = err.downcast_ref::<&str>() {
+        (*s).to_owned()
+    } else if let Some(s) = err.downcast_ref::<String>() {
+        s.clone()
+    } else {
+        panic!("unexpected non-string panic payload");
+    };
+    assert!(
+        msg.contains(expected_substring),
+        "expected panic message to contain `{expected_substring}`, got: `{msg}`"
+    );
+}
+
 #[test]
 fn ci_parity_release_workflow_check_rejects_missing_or_reordered_publish_job() {
     let synthetic_path = Path::new("synthetic-release.yml");
@@ -268,12 +291,25 @@ fn ci_parity_release_workflow_check_rejects_missing_or_reordered_publish_job() {
     ]
     .join("\r\n");
 
-    let reordered_result = std::panic::catch_unwind(|| {
-        assert_release_workflow_invariants(synthetic_path, &reordered_crlf);
-    });
-    assert!(
-        reordered_result.is_err(),
-        "expected panic when `publish:` precedes `build:`"
+    assert_panics_with(
+        || assert_release_workflow_invariants(synthetic_path, &reordered_crlf),
+        "must define `publish:` after `build:`",
+    );
+
+    let missing_publish_crlf = [
+        "name: Release",
+        "jobs:",
+        "  build:",
+        "    # x86_64-unknown-linux-gnu aarch64-apple-darwin x86_64-pc-windows-msvc",
+        "    # ${GITHUB_REF_NAME//\\//-}",
+        "    # $env:GITHUB_REF_NAME -replace '/', '-'",
+        "",
+    ]
+    .join("\r\n");
+
+    assert_panics_with(
+        || assert_release_workflow_invariants(synthetic_path, &missing_publish_crlf),
+        "missing `publish:` job under `jobs:`",
     );
 
     let missing_needs_crlf = [
@@ -289,12 +325,36 @@ fn ci_parity_release_workflow_check_rejects_missing_or_reordered_publish_job() {
     ]
     .join("\r\n");
 
-    let missing_needs_result = std::panic::catch_unwind(|| {
-        assert_release_workflow_invariants(synthetic_path, &missing_needs_crlf);
-    });
-    assert!(
-        missing_needs_result.is_err(),
-        "expected panic when `publish:` omits `needs: build`"
+    assert_panics_with(
+        || assert_release_workflow_invariants(synthetic_path, &missing_needs_crlf),
+        "`publish` job must declare `needs: build`",
+    );
+}
+
+#[test]
+fn ci_parity_release_workflow_check_rejects_step_level_publish_gate() {
+    let synthetic_path = Path::new("synthetic-release.yml");
+
+    let step_level_gate_crlf = [
+        "name: Release",
+        "jobs:",
+        "  build:",
+        "    # x86_64-unknown-linux-gnu aarch64-apple-darwin x86_64-pc-windows-msvc",
+        "    # ${GITHUB_REF_NAME//\\//-}",
+        "    # $env:GITHUB_REF_NAME -replace '/', '-'",
+        "  publish:",
+        "    needs: build",
+        "    steps:",
+        "      - name: Publish GitHub Release",
+        "        if: startsWith(github.ref, 'refs/tags/v')",
+        "        run: echo publish",
+        "",
+    ]
+    .join("\r\n");
+
+    assert_panics_with(
+        || assert_release_workflow_invariants(synthetic_path, &step_level_gate_crlf),
+        "`publish` job must gate on `if: startsWith(github.ref, 'refs/tags/v')`",
     );
 }
 

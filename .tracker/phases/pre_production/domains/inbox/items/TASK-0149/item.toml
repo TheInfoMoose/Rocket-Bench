@@ -4,17 +4,22 @@ schema_version = 2
 id = "TASK-0149"
 type = "task"
 title = "scripts"
-status = "open"
+status = "closed"
 severity = "medium"
 scope_ref = "inbox"
 created_at = "2026-12-01T14:17:34Z"
-updated_at = "2026-12-01T14:17:34Z"
+updated_at = "2026-12-01T14:25:29Z"
 source_ref = "STEP 25B"
 
 [effort]
-logged_time_minutes = 0
+logged_time_minutes = 3
 iteration_count = 1
+last_timer_session = "TASK-0149@2026-12-01T14:22:08Z"
 
 [history]
 recurrence_count = 0
-previous_fixes = []
+
+[[history.previous_fixes]]
+date = "2026-12-01"
+commit = "08822ac"
+summary = "STEP 25B: Parse NUL-Delimited `git status -z` in `scripts/phased-step.sh` `fingerprint()` (phased check PASS)"

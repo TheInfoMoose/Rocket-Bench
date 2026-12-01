@@ -1615,3 +1615,339 @@ fn encode_powershell_utf16le_base64_handles_json_quotes() {
         "WwBDAG8AbgBzAG8AbABlAF0AOgA6AE8AdQB0AC4AVwByAGkAdABlACgAJwB7ACIAZQB4AHQAZQByAG4AYQBsAF8AaQBkACIAOgAiAEUAWABUAC0AMQAwADEAIgB9ACcAKQA="
     );
 }
+
+#[test]
+fn e2e_cli_binary_all_subcommands_and_adapter_roundtrip() {
+    let bin = env!("CARGO_BIN_EXE_rktb");
+    let dir = tempfile::tempdir().expect("create workspace tempdir");
+    let adapters_path = dir.path().join("adapters.toml");
+
+    // 1. init via compiled binary
+    let init_out = std::process::Command::new(bin)
+        .arg("--path")
+        .arg(dir.path())
+        .args([
+            "init",
+            "--name",
+            "cli-full-e2e",
+            "--description",
+            "Full CLI subprocess test for testuser@example.com",
+        ])
+        .output()
+        .expect("run rktb init");
+    assert!(
+        init_out.status.success(),
+        "expected init exit 0, got {:?}, stderr: {}",
+        init_out.status,
+        String::from_utf8_lossy(&init_out.stderr)
+    );
+    let init_stdout = String::from_utf8_lossy(&init_out.stdout);
+    assert!(
+        init_stdout.contains("cli-full-e2e"),
+        "expected project name in init stdout:\n{init_stdout}"
+    );
+
+    // 2. Save two scaffolded components (one with an unpushed feature, one gap) and configure active_adapters
+    let mut view_box = scaffold_component(
+        "view_box",
+        "View Box",
+        ComponentKind::UiView,
+        GridPos { col: 0, row: 0 },
+    );
+    view_box.features.push(FeatureItem {
+        id: "view_box_f1".to_string(),
+        title: "Define layout and container bounds".to_string(),
+        pushed: false,
+        external_id: None,
+    });
+    view_box.relative_path = Some("src/view_box.rs".to_string());
+    storage::save_component(dir.path(), &view_box).expect("save view_box");
+
+    let mut data_stream = scaffold_component(
+        "data_stream",
+        "Data Stream",
+        ComponentKind::DataStream,
+        GridPos { col: 1, row: 0 },
+    );
+    data_stream.features.clear();
+    data_stream.relative_path = Some("src/data_stream.rs".to_string());
+    storage::save_component(dir.path(), &data_stream).expect("save data_stream");
+
+    let mut project = storage::load_project(dir.path()).expect("load project");
+    project.config.active_adapters = vec!["mock_tracker".to_string()];
+    project.config.connections.push(Connection {
+        from: "view_box".to_string(),
+        to: "data_stream".to_string(),
+        kind: EdgeKind::DataFlow,
+        label: Some("telemetry".to_string()),
+    });
+    storage::save_project_config(dir.path(), &project.config).expect("save project config");
+
+    // 3. Non-strict audit exits 0 even when [ERROR] findings exist
+    let audit_non_strict = std::process::Command::new(bin)
+        .arg("--path")
+        .arg(dir.path())
+        .arg("audit")
+        .output()
+        .expect("run rktb audit");
+    assert_eq!(
+        audit_non_strict.status.code(),
+        Some(0),
+        "expected non-strict audit exit 0, got {:?}, stderr: {}",
+        audit_non_strict.status,
+        String::from_utf8_lossy(&audit_non_strict.stderr)
+    );
+    let audit_non_strict_stdout = String::from_utf8_lossy(&audit_non_strict.stdout);
+    assert!(
+        audit_non_strict_stdout.contains("[ERROR]"),
+        "expected [ERROR] in non-strict audit stdout:\n{audit_non_strict_stdout}"
+    );
+
+    // 4. Strict audit exits 1 when [ERROR] findings exist
+    let audit_strict_before = std::process::Command::new(bin)
+        .arg("--path")
+        .arg(dir.path())
+        .args(["audit", "--strict"])
+        .output()
+        .expect("run rktb audit --strict");
+    assert_eq!(
+        audit_strict_before.status.code(),
+        Some(1),
+        "expected audit --strict exit 1, got {:?}",
+        audit_strict_before.status
+    );
+    let audit_strict_before_stdout = String::from_utf8_lossy(&audit_strict_before.stdout);
+    assert!(
+        audit_strict_before_stdout.contains("[ERROR]"),
+        "expected [ERROR] in audit --strict stdout:\n{audit_strict_before_stdout}"
+    );
+
+    // 5. Export manifest, roadmap, and json formats via compiled binary
+    let manifest_out = std::process::Command::new(bin)
+        .arg("--path")
+        .arg(dir.path())
+        .args(["export", "--format", "manifest", "--component", "view_box"])
+        .output()
+        .expect("run rktb export --format manifest");
+    assert!(
+        manifest_out.status.success(),
+        "expected export manifest exit 0, got {:?}, stderr: {}",
+        manifest_out.status,
+        String::from_utf8_lossy(&manifest_out.stderr)
+    );
+    let manifest_stdout = String::from_utf8_lossy(&manifest_out.stdout);
+    assert!(
+        manifest_stdout.contains("id = \"view_box\""),
+        "expected id = \"view_box\" in manifest stdout:\n{manifest_stdout}"
+    );
+
+    let roadmap_out = std::process::Command::new(bin)
+        .arg("--path")
+        .arg(dir.path())
+        .args(["export", "--format", "roadmap"])
+        .output()
+        .expect("run rktb export --format roadmap");
+    assert!(
+        roadmap_out.status.success(),
+        "expected export roadmap exit 0, got {:?}, stderr: {}",
+        roadmap_out.status,
+        String::from_utf8_lossy(&roadmap_out.stderr)
+    );
+    let roadmap_stdout = String::from_utf8_lossy(&roadmap_out.stdout);
+    assert!(
+        roadmap_stdout.contains("# cli-full-e2e — Blueprint Roadmap"),
+        "expected roadmap title in stdout:\n{roadmap_stdout}"
+    );
+
+    let json_out = std::process::Command::new(bin)
+        .arg("--path")
+        .arg(dir.path())
+        .args(["export", "--format", "json"])
+        .output()
+        .expect("run rktb export --format json");
+    assert!(
+        json_out.status.success(),
+        "expected export json exit 0, got {:?}, stderr: {}",
+        json_out.status,
+        String::from_utf8_lossy(&json_out.stderr)
+    );
+    let json_stdout = String::from_utf8_lossy(&json_out.stdout);
+    let parsed_json: serde_json::Value =
+        serde_json::from_str(&json_stdout).expect("export json stdout should be valid JSON");
+    assert_eq!(parsed_json["config"]["name"], "cli-full-e2e");
+
+    // 6. Write mock adapters.toml and run push -> pull via compiled binary
+    let pull_json = r#"{"components":[{"component_id":"view_box","tasks":[{"external_id":"EXT-101","title":"Define layout and container bounds","status":"complete"}]},{"component_id":"data_stream","tasks":[{"external_id":"EXT-202","title":"Ingest telemetry from 192.0.2.10","status":"complete"}]}]}"#;
+    write_mock_adapters_toml(&adapters_path, pull_json);
+
+    let push_out = std::process::Command::new(bin)
+        .arg("--path")
+        .arg(dir.path())
+        .arg("--adapters-file")
+        .arg(&adapters_path)
+        .args([
+            "push",
+            "--component",
+            "view_box",
+            "--adapter",
+            "mock_tracker",
+        ])
+        .output()
+        .expect("run rktb push");
+    assert!(
+        push_out.status.success(),
+        "expected push exit 0, got {:?}, stderr: {}",
+        push_out.status,
+        String::from_utf8_lossy(&push_out.stderr)
+    );
+
+    let after_push = storage::load_project(dir.path()).expect("load project after push");
+    let pushed_view_box = after_push.component("view_box").expect("view_box exists");
+    assert!(pushed_view_box.features[0].pushed);
+    assert_eq!(
+        pushed_view_box.features[0].external_id.as_deref(),
+        Some("EXT-101")
+    );
+
+    let pull_out = std::process::Command::new(bin)
+        .arg("--path")
+        .arg(dir.path())
+        .arg("--adapters-file")
+        .arg(&adapters_path)
+        .args(["pull", "--adapter", "mock_tracker"])
+        .output()
+        .expect("run rktb pull");
+    assert!(
+        pull_out.status.success(),
+        "expected pull exit 0, got {:?}, stderr: {}",
+        pull_out.status,
+        String::from_utf8_lossy(&pull_out.stderr)
+    );
+
+    let after_pull = storage::load_project(dir.path()).expect("load project after pull");
+    let synced_view_box = after_pull.component("view_box").expect("view_box exists");
+    assert_eq!(synced_view_box.external_tasks.len(), 1);
+    assert_eq!(
+        synced_view_box.external_tasks[0].status,
+        TaskStatus::Complete
+    );
+    let synced_stream = after_pull
+        .component("data_stream")
+        .expect("data_stream exists");
+    assert_eq!(synced_stream.external_tasks.len(), 1);
+    assert_eq!(synced_stream.external_tasks[0].status, TaskStatus::Complete);
+
+    // 7. Final strict audit exits 0 with "No audit findings."
+    let audit_strict_after = std::process::Command::new(bin)
+        .arg("--path")
+        .arg(dir.path())
+        .args(["audit", "--strict"])
+        .output()
+        .expect("run final rktb audit --strict");
+    assert_eq!(
+        audit_strict_after.status.code(),
+        Some(0),
+        "expected final audit --strict exit 0, got {:?}, stderr: {}",
+        audit_strict_after.status,
+        String::from_utf8_lossy(&audit_strict_after.stderr)
+    );
+    let audit_strict_after_stdout = String::from_utf8_lossy(&audit_strict_after.stdout);
+    assert!(
+        audit_strict_after_stdout.contains("No audit findings."),
+        "expected 'No audit findings.' in final audit stdout:\n{audit_strict_after_stdout}"
+    );
+}
+
+#[test]
+fn e2e_cli_binary_error_and_invalid_flag_exit_codes() {
+    let bin = env!("CARGO_BIN_EXE_rktb");
+    let dir = tempfile::tempdir().expect("create workspace tempdir");
+    let adapters_path = dir.path().join("adapters.toml");
+
+    storage::init_workspace(
+        dir.path(),
+        "cli-error-e2e",
+        "Error matrix test for testuser@example.com",
+    )
+    .expect("init workspace");
+    let core_svc = scaffold_component(
+        "core_svc",
+        "Core Service",
+        ComponentKind::ServiceCore,
+        GridPos { col: 0, row: 0 },
+    );
+    storage::save_component(dir.path(), &core_svc).expect("save core_svc");
+
+    let mut project = storage::load_project(dir.path()).expect("load project");
+    project.config.active_adapters = vec!["mock_tracker".to_string()];
+    storage::save_project_config(dir.path(), &project.config).expect("save project config");
+
+    write_mock_adapters_toml(&adapters_path, r#"{"components":[]}"#);
+
+    let missing_adapters_path = dir.path().join("does_not_exist_adapters.toml");
+    let adapters_arg = adapters_path.to_string_lossy().into_owned();
+    let missing_adapters_arg = missing_adapters_path.to_string_lossy().into_owned();
+
+    let cases: [(&str, Vec<&str>); 7] = [
+        (
+            "duplicate init on initialized workspace",
+            vec!["init", "--name", "cli-error-e2e"],
+        ),
+        (
+            "export manifest missing --component",
+            vec!["export", "--format", "manifest"],
+        ),
+        (
+            "export roadmap with disallowed --component",
+            vec!["export", "--format", "roadmap", "--component", "core_svc"],
+        ),
+        (
+            "export json with disallowed --component",
+            vec!["export", "--format", "json", "--component", "core_svc"],
+        ),
+        (
+            "export manifest with unknown component",
+            vec![
+                "export",
+                "--format",
+                "manifest",
+                "--component",
+                "missing_id",
+            ],
+        ),
+        (
+            "push with unknown adapter name",
+            vec![
+                "--adapters-file",
+                &adapters_arg,
+                "push",
+                "--adapter",
+                "no_such_adapter",
+            ],
+        ),
+        (
+            "pull with missing adapters file",
+            vec!["--adapters-file", &missing_adapters_arg, "pull"],
+        ),
+    ];
+
+    for (label, args) in cases {
+        let output = std::process::Command::new(bin)
+            .arg("--path")
+            .arg(dir.path())
+            .args(&args)
+            .output()
+            .unwrap_or_else(|err| panic!("failed to run case '{label}': {err}"));
+        assert!(
+            !output.status.success(),
+            "expected non-zero exit code for case '{label}', got {:?}, stdout: {}",
+            output.status,
+            String::from_utf8_lossy(&output.stdout)
+        );
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            stderr.contains("error:"),
+            "expected 'error:' on stderr for case '{label}', got:\n{stderr}"
+        );
+    }
+}

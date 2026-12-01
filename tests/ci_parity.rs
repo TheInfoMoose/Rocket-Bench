@@ -535,3 +535,132 @@ fn ci_parity_release_archive_packaging_and_sha256_verification() {
         }
     }
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+fn ci_parity_phased_step_fingerprint_handles_paths_with_spaces() {
+    let script_path = repo_root().join("scripts/phased-step.sh");
+    let tempdir = tempfile::tempdir().expect("create tempdir");
+    let repo_dir = tempdir.path();
+
+    let run_git = |args: &[&str]| {
+        let out = Command::new("git")
+            .args(args)
+            .current_dir(repo_dir)
+            .output()
+            .unwrap_or_else(|e| panic!("failed to run git {args:?}: {e}"));
+        assert!(
+            out.status.success(),
+            "git {args:?} failed: stdout={}, stderr={}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        );
+    };
+
+    run_git(&["init"]);
+    run_git(&["config", "user.name", "testuser"]);
+    run_git(&["config", "user.email", "testuser@example.com"]);
+
+    let plan_content = "\
+# Test Plan
+
+**Workflow:** phased
+**Base gate:** `true`
+**Forbidden paths:** `STEPPED_IMPLEMENTATION_PLAN.md`
+
+### STEP 1A: Update gitignore
+
+```text
+[STEP_ID]
+STEP 1A: Update gitignore
+
+[SCOPE_LOCK]
+ALLOWED_FILES:
+  - .gitignore
+
+[PRE_GATE]
+true
+
+[POST_GATE]
+true
+
+[HALT_INVARIANT]
+Halt.
+```
+";
+    fs::write(
+        repo_dir.join("STEPPED_IMPLEMENTATION_PLAN.md"),
+        plan_content,
+    )
+    .expect("write minimal phased plan");
+    run_git(&["add", "STEPPED_IMPLEMENTATION_PLAN.md"]);
+    run_git(&["-c", "commit.gpgsign=false", "commit", "-m", "init"]);
+
+    let agents_dir = repo_dir.join(".agents");
+    fs::create_dir_all(&agents_dir).expect("create .agents dir");
+    let note_path = agents_dir.join("my note.txt");
+    fs::write(&note_path, "initial note\n").expect("write untracked file with space");
+
+    let run_phased = |args: &[&str]| {
+        Command::new("bash")
+            .arg(&script_path)
+            .args(args)
+            .current_dir(repo_dir)
+            .output()
+            .unwrap_or_else(|e| panic!("failed to run phased-step.sh {args:?}: {e}"))
+    };
+
+    let start_out = run_phased(&["start", "1A"]);
+    assert!(
+        start_out.status.success(),
+        "phased-step.sh start 1A failed: stdout={}, stderr={}",
+        String::from_utf8_lossy(&start_out.stdout),
+        String::from_utf8_lossy(&start_out.stderr)
+    );
+
+    let snap_tree_path = repo_dir.join(".git/phased/steps/1A/tree");
+    let snap_tree = fs::read_to_string(&snap_tree_path)
+        .unwrap_or_else(|e| panic!("failed to read {}: {e}", snap_tree_path.display()));
+    let matched_line = snap_tree
+        .lines()
+        .find_map(|line| line.strip_suffix("  .agents/my note.txt"))
+        .unwrap_or_else(|| {
+            panic!(
+                "expected unquoted `  .agents/my note.txt` entry in snapshot tree, got:\n{snap_tree}"
+            )
+        });
+    assert!(
+        matched_line.len() == 64
+            && matched_line
+                .bytes()
+                .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')),
+        "expected 64-char lowercase hex SHA-256 hash (not DELETED), got: `{matched_line}`"
+    );
+
+    fs::write(repo_dir.join(".gitignore"), ".agents/\n").expect("write .gitignore");
+
+    let check_clean_out = run_phased(&["check", "1A", "--no-gate"]);
+    assert!(
+        check_clean_out.status.success(),
+        "phased-step.sh check 1A --no-gate should pass for unchanged newly gitignored file with space: stdout={}, stderr={}",
+        String::from_utf8_lossy(&check_clean_out.stdout),
+        String::from_utf8_lossy(&check_clean_out.stderr)
+    );
+
+    fs::write(&note_path, "modified note\n").expect("modify file with space");
+
+    let check_dirty_out = run_phased(&["check", "1A", "--no-gate"]);
+    assert!(
+        !check_dirty_out.status.success(),
+        "phased-step.sh check 1A --no-gate must fail after modifying `.agents/my note.txt`"
+    );
+    let combined = format!(
+        "{}\n{}",
+        String::from_utf8_lossy(&check_dirty_out.stdout),
+        String::from_utf8_lossy(&check_dirty_out.stderr)
+    );
+    assert!(
+        combined.contains(".agents/my note.txt"),
+        "expected check failure output to report `.agents/my note.txt`, got:\n{combined}"
+    );
+}

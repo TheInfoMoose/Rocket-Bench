@@ -234,9 +234,11 @@ POST_GATE="$(awk '/^\[POST_GATE\]/ { getline; print; exit }' <<<"$BLOCK")"
 
 # --- helpers -----------------------------------------------------------------------
 fingerprint() { # "<sha256|DELETED>  <path>" per dirty path
-    git -c core.quotePath=false status --porcelain=v1 --no-renames --untracked-files=all |
-        awk 'length($0) > 3 { print substr($0, 4) }' |
-        while IFS= read -r p; do
+    local entry p
+    git status --porcelain=v1 -z --no-renames --untracked-files=all |
+        while IFS= read -r -d '' entry; do
+            ((${#entry} >= 4)) || continue
+            p="${entry:3}"
             [[ -n "$p" ]] || continue
             if [[ -f "$p" ]]; then
                 printf '%s  %s\n' "$(sha256sum -- "$p" | cut -d' ' -f1)" "$p"

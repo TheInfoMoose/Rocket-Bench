@@ -64,7 +64,7 @@ created_at = "2026-11-23T15:52:30Z"
 [[items.bugs]]
 id = "BUG-0067"
 title = "Fix fingerprint() quoting paths with spaces in phased-step.sh"
-status = "pending"
+status = "closed"
 severity = "low"
 created_at = "2026-12-01T02:58:58Z"
 

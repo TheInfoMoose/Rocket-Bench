@@ -7,8 +7,14 @@ bound_component = "rocket_factory"
 tracked_files = ["Rocket Factory.md"]
 
 [items]
-bugs = []
 features = []
+
+[[items.bugs]]
+id = "BUG-0068"
+title = "ci_parity_workflows_pin_shas_and_define_required_jobs fails on Windows CRLF checkouts"
+status = "pending"
+severity = "high"
+created_at = "2026-12-01T12:28:03Z"
 
 [[items.tasks]]
 id = "TASK-0140"

@@ -3,6 +3,11 @@ use std::path::Path;
 use std::process::Command as ProcessCommand;
 
 use clap::Parser;
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use ratatui::backend::TestBackend;
+use ratatui::buffer::Buffer;
+use ratatui::layout::Rect;
+use ratatui::Terminal;
 use rocket_bench::adapter::{
     reconcile_status_batch, sync_pull_project, AdapterConfig, AdaptersFile, CommandSpec,
     ExportFormat, PullStatusResponse, PulledComponentStatus,
@@ -16,6 +21,9 @@ use rocket_bench::model::{
 };
 use rocket_bench::storage;
 use rocket_bench::theme;
+use rocket_bench::tui::app::{App, InputMode};
+use rocket_bench::tui::canvas::ZoomLevel;
+use rocket_bench::tui::ui::{column_layout, render};
 
 #[cfg(windows)]
 fn encode_powershell_utf16le_base64(script: &str) -> String {
@@ -525,4 +533,434 @@ fn regression_sync_pull_persists_updates_and_preserves_markdown_on_disk() {
     assert_eq!(reloaded_api.external_tasks[0].status, TaskStatus::Complete);
     assert_eq!(compute_card_status(reloaded_api), CardStatus::Complete);
     assert_eq!(reloaded_api.markdown_body, custom_markdown);
+}
+
+fn tui_key(code: KeyCode) -> KeyEvent {
+    KeyEvent::new(code, KeyModifiers::NONE)
+}
+
+fn tui_type_text(app: &mut App, text: &str) {
+    for ch in text.chars() {
+        app.handle_key(tui_key(KeyCode::Char(ch)));
+    }
+}
+
+fn render_tui_app(app: &mut App, width: u16, height: u16) -> Buffer {
+    let backend = TestBackend::new(width, height);
+    let mut terminal = Terminal::new(backend).expect("create test terminal");
+    terminal
+        .draw(|frame| render(frame, app))
+        .expect("draw frame");
+    terminal.backend().buffer().clone()
+}
+
+fn buffer_to_string(buffer: &Buffer) -> String {
+    let mut text = String::new();
+    for y in 0..buffer.area.height {
+        for x in 0..buffer.area.width {
+            text.push_str(buffer[(x, y)].symbol());
+        }
+        text.push('\n');
+    }
+    text
+}
+
+fn rect_to_string(buffer: &Buffer, rect: Rect) -> String {
+    let mut text = String::new();
+    let max_x = rect.x.saturating_add(rect.width).min(buffer.area.width);
+    let max_y = rect.y.saturating_add(rect.height).min(buffer.area.height);
+    for y in rect.y..max_y {
+        for x in rect.x..max_x {
+            text.push_str(buffer[(x, y)].symbol());
+        }
+        text.push('\n');
+    }
+    text
+}
+
+fn select_component_by_id(app: &mut App, id: &str) {
+    let visible_len = app.visible_component_indices().len();
+    assert!(
+        visible_len > 0,
+        "expected visible component '{id}', but component list is empty"
+    );
+    let target_idx = app
+        .visible_component_indices()
+        .iter()
+        .position(|&idx| app.project.components.get(idx).is_some_and(|c| c.id == id))
+        .unwrap_or_else(|| panic!("expected visible component '{id}'"));
+
+    let nav_key = if target_idx >= app.selected_index {
+        KeyCode::Down
+    } else {
+        KeyCode::Up
+    };
+
+    for _ in 0..visible_len {
+        if app.selected_component().is_some_and(|c| c.id == id) {
+            return;
+        }
+        app.handle_key(tui_key(nav_key));
+    }
+
+    assert_eq!(
+        app.selected_component().map(|c| c.id.as_str()),
+        Some(id),
+        "failed to navigate to visible component '{id}' via key events"
+    );
+}
+
+#[test]
+fn regression_tui_contains_edge_stays_synced_on_subcomponent_create_and_parent_delete() {
+    let dir = tempfile::tempdir().expect("create workspace tempdir");
+    let mut project = storage::init_workspace(
+        dir.path(),
+        "Hierarchy Regression",
+        "Contains edge synchronization checks",
+    )
+    .expect("init workspace");
+
+    let parent = sample_component("parent_svc", "Parent Service", GridPos { col: 0, row: 0 });
+    storage::save_component(dir.path(), &parent).expect("save parent_svc");
+    project.components.push(parent);
+
+    let mut app = App::new(
+        dir.path().to_path_buf(),
+        project,
+        theme::default_theme().expect("load default theme"),
+    );
+    select_component_by_id(&mut app, "parent_svc");
+
+    app.handle_key(tui_key(KeyCode::Char('a')));
+    tui_type_text(&mut app, "child_svc");
+    app.handle_key(tui_key(KeyCode::Tab));
+    tui_type_text(&mut app, "Child Service");
+    app.handle_key(tui_key(KeyCode::Enter));
+
+    assert!(app.modal.is_none(), "sub-component modal should close");
+    assert_eq!(
+        app.project
+            .component("child_svc")
+            .and_then(|c| c.parent_id.as_deref()),
+        Some("parent_svc")
+    );
+    assert!(
+        app.project.config.connections.iter().any(|c| {
+            c.from == "parent_svc" && c.to == "child_svc" && c.kind == EdgeKind::Contains
+        }),
+        "expected Contains edge from parent_svc to child_svc"
+    );
+    let create_findings = audit_project(&app.project);
+    assert!(
+        !create_findings
+            .iter()
+            .any(|f| f.kind == FindingKind::HierarchyDrift),
+        "unexpected HierarchyDrift after sub-component creation: {create_findings:?}"
+    );
+
+    let reloaded_after_create = storage::load_project(dir.path()).expect("reload after create");
+    assert_eq!(
+        reloaded_after_create
+            .component("child_svc")
+            .and_then(|c| c.parent_id.as_deref()),
+        Some("parent_svc")
+    );
+    assert!(reloaded_after_create
+        .config
+        .connections
+        .iter()
+        .any(|c| c.from == "parent_svc" && c.to == "child_svc" && c.kind == EdgeKind::Contains));
+
+    select_component_by_id(&mut app, "parent_svc");
+    app.handle_key(tui_key(KeyCode::Char('d')));
+    app.handle_key(tui_key(KeyCode::Enter));
+
+    assert!(app.modal.is_none(), "confirm-delete modal should close");
+    assert!(app.project.component("parent_svc").is_none());
+    let child_after_delete = app
+        .project
+        .component("child_svc")
+        .expect("child_svc should remain after parent deletion");
+    assert!(
+        child_after_delete.parent_id.is_none(),
+        "child_svc parent_id must be cleared when parent is deleted"
+    );
+    assert!(
+        !app.project.config.connections.iter().any(|c| {
+            c.from == "parent_svc" && c.to == "child_svc" && c.kind == EdgeKind::Contains
+        }),
+        "Contains edge must be removed when parent is deleted"
+    );
+
+    let delete_findings = audit_project(&app.project);
+    assert!(
+        !delete_findings.iter().any(|f| matches!(
+            f.kind,
+            FindingKind::HierarchyDrift
+                | FindingKind::InvalidParent
+                | FindingKind::DanglingConnection
+        )),
+        "unexpected audit findings after parent deletion: {delete_findings:?}"
+    );
+
+    let reloaded_after_delete = storage::load_project(dir.path()).expect("reload after delete");
+    assert!(reloaded_after_delete.component("parent_svc").is_none());
+    assert_eq!(
+        reloaded_after_delete
+            .component("child_svc")
+            .and_then(|c| c.parent_id.as_deref()),
+        None
+    );
+    assert!(!reloaded_after_delete
+        .config
+        .connections
+        .iter()
+        .any(|c| c.from == "parent_svc" || c.to == "parent_svc"));
+}
+
+#[test]
+fn regression_tui_edit_connection_label_accepts_brackets_and_persists() {
+    let dir = tempfile::tempdir().expect("create workspace tempdir");
+    let mut project = storage::init_workspace(
+        dir.path(),
+        "Edit Connection Regression",
+        "Bracket input in connection label",
+    )
+    .expect("init workspace");
+
+    let alpha = sample_component("alpha", "Alpha", GridPos { col: 0, row: 0 });
+    let beta = sample_component("beta", "Beta", GridPos { col: 1, row: 0 });
+    let gamma = sample_component("gamma", "Gamma", GridPos { col: 2, row: 0 });
+    for comp in [&alpha, &beta, &gamma] {
+        storage::save_component(dir.path(), comp).expect("save component");
+    }
+    project.components = vec![alpha, beta, gamma];
+    project.config.connections = vec![
+        Connection {
+            from: "alpha".to_string(),
+            to: "beta".to_string(),
+            kind: EdgeKind::DependsOn,
+            label: None,
+        },
+        Connection {
+            from: "alpha".to_string(),
+            to: "gamma".to_string(),
+            kind: EdgeKind::DataFlow,
+            label: None,
+        },
+    ];
+    storage::save_project_config(dir.path(), &project.config).expect("save project config");
+
+    let mut app = App::new(
+        dir.path().to_path_buf(),
+        project,
+        theme::default_theme().expect("load default theme"),
+    );
+    select_component_by_id(&mut app, "alpha");
+
+    app.handle_key(tui_key(KeyCode::Char('E')));
+    assert!(app.modal.is_some(), "EditConnection modal should open");
+    app.handle_key(tui_key(KeyCode::Tab));
+    tui_type_text(&mut app, "[v2]");
+
+    let buf = render_tui_app(&mut app, 80, 24);
+    let rendered = buffer_to_string(&buf);
+    assert!(
+        rendered.contains("[v2]"),
+        "expected rendered EditConnection modal to contain '[v2]', got:\n{rendered}"
+    );
+
+    app.handle_key(tui_key(KeyCode::Enter));
+    assert!(app.modal.is_none(), "EditConnection modal should submit");
+
+    let reloaded = storage::load_project(dir.path()).expect("reload project from disk");
+    let updated_conn = reloaded
+        .config
+        .connections
+        .iter()
+        .find(|c| c.from == "alpha" && c.to == "beta")
+        .expect("alpha -> beta connection present");
+    assert_eq!(updated_conn.label, Some("[v2]".to_string()));
+}
+
+#[test]
+fn regression_tui_unicode_wide_chars_and_control_chars_render_without_panic() {
+    let dir = tempfile::tempdir().expect("create workspace tempdir");
+    let mut project = storage::init_workspace(
+        dir.path(),
+        "Unicode & Control Regression",
+        "Wide characters and terminal escape sanitization",
+    )
+    .expect("init workspace");
+
+    let mut comp = sample_component(
+        "unicode_svc",
+        "日本語テスト 🚀 \x1b[31mred\x1b[0m\tinfo",
+        GridPos { col: 0, row: 0 },
+    );
+    comp.description = format!("日本語テスト \x1b[31mred\x1b[0m\tinfo {}", "x".repeat(120));
+    comp.markdown_body =
+        "# 日本語テスト 🚀\n\x1b[31mred\x1b[0m\tinfo for testuser@example.com\n".to_string();
+    storage::save_component(dir.path(), &comp).expect("save unicode_svc");
+    project.components.push(comp);
+
+    let mut app = App::new(
+        dir.path().to_path_buf(),
+        project,
+        theme::default_theme().expect("load default theme"),
+    );
+
+    for (width, height) in [(120_u16, 36_u16), (80_u16, 24_u16)] {
+        let body_area = Rect::new(0, 3, width, height.saturating_sub(4));
+        let cols = column_layout(body_area);
+        for rect in cols {
+            assert!(
+                rect.x.saturating_add(rect.width) <= width,
+                "column rect {rect:?} exceeds width {width}"
+            );
+            assert!(
+                rect.y.saturating_add(rect.height) <= height,
+                "column rect {rect:?} exceeds height {height}"
+            );
+        }
+        assert!(
+            cols[0].x.saturating_add(cols[0].width) <= cols[1].x
+                && cols[1].x.saturating_add(cols[1].width) <= cols[2].x,
+            "column rects overlap: {cols:?}"
+        );
+
+        for zoom in [ZoomLevel::Compact, ZoomLevel::Normal, ZoomLevel::Expanded] {
+            app.viewport.zoom = zoom;
+            let buf = render_tui_app(&mut app, width, height);
+            let rendered = buffer_to_string(&buf);
+            assert!(
+                !rendered.contains('\x1b'),
+                "rendered buffer at {width}x{height} ({zoom:?}) must not contain raw ESC bytes"
+            );
+        }
+    }
+}
+
+#[test]
+fn regression_tui_narrow_terminal_renders_cleanly_with_help_and_footer() {
+    let dir = tempfile::tempdir().expect("create workspace tempdir");
+    let mut project = storage::init_workspace(
+        dir.path(),
+        "Narrow Terminal Regression",
+        "80x24 and 40x16 layout and help modal checks",
+    )
+    .expect("init workspace");
+
+    let comps = [
+        sample_component("comp_a", "Component A", GridPos { col: 0, row: 0 }),
+        sample_component("comp_b", "Component B", GridPos { col: 1, row: 0 }),
+        sample_component("comp_c", "Component C", GridPos { col: 0, row: 1 }),
+    ];
+    for comp in &comps {
+        storage::save_component(dir.path(), comp).expect("save component");
+    }
+    project.components.extend(comps);
+
+    let mut app = App::new(
+        dir.path().to_path_buf(),
+        project,
+        theme::default_theme().expect("load default theme"),
+    );
+
+    let buf_80x24 = render_tui_app(&mut app, 80, 24);
+    let footer_row = rect_to_string(&buf_80x24, Rect::new(0, 23, 80, 1));
+    assert!(
+        footer_row.contains("? help"),
+        "expected '? help' in 80x24 footer row, got: {footer_row:?}"
+    );
+    assert!(
+        footer_row.contains("quit"),
+        "expected 'quit' in 80x24 footer row, got: {footer_row:?}"
+    );
+
+    app.handle_key(tui_key(KeyCode::Char('?')));
+    assert!(app.modal.is_some(), "help modal should be open");
+    assert_eq!(app.mode, InputMode::Modal);
+
+    let help_buf_80x24 = render_tui_app(&mut app, 80, 24);
+    let help_text = buffer_to_string(&help_buf_80x24);
+    assert!(
+        help_text.contains("Keyboard Help"),
+        "expected 'Keyboard Help' title in 80x24 help modal"
+    );
+    assert!(
+        help_text.contains("Close"),
+        "expected close hint in 80x24 help modal, got:\n{help_text}"
+    );
+
+    let _help_buf_40x16 = render_tui_app(&mut app, 40, 16);
+
+    app.handle_key(tui_key(KeyCode::Esc));
+    assert!(app.modal.is_none(), "help modal should close on Esc");
+    assert_eq!(app.mode, InputMode::Navigate);
+
+    let _normal_buf_40x16 = render_tui_app(&mut app, 40, 16);
+}
+
+#[test]
+fn regression_tui_editor_handoff_sets_pending_and_reloads_updated_markdown() {
+    let dir = tempfile::tempdir().expect("create workspace tempdir");
+    let mut project = storage::init_workspace(
+        dir.path(),
+        "Editor Reload Regression",
+        "External editor handoff and markdown reload checks",
+    )
+    .expect("init workspace");
+
+    let doc_comp = sample_component("doc_comp", "Doc Component", GridPos { col: 0, row: 0 });
+    storage::save_component(dir.path(), &doc_comp).expect("save doc_comp");
+    project.components.push(doc_comp);
+
+    let mut app = App::new(
+        dir.path().to_path_buf(),
+        project,
+        theme::default_theme().expect("load default theme"),
+    );
+    select_component_by_id(&mut app, "doc_comp");
+
+    app.handle_key(tui_key(KeyCode::Char('v')));
+    assert_eq!(
+        app.pending_editor_component,
+        Some("doc_comp".to_string()),
+        "pressing 'v' must set pending_editor_component"
+    );
+
+    let updated_markdown = "# Updated Spec\n日本語 notes for testuser@example.com\n";
+    let md_path = dir
+        .path()
+        .join(storage::ROCKET_DIR)
+        .join(storage::COMPONENTS_DIR)
+        .join("doc_comp.md");
+    fs::write(&md_path, updated_markdown).expect("write updated markdown file");
+
+    app.reload_component_markdown("doc_comp")
+        .expect("reload_component_markdown should succeed");
+    assert_eq!(
+        app.project
+            .component("doc_comp")
+            .expect("doc_comp present")
+            .markdown_body,
+        updated_markdown
+    );
+
+    let _initial_buf = render_tui_app(&mut app, 80, 24);
+    let max_scroll = app.last_detail_max_scroll.unwrap_or(0);
+    app.handle_key(tui_key(KeyCode::Tab));
+    app.handle_key(tui_key(KeyCode::Tab));
+    for _ in 0..max_scroll {
+        app.handle_key(tui_key(KeyCode::Down));
+    }
+
+    let buf = render_tui_app(&mut app, 80, 24);
+    let cols = column_layout(Rect::new(0, 3, 80, 20));
+    let detail_pane = rect_to_string(&buf, cols[2]);
+    assert!(
+        detail_pane.contains("Updated Spec"),
+        "expected 'Updated Spec' in right detail column, got:\n{detail_pane}"
+    );
 }

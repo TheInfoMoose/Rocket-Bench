@@ -565,8 +565,8 @@ mod tests {
 
     #[test]
     fn default_theme_dirs_includes_project_local_dir() {
-        let dirs = default_theme_dirs(Path::new("/tmp/rf_demo"));
-        assert_eq!(dirs[0], PathBuf::from("/tmp/rf_demo/.rocket/themes"));
+        let dirs = default_theme_dirs(Path::new("/tmp/rktb_demo"));
+        assert_eq!(dirs[0], PathBuf::from("/tmp/rktb_demo/.rocket/themes"));
         if let Ok(home) = std::env::var("HOME") {
             if !home.is_empty() {
                 assert_eq!(

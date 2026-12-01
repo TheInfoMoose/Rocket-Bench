@@ -1376,7 +1376,7 @@ fn e2e_help_modal_connect_direction_and_edit_edge_preview() {
     let dir = tempfile::tempdir().expect("create workspace tempdir");
     storage::init_workspace(
         dir.path(),
-        "rf-e2e",
+        "rktb-e2e",
         "Help modal, connect direction, and edit edge preview E2E for testuser@example.com",
     )
     .expect("init workspace");

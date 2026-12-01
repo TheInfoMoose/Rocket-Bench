@@ -6,7 +6,7 @@
 
 **Base gate:** `cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace`
 
-**Forbidden paths:** `Rocket Factory.md:STEPPED_IMPLEMENTATION_PLAN.md:docs/*:.phased/*:.orrery/*`
+**Forbidden paths:** `Rocket Factory.md:STEPPED_IMPLEMENTATION_PLAN.md:docs/*:.phased/*:.orrery/*:scripts/*`
 
 **Planning files:** `Rocket Factory.md:docs/*`
 
@@ -18,7 +18,7 @@
 - **Coder (Neon / Orrery `agy-neon-impl`)** executes one step inside `ALLOWED_FILES`. It never commits, never edits this plan or forbidden paths, and files bugs or scope lapses as **pending** Nebulous items.
 - **Two code-fault failures** on one step, or an unamendable scope lapse → the step is deferred (`phased:step_defer`: saves attempt patch, restores step files, parks the task). A step whose `PRE_GATE` fails is deferred without dispatching an agent. Deferrals exceeding `max(2, ⌈steps/3⌉)` stop the phase early.
 
-**Phase goal (Phase 21):** Fix the remaining Phase 20 review follow-up bugs: split `.github/workflows/release.yml` into a race-free `build` → `publish` pipeline and sanitize `/` in `GITHUB_REF_NAME` (`BUG-0065`, `BUG-0066`), and fix `scripts/phased-step.sh` so newly gitignored pre-existing untracked files that remain unchanged on disk are not flagged as out-of-scope (`BUG-0064`).
+**Phase goal (Phase 22):** Finish the remaining Rocket-Bench rebrand items (`TASK-0136`, `TASK-0138`; `scripts/*` restored to `**Forbidden paths:**`) and add a dedicated `tests/regression.rs` regression aversion suite locking in invariants from prior bug fixes across core, storage, security, sync, TUI, canvas, modal, and editor flows.
 
 **Side findings, bugs and scope lapses** become **pending neb items**, reviewed once at phase end. Every Up Next row has a neb task (`source_ref` = `STEP <ID>`); commits start with `[<TASK-ID>](<scope>)`.
 
@@ -26,8 +26,10 @@
 
 | # | Step | Command | Scope | Target Files | Waits on |
 | :---: | :--- | :---: | :--- | :--- | :--- |
-| 1 | **STEP 21A** | `/goal` | ci | `.github/workflows/release.yml` | — |
-| 2 | **STEP 21B** | `/goal` | scripts | `scripts/phased-step.sh` | — |
+| 1 | **STEP 22A** | `/goal` | packaging | `Cargo.toml`, `README.md` | — |
+| 2 | **STEP 22B** | `/goal` | tests | `src/tui/terminal.rs`, `tests/e2e.rs` | — |
+| 3 | **STEP 22C** | `/goal` | tests | `tests/regression.rs` | — |
+| 4 | **STEP 22D** | `/goal` | tests | `tests/regression.rs` | STEP 22C |
 
 ### Completed
 
@@ -123,6 +125,8 @@
 | **STEP 20D** | Done (`6d96987`) | `/goal` | tests | `src/adapter.rs`, `src/tui/app/mod.rs` |
 | **STEP 20E** | Done (`52b02db`) | `/goal` | ci | `.github/workflows/ci.yml`, `.github/workflows/release.yml` |
 | **STEP 20F** | Done (`beb9a90`) | `/goal` | docs | `.gitignore`, `README.md` |
+| **STEP 21A** | Done (`1c47e0b`) | `/goal` | ci | `.github/workflows/release.yml` |
+| **STEP 21B** | Done (`ae21070`) | `/goal` | scripts | `scripts/phased-step.sh` |
 
 ### Future phases
 
@@ -135,6 +139,7 @@
 - **Decisions (2026-11-24):** Combine Phase 19 review follow-ups (`BUG-0060`–`BUG-0063`, `TASK-0127`) with Phase 20 CI/Docs/Release (`TASK-0083`–`TASK-0087`, `TASK-0091`, `TASK-0094`) into Phase 20; enable `#[command(version)]` on `Cli`; keep workflow/harness directories tracked on `master` (already excluded from crates.io packages in `Cargo.toml`) and document them in `README.md`. Note: `TASK-0120` is already satisfied by `delete_component_rolls_back_detached_children_on_failure` in `src/tui/app/mod.rs:2313`.
 - **Decisions (2026-11-24, Phase 21):** Schedule a 2-step Phase 21 polish pass for all three remaining pending bugs (`BUG-0065`, `BUG-0066`, `BUG-0064`). Temporarily remove `scripts/*` from `**Forbidden paths:**` for Phase 21 (`STEP 21B`) and restore `scripts/*` to `**Forbidden paths:**` when planning the next phase (or after Phase 21 review).
 - **Decisions (2026-11-25, Phases 22–23):** Keep Phase 21 active as staged; schedule Phase 22 for remaining rebrand cleanup (`TASK-0136`, `TASK-0138`) + a dedicated regression aversion test suite, and Phase 23 for end-to-end app functional test validation + local and live CI/Release pipeline verification. Applied `TASK-0139` directly to the plan header; `git remote` (`TASK-0136`), `.tracker/` rename (`TASK-0137`), and live GitHub Actions runs are tracked as `[USER]` actions outside Neon's scope lock.
+- **Decisions (2026-11-30, Phase 22):** Restore `scripts/*` to `**Forbidden paths:**` and leave `BUG-0067` (low: `phased-step.sh` `fingerprint()` quoting paths with spaces) parked; execute Phase 22 as 4 steps (`STEP 22A`–`STEP 22D`) covering `TASK-0136`, `TASK-0138`, and `tests/regression.rs`.
 
 #### Phase 18: TUI, Canvas & Responsiveness Fixes (Done)
 - **Goal:** Fix Phase 17 follow-up bugs (`BUG-0054`–`BUG-0056`), fix all TUI, canvas, and terminal bugs (`BUG-0024`–`BUG-0032`, `BUG-0040`–`BUG-0043`), and eliminate UI-thread blocking and idle redraw/allocation overhead (`TASK-0074`, `TASK-0075`, `TASK-0077`).
@@ -151,20 +156,16 @@
 - **Done looks like:** Async push errors preserve partial push progress, async sync merges feature link updates without clobbering concurrent foreground feature edits, `EditConnection` footer hint matches Label-field behavior, `rktb --version` works and is tested, Windows CI tests pass cleanly, CI pins immutable 40-char SHAs with `--locked` + `cargo doc` + `rustsec/audit-check` + script checks + cross-platform matrix + `v*` release workflow, and `.gitignore`/`README.md` are complete.
 - **Steps:** `STEP 20A`–`STEP 20F` (completed).
 
-#### Phase 21: Release Workflow & Harness Polish (Active)
+#### Phase 21: Release Workflow & Harness Polish (Done)
 - **Goal:** Resolve the remaining Phase 20 review follow-ups: split `.github/workflows/release.yml` into matrix `build` + single `publish` jobs (`BUG-0065`), sanitize `/` in `GITHUB_REF_NAME` for release archive filenames (`BUG-0066`), and fix `scripts/phased-step.sh` so newly gitignored pre-existing untracked files unchanged on disk are not flagged as out-of-scope (`BUG-0064`).
 - **Done looks like:** Release workflow builds and uploads per-target artifacts in parallel without `contents: write`, then publishes all 6 assets from a single `publish` job on `v*` tags; `workflow_dispatch` on slash-containing branch names packages cleanly; and `scripts/phased-step.sh check` ignores snapshot-only paths that are newly gitignored and unchanged on disk while still catching modifications or deletions.
-- **Steps:** `STEP 21A`–`STEP 21B` (see `### Up Next` and `## Phase 21 Step Blocks`).
+- **Steps:** `STEP 21A`–`STEP 21B` (completed).
 
-#### Phase 22: Rebrand Cleanup & Regression Aversion Suite (Planned)
-- **Goal:** Finish the remaining Rocket-Bench rebrand items (`TASK-0136`, `TASK-0138`; restore `scripts/*` to `**Forbidden paths:**` when staging Phase 22) and add a dedicated regression aversion test suite locking in invariants from prior bug fixes so future changes cannot silently reintroduce them.
-- **Done looks like:** `Cargo.toml` and `README.md` point exclusively to `TheInfoMoose/Rocket-Bench`; cosmetic `rf_demo`/`rf-e2e` test identifiers are renamed to `rktb`; and a dedicated `tests/regression.rs` suite covers high-risk historical bug classes (atomic save/rollback, path traversal & ID validation, `--auto-pull` opt-in guard, async sync conflict/merge safety & stale task pruning, `Contains` edge consistency, Unicode/wide-char canvas & editor layout, and narrow-terminal UI rendering) with `cargo test --workspace` green.
-- **Step titles:**
-  - Update repository URLs in `Cargo.toml` and `README.md` to `Rocket-Bench` (`TASK-0136`; `[USER]` updates local `git remote origin`)
-  - Rename remaining cosmetic `rf` test identifiers (`rf_demo`, `rf-e2e`) to `rktb` (`TASK-0138`)
-  - Add core, storage, security, and sync regression aversion tests (`tests/regression.rs`)
-  - Add TUI, canvas, modal, and editor regression aversion tests (`tests/regression.rs`)
-- **Non-Neon `[USER]` maintenance:** Update local `git remote origin` to `TheInfoMoose/Rocket-Bench.git` (`TASK-0136`), rename `.tracker/` project and `rocket_factory` domain scopes to `Rocket-Bench` (`TASK-0137`), and close `TASK-0139` (plan title already updated).
+#### Phase 22: Rebrand Cleanup & Regression Aversion Suite (Active)
+- **Goal:** Finish the remaining Rocket-Bench rebrand items (`TASK-0136`, `TASK-0138`; `scripts/*` restored to `**Forbidden paths:**`) and add a dedicated regression aversion test suite locking in invariants from prior bug fixes so future changes cannot silently reintroduce them.
+- **Done looks like:** `Cargo.toml` and `README.md` point exclusively to `TheInfoMoose/Rocket-Bench`; cosmetic `rf_demo`/`rf-e2e` test identifiers are renamed to `rktb`; and a dedicated `tests/regression.rs` suite covers high-risk historical bug classes (atomic save/rollback, path traversal & ID validation, `--auto-pull` opt-in guard, sync reconcile/stale-task pruning & pull persistence, `Contains` edge consistency, `EditConnection` bracket input, Unicode/wide-char & control-char canvas/detail rendering, narrow-terminal UI rendering, and external editor markdown reload) with `cargo test --workspace` green.
+- **Steps:** `STEP 22A`–`STEP 22D` (see `### Up Next` and `## Phase 22 Step Blocks`).
+- **Non-Neon `[USER]` maintenance:** Update local `git remote origin` to `TheInfoMoose/Rocket-Bench.git` (`TASK-0136`), rename `.tracker/` project and `rocket_factory` domain scopes to `Rocket-Bench` (`TASK-0137`).
 
 #### Phase 23: App Functional Validation & CI Pipeline Verification (Planned)
 - **Goal:** Validate end-to-end application functionality across all CLI commands and interactive TUI workflows, and verify that both CI (`.github/workflows/ci.yml`) and Release (`.github/workflows/release.yml`) pipelines pass locally and on GitHub Actions.
@@ -5641,6 +5642,230 @@ Tests:
 
 [POST_GATE]
 cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && bash -n scripts/phased-step.sh && grep -qE 'check-ignore' scripts/phased-step.sh
+
+[HALT_INVARIANT]
+Halt immediately after POST_GATE exits 0 and report verification status.
+```
+
+---
+
+## Phase 22 Step Blocks
+
+### STEP 22A: Update Repository URLs in `Cargo.toml` and `README.md` to `Rocket-Bench`
+
+* **Recommended Command:** `/goal`
+
+```text
+[STEP_ID]
+STEP 22A: Update package and documentation repository URLs from Rocket-Factory to Rocket-Bench in Cargo.toml and README.md (`TASK-0136`).
+
+[SCOPE_LOCK]
+ALLOWED_FILES:
+  - Cargo.toml
+  - README.md
+READ_ONLY_REFS:
+  - Cargo.toml:1-25 (package metadata and exclude list)
+  - README.md:1-40 (installation instructions)
+FORBIDDEN_SCOPE:
+  - Any file not listed in ALLOWED_FILES.
+  - Keep `"Rocket Factory.md"` in `Cargo.toml` `package.exclude` (that file still exists in the repository root).
+  - Do not modify git remotes (updating `git remote origin` is a `[USER]` action).
+
+[PRE_GATE]
+grep -q 'Rocket-Factory' Cargo.toml README.md
+
+[MUTATION_SPEC]
+Goal: Point package metadata and installation documentation exclusively to `https://github.com/TheInfoMoose/Rocket-Bench` (`TASK-0136`).
+
+Contract & Behavior:
+  1. `Cargo.toml`:
+     - Update `package.repository` from `"https://github.com/TheInfoMoose/Rocket-Factory"` to `"https://github.com/TheInfoMoose/Rocket-Bench"`.
+     - Preserve `"Rocket Factory.md"` in `package.exclude` and leave all other fields, dependencies, and lints unchanged.
+  2. `README.md`:
+     - In `## Installation`, update the `cargo install --git`, `git clone`, and `cd` commands from `Rocket-Factory` to `Rocket-Bench`:
+       - `cargo install --git https://github.com/TheInfoMoose/Rocket-Bench.git --locked`
+       - `git clone https://github.com/TheInfoMoose/Rocket-Bench.git`
+       - `cd Rocket-Bench`
+     - Leave all other documentation sections unchanged.
+
+Must still work:
+  - `cargo test --workspace`, `cargo clippy --workspace --all-targets -- -D warnings`, and `cargo fmt --all -- --check` remain green.
+  - `Cargo.toml` still excludes `"Rocket Factory.md"` and all non-crate directories.
+
+Drops: none
+
+Tests:
+  - Verified by `POST_GATE`: full workspace build/lint/test suite plus anchored greps confirming `TheInfoMoose/Rocket-Bench` in `Cargo.toml` and `README.md` and zero `Rocket-Factory` occurrences in either file.
+
+[POST_GATE]
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && grep -q 'repository = "https://github.com/TheInfoMoose/Rocket-Bench"' Cargo.toml && grep -q 'github.com/TheInfoMoose/Rocket-Bench.git' README.md && grep -q '^cd Rocket-Bench$' README.md && ! grep -q 'Rocket-Factory' Cargo.toml README.md
+
+[HALT_INVARIANT]
+Halt immediately after POST_GATE exits 0 and report verification status.
+```
+
+---
+
+### STEP 22B: Rename Remaining Cosmetic `rf` Test Identifiers to `rktb`
+
+* **Recommended Command:** `/goal`
+
+```text
+[STEP_ID]
+STEP 22B: Rename remaining cosmetic `rf_demo` and `rf-e2e` test fixture identifiers to `rktb_demo` and `rktb-e2e` in src/tui/terminal.rs and tests/e2e.rs (`TASK-0138`).
+
+[SCOPE_LOCK]
+ALLOWED_FILES:
+  - src/tui/terminal.rs
+  - tests/e2e.rs
+READ_ONLY_REFS:
+  - src/tui/terminal.rs:566-578 (default_theme_dirs_includes_project_local_dir)
+  - tests/e2e.rs:1374-1385 (e2e_help_modal_connect_direction_and_edit_edge_preview)
+FORBIDDEN_SCOPE:
+  - Any file not listed in ALLOWED_FILES.
+  - Do not modify any production code or weaken any test assertions.
+
+[PRE_GATE]
+grep -q 'rf_demo' src/tui/terminal.rs && grep -q 'rf-e2e' tests/e2e.rs
+
+[MUTATION_SPEC]
+Goal: Replace the remaining cosmetic `rf` test fixture identifiers (`rf_demo`, `rf-e2e`) with `rktb` equivalents (`TASK-0138`).
+
+Contract & Behavior:
+  1. `src/tui/terminal.rs`:
+     - In `default_theme_dirs_includes_project_local_dir`, replace `/tmp/rf_demo` with `/tmp/rktb_demo` and `/tmp/rf_demo/.rocket/themes` with `/tmp/rktb_demo/.rocket/themes`.
+  2. `tests/e2e.rs`:
+     - In `e2e_help_modal_connect_direction_and_edit_edge_preview`, replace the workspace name `"rf-e2e"` with `"rktb-e2e"`.
+
+Must still work:
+  - Both `default_theme_dirs_includes_project_local_dir` and `e2e_help_modal_connect_direction_and_edit_edge_preview` pass with identical assertions and coverage.
+
+Drops: none
+
+Tests:
+  - `default_theme_dirs_includes_project_local_dir`: calls `default_theme_dirs(Path::new("/tmp/rktb_demo"))` -> asserts `dirs[0] == PathBuf::from("/tmp/rktb_demo/.rocket/themes")`.
+  - `e2e_help_modal_connect_direction_and_edit_edge_preview`: initializes workspace `"rktb-e2e"` -> completes all existing help, connect-direction, and edit-edge assertions unchanged.
+
+[POST_GATE]
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && grep -q 'rktb_demo' src/tui/terminal.rs && grep -q '"rktb-e2e"' tests/e2e.rs && ! grep -q 'rf_demo' src/tui/terminal.rs && ! grep -q 'rf-e2e' tests/e2e.rs
+
+[HALT_INVARIANT]
+Halt immediately after POST_GATE exits 0 and report verification status.
+```
+
+---
+
+### STEP 22C: Core, Storage, Security, and Sync Regression Aversion Suite
+
+* **Recommended Command:** `/goal`
+
+```text
+[STEP_ID]
+STEP 22C: Create tests/regression.rs locking in core, storage, security, audit, CLI, and sync regression invariants from prior bug fixes.
+
+[SCOPE_LOCK]
+ALLOWED_FILES:
+  - tests/regression.rs (NEW)
+READ_ONLY_REFS:
+  - src/storage.rs:10-30,172-310 (validate_component_id, init_workspace, save_component, delete_component, load_project)
+  - src/theme.rs:105-146 (validate_theme_name, resolve_theme)
+  - src/audit.rs:12-80 (FindingKind, compute_card_status, audit_project)
+  - src/cli.rs:10-63 (Cli, auto_pull, Command)
+  - src/adapter.rs:160-235,702-730 (reconcile_status_batch, sync_pull_project)
+  - tests/e2e.rs:43-150 (cross-platform mock adapter helpers)
+FORBIDDEN_SCOPE:
+  - Any file not listed in ALLOWED_FILES.
+  - Do not modify any file in `src/` or `Cargo.toml`.
+  - Do not use real IPs, hostnames, emails, or Unix-only shell commands without Windows parity (use `example.com`, `testuser`, and cross-platform `cfg(unix)`/`cfg(windows)` helpers).
+
+[PRE_GATE]
+true
+
+[MUTATION_SPEC]
+Goal: Provide a dedicated integration regression suite (`tests/regression.rs`) that exercises public `rocket_bench` APIs and the `rktb` binary to prevent regressions in storage safety, path/ID validation, audit checks, `--auto-pull` opt-in, and adapter sync reconciliation.
+
+Contract & Behavior:
+  1. `tests/regression.rs` (NEW) — add focused, deterministic, cross-platform integration tests covering high-risk historical bug classes (each test uses isolated `tempfile::tempdir()` workspaces and reserved placeholder data):
+     - Path traversal & ID/theme validation (`storage` + `theme`).
+     - Atomic save cleanliness (no leftover `.tmp` files) & delete idempotency (`storage`).
+     - Audit invariants: global grid overlap/out-of-bounds, self-connection, dangling edge, and `parent_id`/`Contains` hierarchy drift (`audit`).
+     - `--auto-pull` opt-in guard (`SEC-01` / `BUG-0018`) and `--version` binary flag (`cli` + `CARGO_BIN_EXE_rktb`).
+     - Multi-adapter sync reconciliation: stale task pruning, cross-adapter deduplication, unmentioned-component preservation, unique-title feature auto-linking, and ambiguous-title non-linking (`adapter::reconcile_status_batch`).
+     - End-to-end `sync_pull_project` disk persistence with a cross-platform mock adapter confirming pulled tasks save cleanly while preserving existing `<id>.md` markdown body unchanged.
+
+Must still work:
+  - All existing unit and `tests/e2e.rs` tests remain green; `tests/regression.rs` compiles cleanly under `cargo clippy --workspace --all-targets -- -D warnings` on both Unix and Windows.
+
+Drops: none
+
+Tests:
+  - `regression_storage_and_theme_reject_path_traversal_and_invalid_ids`: validate invalid IDs (`""`, `"../escape"`, `"a/b"`, `"a\\b"`, `"-lead"`, `"Upper"`, 65-char ID) and traversal theme names (`"../evil"`, `"nested/theme"`, `""`) through `storage::validate_component_id`, `storage::save_component`, `storage::delete_component`, `theme::validate_theme_name`, and `theme::resolve_theme` -> all invalid inputs return `Err(_)`, valid ID `"valid_id-1"` succeeds, and no files are written outside `.rocket/components/`.
+  - `regression_storage_atomic_save_leaves_no_temp_files_and_preserves_markdown`: initialize workspace, save a component twice with updated `description` and `markdown_body`, reload via `storage::load_project` -> updated fields and markdown match, zero `.tmp` files remain under `.rocket/`, and `delete_component` removes both `.toml` and `.md` while a second delete returns `Err(RbError::NotFound(_))`.
+  - `regression_audit_detects_grid_overlap_out_of_bounds_self_edge_and_hierarchy_drift`: construct a `4x4` `Project` containing colliding grid coordinates `(1,1)`, an out-of-bounds coordinate `(9,0)`, a self-connection, a dangling connection, and a child with `parent_id: Some(...)` missing its `EdgeKind::Contains` edge; call `audit::audit_project` -> findings include `FindingKind::InvalidGrid`, `FindingKind::SelfConnection`, `FindingKind::DanglingConnection`, and `FindingKind::HierarchyDrift`.
+  - `regression_cli_auto_pull_defaults_false_and_version_flag_succeeds`: parse `Cli::try_parse_from(["rktb", "--path", "/tmp/example"])` -> `auto_pull == false`; parse with `"--auto-pull"` -> `auto_pull == true`; invoke `CARGO_BIN_EXE_rktb` with `["--version"]` -> exits 0 and stdout contains `"rktb"` and `env!("CARGO_PKG_VERSION")`.
+  - `regression_sync_reconcile_prunes_stale_tasks_dedups_and_links_unique_features`: build a `Project` with `"alpha"` (2 pre-existing tasks `T-1`, `T-2`; 1 uniquely titled unpushed feature; 1 ambiguously titled unpushed feature) and `"beta"` (1 pre-existing task `T-9`); call `adapter::reconcile_status_batch` with two `PullStatusResponse`s where `T-2` is omitted, `T-1` is updated by the second response, two tasks share the ambiguous feature title, and `"beta"` is omitted -> `T-2` is pruned, `T-1` reflects the second response, `"beta"` retains `T-9`, the unique feature links (`pushed == true`, `external_id.is_some()`), and the ambiguous feature remains unlinked (`pushed == false`, `external_id.is_none()`).
+  - `regression_sync_pull_persists_updates_and_preserves_markdown_on_disk`: initialize workspace with component `"api_core"` containing custom `markdown_body` (`"# API Core\nOwned by testuser@example.com\n"`), configure a cross-platform mock adapter returning a `Complete` task for `"api_core"`, run `adapter::sync_pull_project`, and reload via `storage::load_project` -> `"api_core"` has the synced `Complete` task, `compute_card_status` is `CardStatus::Complete`, and `markdown_body` is preserved verbatim on disk.
+
+[POST_GATE]
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && grep -qE 'fn regression_storage_and_theme_reject_path_traversal_and_invalid_ids\b' tests/regression.rs && grep -qE 'fn regression_storage_atomic_save_leaves_no_temp_files_and_preserves_markdown\b' tests/regression.rs && grep -qE 'fn regression_audit_detects_grid_overlap_out_of_bounds_self_edge_and_hierarchy_drift\b' tests/regression.rs && grep -qE 'fn regression_cli_auto_pull_defaults_false_and_version_flag_succeeds\b' tests/regression.rs && grep -qE 'fn regression_sync_reconcile_prunes_stale_tasks_dedups_and_links_unique_features\b' tests/regression.rs && grep -qE 'fn regression_sync_pull_persists_updates_and_preserves_markdown_on_disk\b' tests/regression.rs
+
+[HALT_INVARIANT]
+Halt immediately after POST_GATE exits 0 and report verification status.
+```
+
+---
+
+### STEP 22D: TUI, Canvas, Modal, and Editor Regression Aversion Suite
+
+* **Recommended Command:** `/goal`
+
+```text
+[STEP_ID]
+STEP 22D: Append TUI, canvas, modal, narrow-terminal, Unicode/control-char, and editor reload regression tests to tests/regression.rs.
+
+[SCOPE_LOCK]
+ALLOWED_FILES:
+  - tests/regression.rs
+READ_ONLY_REFS:
+  - src/tui/app/state.rs:49-125 (App fields and helpers)
+  - src/tui/app/actions.rs:18-45,830-1058 (reload_component_markdown, handle_key)
+  - src/tui/modal.rs:595-668,700-750 (EditConnectionForm and ConfirmDeleteForm keys)
+  - src/tui/ui.rs:34-60 (column_layout, render)
+  - src/tui/canvas.rs:39-120,748-770 (ZoomLevel, CanvasViewport, render_canvas)
+  - tests/e2e.rs:23-42,778-830 (TestBackend render and key helpers)
+FORBIDDEN_SCOPE:
+  - Any file not listed in ALLOWED_FILES.
+  - Do not modify any file in `src/` or remove/weaken any STEP 22C test in `tests/regression.rs`.
+  - Do not use real IPs, hostnames, or emails in test fixtures (use `example.com` and `testuser`).
+
+[PRE_GATE]
+grep -qE 'fn regression_storage_and_theme_reject_path_traversal_and_invalid_ids\b' tests/regression.rs
+
+[MUTATION_SPEC]
+Goal: Lock in TUI, canvas, modal, narrow-terminal layout, Unicode/control-char sanitization, and external-editor reload invariants in `tests/regression.rs` using real `App::handle_key` and `ui::render` (`TestBackend`) paths.
+
+Contract & Behavior:
+  1. `tests/regression.rs` — append five deterministic TUI/canvas/modal/editor regression tests driven through `App::handle_key`, `ui::render` (`ratatui::backend::TestBackend`), and `App::reload_component_markdown`:
+     - `Contains` edge consistency on sub-component creation and parent deletion (`a` modal flow + `d` confirm-delete flow + `audit_project` + disk reload).
+     - `EditConnection` modal bracket input (`[` and `]`) when multiple outgoing connections exist (`BUG-0059`, `BUG-0062`), verifying literal bracket insertion in the `Label` field and persistence on disk.
+     - Unicode wide-character (CJK/emoji), long text (120+ chars), and terminal escape/control-character sanitization (`\x1b[31m...\t...`) across `ui::render` at both standard (`120x36`) and narrow (`80x24`) sizes and all `ZoomLevel`s (`Full`, `Compact`, `Minimal`).
+     - Narrow-terminal (`80x24`) and ultra-narrow (`40x16`) layout/render safety, footer visibility (`? help`, `q quit`), and `?` help modal open/close (`Esc`).
+     - External editor handoff (`v` sets `pending_editor_component`) and `App::reload_component_markdown` updating in-memory state and rendering updated Unicode markdown in the detail pane.
+
+Must still work:
+  - All STEP 22C tests in `tests/regression.rs` and all existing workspace tests continue to pass without warnings.
+
+Drops: none
+
+Tests:
+  - `regression_tui_contains_edge_stays_synced_on_subcomponent_create_and_parent_delete`: initialize workspace with `"parent_svc"`, drive `App::handle_key` (`a` -> type sub-component name/id -> `Enter`) -> assert `EdgeKind::Contains` edge exists from `"parent_svc"` to the child, `audit_project` has zero `HierarchyDrift` findings, and `load_project` persists both; then select `"parent_svc"` and delete via `d` -> `Enter` -> assert child's `parent_id` is `None`, the `Contains` edge is removed, `audit_project` has zero `HierarchyDrift`/`InvalidParent`/`DanglingConnection` findings, and `load_project` matches.
+  - `regression_tui_edit_connection_label_accepts_brackets_and_persists`: initialize workspace with `"alpha"` connected to both `"beta"` and `"gamma"` (`candidates.len() > 1`), open `EditConnection` via `E`, move to `Label` (`Tab`), type `"[v2]"`, render with `TestBackend` at `80x24` -> assert rendered modal buffer contains `"[v2]"`, submit (`Enter`) -> assert reloaded connection label on disk is `Some("[v2]".to_string())`.
+  - `regression_tui_unicode_wide_chars_and_control_chars_render_without_panic`: initialize workspace with a component whose name/description/markdown contain CJK wide characters (`"日本語テスト"`), a 120-char long description, and ANSI escape/control sequences (`"\x1b[31mred\x1b[0m\tinfo"`), render `ui::render` at `120x36` and `80x24` across `ZoomLevel::Full`, `Compact`, and `Minimal` -> zero panics, rendered buffer contains zero raw `'\x1b'` bytes, and `column_layout` rects stay within bounds without overlap.
+  - `regression_tui_narrow_terminal_renders_cleanly_with_help_and_footer`: initialize workspace with 3 components, render `ui::render` at `80x24` -> footer row contains `? help` and `q quit`; press `?` -> help modal renders inside `80x24` with close hint; press `Esc` -> `app.modal.is_none()` and `app.mode == InputMode::Navigate`; also render normal mode and `?` help modal at ultra-narrow `40x16` without panic.
+  - `regression_tui_editor_handoff_sets_pending_and_reloads_updated_markdown`: initialize workspace with `"doc_comp"`, press `v` via `App::handle_key` -> `app.pending_editor_component == Some("doc_comp".to_string())`; write updated UTF-8 markdown (`"# Updated Spec\n日本語 notes for testuser@example.com\n"`) to `.rocket/components/doc_comp.md` and call `app.reload_component_markdown("doc_comp")` -> returns `Ok(())`, `app.project.component("doc_comp").unwrap().markdown_body` matches the updated file, and `ui::render` at `80x24` renders `"Updated Spec"` in the right detail column without panic.
+
+[POST_GATE]
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && grep -qE 'fn regression_tui_contains_edge_stays_synced_on_subcomponent_create_and_parent_delete\b' tests/regression.rs && grep -qE 'fn regression_tui_edit_connection_label_accepts_brackets_and_persists\b' tests/regression.rs && grep -qE 'fn regression_tui_unicode_wide_chars_and_control_chars_render_without_panic\b' tests/regression.rs && grep -qE 'fn regression_tui_narrow_terminal_renders_cleanly_with_help_and_footer\b' tests/regression.rs && grep -qE 'fn regression_tui_editor_handoff_sets_pending_and_reloads_updated_markdown\b' tests/regression.rs
 
 [HALT_INVARIANT]
 Halt immediately after POST_GATE exits 0 and report verification status.

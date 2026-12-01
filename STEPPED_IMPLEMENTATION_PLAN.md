@@ -18,7 +18,7 @@
 - **Coder (Neon / Orrery `agy-neon-impl`)** executes one step inside `ALLOWED_FILES`. It never commits, never edits this plan or forbidden paths, and files bugs or scope lapses as **pending** Nebulous items.
 - **Two code-fault failures** on one step, or an unamendable scope lapse → the step is deferred (`phased:step_defer`: saves attempt patch, restores step files, parks the task). A step whose `PRE_GATE` fails is deferred without dispatching an agent. Deferrals exceeding `max(2, ⌈steps/3⌉)` stop the phase early.
 
-**Phase goal (Phase 22):** Finish the remaining Rocket-Bench rebrand items (`TASK-0136`, `TASK-0138`; `scripts/*` restored to `**Forbidden paths:**`) and add a dedicated `tests/regression.rs` regression aversion suite locking in invariants from prior bug fixes across core, storage, security, sync, TUI, canvas, modal, and editor flows.
+**Phase goal (Phase 23):** Validate end-to-end application functionality across every `rktb` CLI subcommand/error path and interactive TUI workflow (`tests/e2e.rs`), and verify CI (`.github/workflows/ci.yml`) and Release (`.github/workflows/release.yml`) pipeline parity locally (`tests/ci_parity.rs` + locked fmt/clippy/test/doc/package/script gates) ahead of live GitHub Actions runs.
 
 **Side findings, bugs and scope lapses** become **pending neb items**, reviewed once at phase end. Every Up Next row has a neb task (`source_ref` = `STEP <ID>`); commits start with `[<TASK-ID>](<scope>)`.
 
@@ -26,10 +26,9 @@
 
 | # | Step | Command | Scope | Target Files | Waits on |
 | :---: | :--- | :---: | :--- | :--- | :--- |
-| 1 | **STEP 22A** | `/goal` | packaging | `Cargo.toml`, `README.md` | — |
-| 2 | **STEP 22B** | `/goal` | tests | `src/tui/terminal.rs`, `tests/e2e.rs` | — |
-| 3 | **STEP 22C** | `/goal` | tests | `tests/regression.rs` | — |
-| 4 | **STEP 22D** | `/goal` | tests | `tests/regression.rs` | STEP 22C |
+| 1 | **STEP 23A** | `/goal` | tests | `tests/e2e.rs` | — |
+| 2 | **STEP 23B** | `/goal` | tests | `tests/e2e.rs` | STEP 23A |
+| 3 | **STEP 23C** | `/goal` | ci | `tests/ci_parity.rs` | — |
 
 ### Completed
 
@@ -127,6 +126,10 @@
 | **STEP 20F** | Done (`beb9a90`) | `/goal` | docs | `.gitignore`, `README.md` |
 | **STEP 21A** | Done (`1c47e0b`) | `/goal` | ci | `.github/workflows/release.yml` |
 | **STEP 21B** | Done (`ae21070`) | `/goal` | scripts | `scripts/phased-step.sh` |
+| **STEP 22A** | Done (`6a85803`) | `/goal` | packaging | `Cargo.toml`, `README.md` |
+| **STEP 22B** | Done (`dd8962f`) | `/goal` | tests | `src/tui/terminal.rs`, `tests/e2e.rs` |
+| **STEP 22C** | Done (`4735a36`) | `/goal` | tests | `tests/regression.rs` |
+| **STEP 22D** | Done (`766fa2b`) | `/goal` | tests | `tests/regression.rs` |
 
 ### Future phases
 
@@ -140,6 +143,7 @@
 - **Decisions (2026-11-24, Phase 21):** Schedule a 2-step Phase 21 polish pass for all three remaining pending bugs (`BUG-0065`, `BUG-0066`, `BUG-0064`). Temporarily remove `scripts/*` from `**Forbidden paths:**` for Phase 21 (`STEP 21B`) and restore `scripts/*` to `**Forbidden paths:**` when planning the next phase (or after Phase 21 review).
 - **Decisions (2026-11-25, Phases 22–23):** Keep Phase 21 active as staged; schedule Phase 22 for remaining rebrand cleanup (`TASK-0136`, `TASK-0138`) + a dedicated regression aversion test suite, and Phase 23 for end-to-end app functional test validation + local and live CI/Release pipeline verification. Applied `TASK-0139` directly to the plan header; `git remote` (`TASK-0136`), `.tracker/` rename (`TASK-0137`), and live GitHub Actions runs are tracked as `[USER]` actions outside Neon's scope lock.
 - **Decisions (2026-11-30, Phase 22):** Restore `scripts/*` to `**Forbidden paths:**` and leave `BUG-0067` (low: `phased-step.sh` `fingerprint()` quoting paths with spaces) parked; execute Phase 22 as 4 steps (`STEP 22A`–`STEP 22D`) covering `TASK-0136`, `TASK-0138`, and `tests/regression.rs`.
+- **Decisions (2026-12-01, Phase 23):** Keep `scripts/*` in `**Forbidden paths:**` and leave `BUG-0067` parked; execute Phase 23 as 3 steps (`STEP 23A`–`STEP 23C`) covering CLI binary functional validation (`tests/e2e.rs`), interactive TUI workflow validation (`tests/e2e.rs`), and local CI/Release workflow parity (`tests/ci_parity.rs`). Keep `TASK-0136` (`git remote`), `TASK-0137` (`.tracker/` rename), and live GitHub Actions `CI`/`Release` runs as `[USER]` actions.
 
 #### Phase 18: TUI, Canvas & Responsiveness Fixes (Done)
 - **Goal:** Fix Phase 17 follow-up bugs (`BUG-0054`–`BUG-0056`), fix all TUI, canvas, and terminal bugs (`BUG-0024`–`BUG-0032`, `BUG-0040`–`BUG-0043`), and eliminate UI-thread blocking and idle redraw/allocation overhead (`TASK-0074`, `TASK-0075`, `TASK-0077`).
@@ -161,20 +165,17 @@
 - **Done looks like:** Release workflow builds and uploads per-target artifacts in parallel without `contents: write`, then publishes all 6 assets from a single `publish` job on `v*` tags; `workflow_dispatch` on slash-containing branch names packages cleanly; and `scripts/phased-step.sh check` ignores snapshot-only paths that are newly gitignored and unchanged on disk while still catching modifications or deletions.
 - **Steps:** `STEP 21A`–`STEP 21B` (completed).
 
-#### Phase 22: Rebrand Cleanup & Regression Aversion Suite (Active)
+#### Phase 22: Rebrand Cleanup & Regression Aversion Suite (Done)
 - **Goal:** Finish the remaining Rocket-Bench rebrand items (`TASK-0136`, `TASK-0138`; `scripts/*` restored to `**Forbidden paths:**`) and add a dedicated regression aversion test suite locking in invariants from prior bug fixes so future changes cannot silently reintroduce them.
 - **Done looks like:** `Cargo.toml` and `README.md` point exclusively to `TheInfoMoose/Rocket-Bench`; cosmetic `rf_demo`/`rf-e2e` test identifiers are renamed to `rktb`; and a dedicated `tests/regression.rs` suite covers high-risk historical bug classes (atomic save/rollback, path traversal & ID validation, `--auto-pull` opt-in guard, sync reconcile/stale-task pruning & pull persistence, `Contains` edge consistency, `EditConnection` bracket input, Unicode/wide-char & control-char canvas/detail rendering, narrow-terminal UI rendering, and external editor markdown reload) with `cargo test --workspace` green.
-- **Steps:** `STEP 22A`–`STEP 22D` (see `### Up Next` and `## Phase 22 Step Blocks`).
+- **Steps:** `STEP 22A`–`STEP 22D` (completed).
 - **Non-Neon `[USER]` maintenance:** Update local `git remote origin` to `TheInfoMoose/Rocket-Bench.git` (`TASK-0136`), rename `.tracker/` project and `rocket_factory` domain scopes to `Rocket-Bench` (`TASK-0137`).
 
-#### Phase 23: App Functional Validation & CI Pipeline Verification (Planned)
+#### Phase 23: App Functional Validation & CI Pipeline Verification (Active)
 - **Goal:** Validate end-to-end application functionality across all CLI commands and interactive TUI workflows, and verify that both CI (`.github/workflows/ci.yml`) and Release (`.github/workflows/release.yml`) pipelines pass locally and on GitHub Actions.
-- **Done looks like:** Every `rktb` CLI subcommand and error/exit-code path is validated via `CARGO_BIN_EXE_rktb` functional tests; all core TUI workflows (project load, navigation, zoom/pan, CRUD modals, inline editor, theme switching, help overlay, sync, graceful quit) are verified end-to-end with `TestBackend`; all CI checks (`fmt`, `clippy --locked`, `test --locked`, `doc -D warnings`, `package --locked`, `shellcheck`/`bash -n`, release archive packaging + SHA-256 verification) are validated locally; and live GitHub Actions `CI` (all 3 OS runners + security/scripts + linux-git-build) and `Release` (`workflow_dispatch`) runs pass green on `TheInfoMoose/Rocket-Bench`.
-- **Step titles:**
-  - Audit and expand CLI end-to-end functional validation tests (`tests/e2e.rs`)
-  - Audit and expand interactive TUI workflow functional validation tests (`tests/e2e.rs`)
-  - Validate CI & Release workflow parity locally (workflow YAML/SHA audit, packaging, doc, script, and archive checks)
-  - `[USER]` Push to `Rocket-Bench` and verify live GitHub Actions `CI` and `Release` (`workflow_dispatch`) runs pass green
+- **Done looks like:** Every `rktb` CLI subcommand and error/exit-code path is validated via `CARGO_BIN_EXE_rktb` functional tests; all core TUI workflows (project load, focus cycling, directional canvas navigation, detail scrolling, card movement, gaps-only filter, zoom/pan, CRUD modals, editor handoff, theme switching, help overlay, sync triggers, graceful quit) are verified end-to-end with `TestBackend`; all CI checks (`fmt`, `clippy --locked`, `test --locked`, `doc -D warnings`, `package --locked`, `bash -n`, workflow SHA/YAML audit, release archive packaging + SHA-256 verification) are validated locally; and live GitHub Actions `CI` (all 3 OS runners + security/scripts + linux-git-build) and `Release` (`workflow_dispatch`) runs pass green on `TheInfoMoose/Rocket-Bench`.
+- **Steps:** `STEP 23A`–`STEP 23C` (see `### Up Next` and `## Phase 23 Step Blocks`).
+- **Non-Neon `[USER]` post-phase actions:** Run `git remote set-url origin https://github.com/TheInfoMoose/Rocket-Bench.git` (`TASK-0136`), push to `TheInfoMoose/Rocket-Bench`, and verify live GitHub Actions `CI` and `Release` (`workflow_dispatch`) runs pass green.
 
 _Note (`TASK-0060`): the 117-column footer layout is accepted as-is because it keeps `? help` and `q quit` visible at 80 columns._
 
@@ -5866,6 +5867,168 @@ Tests:
 
 [POST_GATE]
 cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && grep -qE 'fn regression_tui_contains_edge_stays_synced_on_subcomponent_create_and_parent_delete\b' tests/regression.rs && grep -qE 'fn regression_tui_edit_connection_label_accepts_brackets_and_persists\b' tests/regression.rs && grep -qE 'fn regression_tui_unicode_wide_chars_and_control_chars_render_without_panic\b' tests/regression.rs && grep -qE 'fn regression_tui_narrow_terminal_renders_cleanly_with_help_and_footer\b' tests/regression.rs && grep -qE 'fn regression_tui_editor_handoff_sets_pending_and_reloads_updated_markdown\b' tests/regression.rs
+
+[HALT_INVARIANT]
+Halt immediately after POST_GATE exits 0 and report verification status.
+```
+
+
+---
+
+## Phase 23 Step Blocks
+
+### STEP 23A: CLI Subprocess Functional Validation Across All Subcommands and Error Paths
+
+* **Recommended Command:** `/goal`
+
+```text
+[STEP_ID]
+STEP 23A: Expand `tests/e2e.rs` with compiled-binary (`CARGO_BIN_EXE_rktb`) subprocess functional tests covering every CLI subcommand (`init`, `audit`, `export`, `push`, `pull`) and invalid-argument/error exit-code path.
+
+[SCOPE_LOCK]
+ALLOWED_FILES:
+  - tests/e2e.rs
+READ_ONLY_REFS:
+  - src/cli.rs:10-198 (Cli, Command, ExportKind, execute_command)
+  - src/main.rs:6-65 (binary exit codes and error formatting)
+  - tests/e2e.rs:43-150 (cross-platform mock adapter helpers)
+  - tests/e2e.rs:1457-1617 (existing subprocess test)
+FORBIDDEN_SCOPE:
+  - Any file not listed in ALLOWED_FILES.
+  - Do not modify any file in `src/` or remove/weaken any existing test in `tests/e2e.rs`.
+  - Do not use real IPs, hostnames, or emails in test fixtures (use `192.0.2.0/24`, `example.com`, `testuser`).
+
+[PRE_GATE]
+true
+
+[MUTATION_SPEC]
+Goal: Prove through the compiled `rktb` binary (`CARGO_BIN_EXE_rktb`) that every CLI subcommand, flag combination, adapter sync roundtrip, and error/exit-code path works end-to-end across Unix and Windows.
+
+Contract & Behavior:
+  1. `tests/e2e.rs` — append two cross-platform subprocess functional tests exercising `env!("CARGO_BIN_EXE_rktb")` against isolated `tempfile::tempdir()` workspaces (reusing `write_mock_adapters_toml` / `mock_echo_command` so both `#[cfg(unix)]` and `#[cfg(windows)]` work cleanly):
+     - Full subcommand lifecycle: `init`, non-strict `audit` (exits `0` even when `[ERROR]` findings exist, contrasting with `audit --strict` exiting `1`), `export --format manifest --component <id>` (exits `0`, emits component manifest TOML), `export --format roadmap` (exits `0`, emits `# <name> — Blueprint Roadmap`), `export --format json` (exits `0`, valid JSON), `--adapters-file <path> push --component <id> --adapter mock_tracker` (exits `0`, persists pushed `external_id` to disk), `--adapters-file <path> pull --adapter mock_tracker` (exits `0`, persists synced tasks to disk), followed by `audit --strict` exiting `0` with `"No audit findings."`.
+     - Subprocess error and invalid-argument matrix: every error path exits non-zero and writes `"error:"` on stderr:
+       a. `init` on an already-initialized workspace.
+       b. `export --format manifest` without `--component`.
+       c. `export --format roadmap --component <id>` (disallowed `--component`).
+       d. `export --format json --component <id>` (disallowed `--component`).
+       e. `export --format manifest --component nonexistent_comp` (unknown component).
+       f. `--adapters-file <path> push --adapter unknown_adapter` (unknown adapter name).
+       g. `--adapters-file <missing_path> pull` (missing adapters file).
+
+Must still work:
+  - All 14 existing tests in `tests/e2e.rs` and all workspace unit/regression tests continue to pass without warnings.
+
+Drops: none
+
+Tests:
+  - `e2e_cli_binary_all_subcommands_and_adapter_roundtrip`: run `CARGO_BIN_EXE_rktb` in a tempdir through `init` (`"cli-full-e2e"`), save two scaffolded components (one with an unpushed feature, one gap) and configure `active_adapters = ["mock_tracker"]` -> `audit` (non-strict) exits `0` with `"[ERROR]"` on stdout; `audit --strict` exits `1`; `export --format manifest --component <id>` exits `0` containing `id = "<id>"`; `export --format roadmap` exits `0` containing `"# cli-full-e2e — Blueprint Roadmap"`; `export --format json` exits `0` parsing as valid JSON; `--adapters-file <path> push --component <id> --adapter mock_tracker` exits `0` and persists `pushed = true` + `external_id = Some("EXT-101")`; `--adapters-file <path> pull --adapter mock_tracker` exits `0` and persists `TaskStatus::Complete` tasks; final `audit --strict` exits `0` with `"No audit findings."`.
+  - `e2e_cli_binary_error_and_invalid_flag_exit_codes`: initialize a tempdir workspace with one component `"core_svc"` and a valid mock `adapters.toml` -> run `CARGO_BIN_EXE_rktb` for all 7 error cases (duplicate `init`, `export manifest` missing `--component`, `export roadmap --component core_svc`, `export json --component core_svc`, `export manifest --component missing_id`, `push --adapter no_such_adapter`, `pull` with nonexistent `--adapters-file`) -> every invocation exits non-zero and contains `"error:"` on stderr.
+
+[POST_GATE]
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && grep -qE 'fn e2e_cli_binary_all_subcommands_and_adapter_roundtrip\b' tests/e2e.rs && grep -qE 'fn e2e_cli_binary_error_and_invalid_flag_exit_codes\b' tests/e2e.rs
+
+[HALT_INVARIANT]
+Halt immediately after POST_GATE exits 0 and report verification status.
+```
+
+---
+
+### STEP 23B: Interactive TUI Workflow Functional Validation (`TestBackend`)
+
+* **Recommended Command:** `/goal`
+
+```text
+[STEP_ID]
+STEP 23B: Expand `tests/e2e.rs` with end-to-end interactive TUI functional tests covering focus cycling, canvas directional navigation, detail scrolling, card move mode, gaps-only filter, sync key triggers, and graceful quit.
+
+[SCOPE_LOCK]
+ALLOWED_FILES:
+  - tests/e2e.rs
+READ_ONLY_REFS:
+  - src/tui/app/state.rs:21-140 (FocusColumn, InputMode, ListFilter, App)
+  - src/tui/app/actions.rs:91-116,830-1055 (handle_direction_key, handle_key)
+  - tests/e2e.rs:23-42,778-831 (render_app, key, rect_to_string helpers)
+FORBIDDEN_SCOPE:
+  - Any file not listed in ALLOWED_FILES.
+  - Do not modify any file in `src/` or remove/weaken any existing test in `tests/e2e.rs`.
+  - Do not use real IPs, hostnames, or emails in test fixtures (use `192.0.2.0/24`, `example.com`, `testuser`).
+
+[PRE_GATE]
+grep -qE 'fn e2e_cli_binary_all_subcommands_and_adapter_roundtrip\b' tests/e2e.rs
+
+[MUTATION_SPEC]
+Goal: Verify the remaining interactive TUI user workflows end-to-end through real `App::handle_key` events, `ui::render` (`TestBackend`), and disk reload checks, including narrow-terminal (`80x24`) and long-text rendering.
+
+Contract & Behavior:
+  1. `tests/e2e.rs` — append three deterministic `TestBackend` TUI workflow tests using `App::handle_key` and `render_app`:
+     - Focus cycling, canvas navigation, and detail scrolling: `Tab` cycles `FocusColumn::List` -> `Canvas` -> `Detail` -> `List` and `BackTab` reverses it; in `FocusColumn::Canvas`, directional keys (`l`/`Right`, `j`/`Down`) move selection spatially across cards; in `FocusColumn::Detail`, `j`/`Down` and `k`/`Up` scroll a long (30+ line, 120+ char lines) markdown body and update `app.detail_scroll` cleanly at both `120x36` and narrow `80x24` terminal sizes without panicking or overflowing column bounds.
+     - Card move mode (`m`) and gaps-only filter (`f`): pressing `m` enters `InputMode::MoveCard`; directional keys (`Right`/`l`, `Down`/`j`) move the selected card's `GridPos`, expand `project.config.grid` if needed, and persist the updated position to disk (`storage::load_project`); pressing `Esc` exits back to `InputMode::Navigate`. Pressing `f` toggles `app.filter` to `ListFilter::GapsOnly`, hiding completed components from `visible_component_indices()` and the rendered left list column while keeping gap components visible; pressing `f` again restores `ListFilter::All` and all components.
+     - Interactive sync key triggers and graceful quit: pressing `r` and `S` set status `"Syncing status from active adapters..."` (rendered in the top bar); pressing `p` on a selected component sets `"Pushing <name> to active adapters..."` (and on an empty project sets `"No component selected to push"`); pressing `q` in `InputMode::Navigate` sets `app.should_quit = true`; pressing `Ctrl+C` sets `app.should_quit = true` even when a modal is open (`?` help modal).
+
+Must still work:
+  - All existing `tests/e2e.rs` tests (including STEP 23A) and all workspace tests continue to pass without warnings.
+
+Drops: none
+
+Tests:
+  - `e2e_tui_focus_cycling_canvas_navigation_and_detail_scrolling`: initialize workspace with 3 components positioned at `(0,0)`, `(1,0)`, and `(0,1)` where the `(0,0)` component has a 35-line markdown body with 120+ char lines and `testuser@example.com` -> verify `Tab` cycles `List` -> `Canvas` -> `Detail` -> `List` and `BackTab` reverses; focus `Canvas`, press `l` -> selects `(1,0)` component, press `h` then `j` -> selects `(0,1)` component; select `(0,0)`, focus `Detail`, render at `80x24` and `120x36` -> press `j` several times -> `app.detail_scroll > 0`, press `k` -> `app.detail_scroll` decreases, and rendered detail column stays within `column_layout` bounds.
+  - `e2e_tui_move_card_mode_persists_and_gaps_filter_toggles_visibility`: initialize workspace with `"done_svc"` (one `TaskStatus::Complete` external task) at `(0,0)` and `"gap_svc"` (zero features/tasks -> `Gap`) at `(1,0)` -> select `"gap_svc"`, press `m` -> `app.mode == InputMode::MoveCard`; press `Right` then `Down` -> `"gap_svc"` moves to `(2,1)` in memory and in `storage::load_project`; press `Esc` -> `app.mode == InputMode::Navigate`; press `f` -> `app.filter == ListFilter::GapsOnly`, `"done_svc"` is excluded from `visible_component_indices()` and rendered left list at `120x36` while `"gap_svc"` remains visible; press `f` again -> `app.filter == ListFilter::All` and both components are visible again.
+  - `e2e_tui_sync_key_triggers_and_graceful_quit`: initialize workspace with one component `"nav_core"` -> press `r` -> `app.status_message` contains `"Syncing status from active adapters..."` and renders in header at `80x24`; press `S` -> same sync status; press `p` -> `app.status_message` contains `"Pushing Nav Core to active adapters..."`; press `q` -> `app.should_quit` is `true`; construct a second `App` on an empty workspace -> press `p` -> `app.status_message == "No component selected to push"`; press `?` to open help modal -> press `Ctrl+C` (`KeyCode::Char('c')` with `KeyModifiers::CONTROL`) -> `app.should_quit` is `true`.
+
+[POST_GATE]
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && grep -qE 'fn e2e_tui_focus_cycling_canvas_navigation_and_detail_scrolling\b' tests/e2e.rs && grep -qE 'fn e2e_tui_move_card_mode_persists_and_gaps_filter_toggles_visibility\b' tests/e2e.rs && grep -qE 'fn e2e_tui_sync_key_triggers_and_graceful_quit\b' tests/e2e.rs
+
+[HALT_INVARIANT]
+Halt immediately after POST_GATE exits 0 and report verification status.
+```
+
+---
+
+### STEP 23C: Local CI & Release Pipeline Parity Validation Suite
+
+* **Recommended Command:** `/goal`
+
+```text
+[STEP_ID]
+STEP 23C: Create `tests/ci_parity.rs` validating `.github/workflows/ci.yml` and `.github/workflows/release.yml` invariants (pinned 40-char SHAs, OS matrix, locked commands, release archive/SHA-256 packaging) and run full local CI parity gates.
+
+[SCOPE_LOCK]
+ALLOWED_FILES:
+  - tests/ci_parity.rs (NEW)
+READ_ONLY_REFS:
+  - .github/workflows/ci.yml:1-110 (CI jobs, SHAs, locked commands)
+  - .github/workflows/release.yml:1-115 (Release matrix, archive packaging, publish gate)
+  - Cargo.toml:1-51 (package metadata and excludes)
+FORBIDDEN_SCOPE:
+  - Any file not listed in ALLOWED_FILES.
+  - Do not modify `.github/workflows/*`, `Cargo.toml`, `scripts/*`, or any file in `src/`.
+  - Do not add external dependencies to `Cargo.toml` (use `std` + `toml` + `tempfile`).
+
+[PRE_GATE]
+true
+
+[MUTATION_SPEC]
+Goal: Lock in CI and Release workflow hygiene and local release-packaging parity in a dedicated `tests/ci_parity.rs` suite so regressions in workflow SHA pinning, matrix coverage, locked builds, package metadata, or release archive checksums are caught before pushing to GitHub Actions.
+
+Contract & Behavior:
+  1. `tests/ci_parity.rs` (NEW) — add three deterministic integration tests reading repo files relative to `env!("CARGO_MANIFEST_DIR")`:
+     - Workflow SHA pinning & structure audit: parse `.github/workflows/ci.yml` and `.github/workflows/release.yml` line-by-line; assert every `uses:` directive pins an immutable 40-character lowercase hex SHA (`@<40 hex chars>`), top-level `permissions:` restricts `contents: read`, `ci.yml` includes `[ubuntu-latest, macos-latest, windows-latest]`, `--locked` on clippy/test/doc/package, `rustsec/audit-check`, `bash -n scripts/phased-step.sh scripts/neon-dispatch`, and `linux-git-build`; `release.yml` separates `build` and `publish` jobs with `needs: build`, `if: startsWith(github.ref, 'refs/tags/v')`, all 3 targets (`x86_64-unknown-linux-gnu`, `aarch64-apple-darwin`, `x86_64-pc-windows-msvc`), and slash sanitization of `GITHUB_REF_NAME`.
+     - Package metadata & release asset parity: parse `Cargo.toml` with `toml::Value`; assert `package.name == "rocket-bench"`, `package.repository == "https://github.com/TheInfoMoose/Rocket-Bench"`, `package.license == "MIT"`, `package.readme == "README.md"`, `README.md` and `LICENSE` exist and are non-empty, and `package.exclude` contains `.github/**`, `.orrery/**`, `.phased/**`, `.tracker/**`, `scripts/**`, `STEPPED_IMPLEMENTATION_PLAN.md`, and `Rocket Factory.md`.
+     - Release archive packaging & SHA-256 parity: under `#[cfg(unix)]`, stage `env!("CARGO_BIN_EXE_rktb")`, `README.md`, and `LICENSE` into a tempdir, sanitize a slash-containing ref (`"feature/release-check"` -> `"feature-release-check"`), package `rktb-feature-release-check-x86_64-unknown-linux-gnu.tar.gz` via `tar -czf`, generate `.sha256` via `sha256sum` (falling back to `shasum -a 256`), verify the checksum passes (`sha256sum -c` / `shasum -a 256 -c`), and verify `tar -tzf` lists the binary, `README.md`, and `LICENSE`. Under `#[cfg(not(unix))]`, verify the `CARGO_BIN_EXE_rktb` binary, `README.md`, and `LICENSE` exist as non-empty files and slash sanitization produces `"feature-release-check"`.
+
+Must still work:
+  - All existing unit, `tests/e2e.rs`, and `tests/regression.rs` tests pass; `cargo doc --no-deps --workspace --locked` with `RUSTDOCFLAGS="-D warnings"` and `cargo package --locked --allow-dirty --offline` succeed cleanly.
+
+Drops: none
+
+Tests:
+  - `ci_parity_workflows_pin_shas_and_define_required_jobs`: inspect `.github/workflows/ci.yml` and `.github/workflows/release.yml` -> every `uses:` line has an exact 40-char lowercase hex SHA after `@`, and all required matrix runners, `--locked` commands, security/script checks, and `build`/`publish` release job invariants are present.
+  - `ci_parity_cargo_metadata_and_release_docs_present`: parse `Cargo.toml` -> `rocket-bench`, `TheInfoMoose/Rocket-Bench`, `MIT`, `README.md`, `LICENSE`, and all required `package.exclude` entries are present and `README.md`/`LICENSE` are non-empty.
+  - `ci_parity_release_archive_packaging_and_sha256_verification`: stage `CARGO_BIN_EXE_rktb`, `README.md`, and `LICENSE` in a tempdir with slash-sanitized ref `"feature/release-check"` -> archive creation, `.sha256` verification, and archive member listing (`rktb`, `README.md`, `LICENSE`) all succeed with exit 0.
+
+[POST_GATE]
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && cargo clippy --workspace --all-targets --locked -- -D warnings && cargo test --workspace --locked && RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --workspace --locked && cargo package --locked --allow-dirty --offline && bash -n scripts/phased-step.sh scripts/neon-dispatch && grep -qE 'fn ci_parity_workflows_pin_shas_and_define_required_jobs\b' tests/ci_parity.rs && grep -qE 'fn ci_parity_cargo_metadata_and_release_docs_present\b' tests/ci_parity.rs && grep -qE 'fn ci_parity_release_archive_packaging_and_sha256_verification\b' tests/ci_parity.rs
 
 [HALT_INVARIANT]
 Halt immediately after POST_GATE exits 0 and report verification status.

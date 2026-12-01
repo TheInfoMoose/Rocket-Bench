@@ -1,19 +1,15 @@
 # Written by phased-step.sh new-phase from the plan's Up Next table.
 # Regenerated every phase; edits here are lost.
-phase = "22"
+phase = "23"
 
 [[queue]]
-step = "22A"
-item = "TASK-0140"
+step = "23A"
+item = "TASK-0144"
 
 [[queue]]
-step = "22B"
-item = "TASK-0141"
+step = "23B"
+item = "TASK-0145"
 
 [[queue]]
-step = "22C"
-item = "TASK-0142"
-
-[[queue]]
-step = "22D"
-item = "TASK-0143"
+step = "23C"
+item = "TASK-0146"

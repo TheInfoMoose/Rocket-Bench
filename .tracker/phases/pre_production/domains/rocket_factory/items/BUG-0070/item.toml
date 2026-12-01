@@ -1,0 +1,17 @@
+[item]
+id = "BUG-0070"
+type = "bug"
+title = "ci_parity_release_workflow_check_rejects_missing_or_reordered_publish_job omits missing-publish case and panic message checks"
+status = "pending"
+severity = "low"
+scope_ref = "rocket_factory"
+created_at = "2026-12-01T13:45:39Z"
+updated_at = "2026-12-01T13:46:17Z"
+
+[effort]
+logged_time_minutes = 0
+iteration_count = 1
+
+[history]
+recurrence_count = 0
+previous_fixes = []

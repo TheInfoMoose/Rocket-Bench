@@ -1,0 +1,17 @@
+[item]
+id = "BUG-0069"
+type = "bug"
+title = "assert_release_workflow_invariants accepts step-level indentation for publish needs/if"
+status = "pending"
+severity = "low"
+scope_ref = "rocket_factory"
+created_at = "2026-12-01T13:45:36Z"
+updated_at = "2026-12-01T13:46:14Z"
+
+[effort]
+logged_time_minutes = 0
+iteration_count = 1
+
+[history]
+recurrence_count = 0
+previous_fixes = []

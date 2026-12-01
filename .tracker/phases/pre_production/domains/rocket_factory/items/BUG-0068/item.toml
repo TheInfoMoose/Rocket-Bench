@@ -2,11 +2,11 @@
 id = "BUG-0068"
 type = "bug"
 title = "ci_parity_workflows_pin_shas_and_define_required_jobs fails on Windows CRLF checkouts"
-status = "pending"
+status = "closed"
 severity = "high"
 scope_ref = "rocket_factory"
 created_at = "2026-12-01T12:28:03Z"
-updated_at = "2026-12-01T12:28:16Z"
+updated_at = "2026-12-01T13:48:57Z"
 
 [effort]
 logged_time_minutes = 0
@@ -14,4 +14,8 @@ iteration_count = 1
 
 [history]
 recurrence_count = 0
-previous_fixes = []
+
+[[history.previous_fixes]]
+date = "2026-12-01"
+commit = "25a9155"
+summary = "Closed via neb CLI"

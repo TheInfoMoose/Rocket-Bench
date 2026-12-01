@@ -12,14 +12,14 @@ Rocket Bench is a Rust terminal user interface (`ratatui`) and CLI tool for plan
 ### Install directly from Git (recommended)
 
 ```bash
-cargo install --git https://github.com/TheInfoMoose/Rocket-Factory.git --locked
+cargo install --git https://github.com/TheInfoMoose/Rocket-Bench.git --locked
 ```
 
 ### Build and install from a local clone
 
 ```bash
-git clone https://github.com/TheInfoMoose/Rocket-Factory.git
-cd Rocket-Factory
+git clone https://github.com/TheInfoMoose/Rocket-Bench.git
+cd Rocket-Bench
 
 # Install `rktb` into ~/.cargo/bin
 cargo install --path . --locked

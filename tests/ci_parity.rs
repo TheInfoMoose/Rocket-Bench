@@ -98,6 +98,101 @@ fn assert_top_level_permissions_contents_read(workflow_path: &Path, content: &st
     );
 }
 
+fn assert_release_workflow_invariants(workflow_path: &Path, content: &str) {
+    let mut in_jobs = false;
+    let mut in_publish_job = false;
+    let mut build_line: Option<usize> = None;
+    let mut publish_line: Option<usize> = None;
+    let mut publish_needs_build = false;
+    let mut publish_tag_gate = false;
+
+    for (idx, raw_line) in content.lines().enumerate() {
+        let without_comment = raw_line.split('#').next().unwrap_or("");
+        let trimmed = without_comment.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+
+        let is_top_level = !raw_line.starts_with(' ') && !raw_line.starts_with('\t');
+        if is_top_level {
+            in_jobs = trimmed == "jobs:";
+            in_publish_job = false;
+            continue;
+        }
+
+        if !in_jobs {
+            continue;
+        }
+
+        let is_job_header = raw_line.starts_with("  ")
+            && !raw_line
+                .as_bytes()
+                .get(2)
+                .is_some_and(u8::is_ascii_whitespace);
+        if is_job_header {
+            in_publish_job = false;
+            if trimmed == "build:" {
+                build_line = Some(idx);
+            } else if trimmed == "publish:" {
+                publish_line = Some(idx);
+                in_publish_job = true;
+            }
+            continue;
+        }
+
+        if in_publish_job {
+            if trimmed == "needs: build" {
+                publish_needs_build = true;
+            } else if trimmed == "if: startsWith(github.ref, 'refs/tags/v')" {
+                publish_tag_gate = true;
+            }
+        }
+    }
+
+    let build_pos = build_line.unwrap_or_else(|| {
+        panic!(
+            "{}: missing `build:` job under `jobs:`",
+            workflow_path.display()
+        )
+    });
+    let publish_pos = publish_line.unwrap_or_else(|| {
+        panic!(
+            "{}: missing `publish:` job under `jobs:`",
+            workflow_path.display()
+        )
+    });
+    assert!(
+        publish_pos > build_pos,
+        "{}: must define `publish:` after `build:`",
+        workflow_path.display()
+    );
+    assert!(
+        publish_needs_build,
+        "{}: `publish` job must declare `needs: build`",
+        workflow_path.display()
+    );
+    assert!(
+        publish_tag_gate,
+        "{}: `publish` job must gate on `if: startsWith(github.ref, 'refs/tags/v')`",
+        workflow_path.display()
+    );
+
+    let release_required_snippets = [
+        "x86_64-unknown-linux-gnu",
+        "aarch64-apple-darwin",
+        "x86_64-pc-windows-msvc",
+        "${GITHUB_REF_NAME//\\//-}",
+        "$env:GITHUB_REF_NAME -replace '/', '-'",
+    ];
+    for snippet in release_required_snippets {
+        assert!(
+            content.contains(snippet),
+            "{}: missing required invariant: `{snippet}`",
+            workflow_path.display()
+        );
+    }
+}
+
 #[test]
 fn ci_parity_workflows_pin_shas_and_define_required_jobs() {
     let root = repo_root();
@@ -134,39 +229,73 @@ fn ci_parity_workflows_pin_shas_and_define_required_jobs() {
     }
 
     // Release workflow invariants
-    let build_pos = release_content
-        .find("\n  build:\n")
-        .expect("release.yml missing `build:` job");
-    let publish_pos = release_content
-        .find("\n  publish:\n")
-        .expect("release.yml missing `publish:` job");
+    assert_release_workflow_invariants(&release_path, &release_content);
+}
+
+#[test]
+fn ci_parity_release_workflow_check_handles_crlf_line_endings() {
+    let root = repo_root();
+    let release_path = root.join(".github/workflows/release.yml");
+    let release_content = fs::read_to_string(&release_path)
+        .unwrap_or_else(|e| panic!("failed to read {}: {e}", release_path.display()));
+
+    let crlf_content = release_content.replace("\r\n", "\n").replace('\n', "\r\n");
     assert!(
-        publish_pos > build_pos,
-        "release.yml must define `publish:` after `build:`"
-    );
-    let publish_section = &release_content[publish_pos..];
-    assert!(
-        publish_section.contains("needs: build"),
-        "release.yml `publish` job must declare `needs: build`"
-    );
-    assert!(
-        publish_section.contains("if: startsWith(github.ref, 'refs/tags/v')"),
-        "release.yml `publish` job must gate on `if: startsWith(github.ref, 'refs/tags/v')`"
+        crlf_content.contains("\r\n"),
+        "expected synthetic CRLF workflow content"
     );
 
-    let release_required_snippets = [
-        "x86_64-unknown-linux-gnu",
-        "aarch64-apple-darwin",
-        "x86_64-pc-windows-msvc",
-        "${GITHUB_REF_NAME//\\//-}",
-        "$env:GITHUB_REF_NAME -replace '/', '-'",
-    ];
-    for snippet in release_required_snippets {
-        assert!(
-            release_content.contains(snippet),
-            "release.yml missing required invariant: `{snippet}`"
-        );
-    }
+    assert_all_uses_pinned_to_40_char_sha(&release_path, &crlf_content);
+    assert_top_level_permissions_contents_read(&release_path, &crlf_content);
+    assert_release_workflow_invariants(&release_path, &crlf_content);
+}
+
+#[test]
+fn ci_parity_release_workflow_check_rejects_missing_or_reordered_publish_job() {
+    let synthetic_path = Path::new("synthetic-release.yml");
+
+    let reordered_crlf = [
+        "name: Release",
+        "jobs:",
+        "  publish:",
+        "    needs: build",
+        "    if: startsWith(github.ref, 'refs/tags/v')",
+        "  build:",
+        "    # x86_64-unknown-linux-gnu aarch64-apple-darwin x86_64-pc-windows-msvc",
+        "    # ${GITHUB_REF_NAME//\\//-}",
+        "    # $env:GITHUB_REF_NAME -replace '/', '-'",
+        "",
+    ]
+    .join("\r\n");
+
+    let reordered_result = std::panic::catch_unwind(|| {
+        assert_release_workflow_invariants(synthetic_path, &reordered_crlf);
+    });
+    assert!(
+        reordered_result.is_err(),
+        "expected panic when `publish:` precedes `build:`"
+    );
+
+    let missing_needs_crlf = [
+        "name: Release",
+        "jobs:",
+        "  build:",
+        "    # x86_64-unknown-linux-gnu aarch64-apple-darwin x86_64-pc-windows-msvc",
+        "    # ${GITHUB_REF_NAME//\\//-}",
+        "    # $env:GITHUB_REF_NAME -replace '/', '-'",
+        "  publish:",
+        "    if: startsWith(github.ref, 'refs/tags/v')",
+        "",
+    ]
+    .join("\r\n");
+
+    let missing_needs_result = std::panic::catch_unwind(|| {
+        assert_release_workflow_invariants(synthetic_path, &missing_needs_crlf);
+    });
+    assert!(
+        missing_needs_result.is_err(),
+        "expected panic when `publish:` omits `needs: build`"
+    );
 }
 
 #[test]

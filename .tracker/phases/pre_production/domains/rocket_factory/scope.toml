@@ -64,3 +64,10 @@ title = "ci"
 status = "closed"
 severity = "medium"
 created_at = "2026-12-01T12:05:31Z"
+
+[[items.tasks]]
+id = "TASK-0147"
+title = "ci"
+status = "open"
+severity = "medium"
+created_at = "2026-12-01T13:31:25Z"

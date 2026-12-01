@@ -18,7 +18,7 @@
 - **Coder (Neon / Orrery `agy-neon-impl`)** executes one step inside `ALLOWED_FILES`. It never commits, never edits this plan or forbidden paths, and files bugs or scope lapses as **pending** Nebulous items.
 - **Two code-fault failures** on one step, or an unamendable scope lapse → the step is deferred (`phased:step_defer`: saves attempt patch, restores step files, parks the task). A step whose `PRE_GATE` fails is deferred without dispatching an agent. Deferrals exceeding `max(2, ⌈steps/3⌉)` stop the phase early.
 
-**Phase goal (Phase 23):** Validate end-to-end application functionality across every `rktb` CLI subcommand/error path and interactive TUI workflow (`tests/e2e.rs`), and verify CI (`.github/workflows/ci.yml`) and Release (`.github/workflows/release.yml`) pipeline parity locally (`tests/ci_parity.rs` + locked fmt/clippy/test/doc/package/script gates) ahead of live GitHub Actions runs.
+**Phase goal (Phase 24):** Fix Windows CRLF line-ending failure in `tests/ci_parity.rs` (`BUG-0068`) so `ci_parity_workflows_pin_shas_and_define_required_jobs` passes on `windows-latest` GitHub Actions runners ahead of live CI/Release runs.
 
 **Side findings, bugs and scope lapses** become **pending neb items**, reviewed once at phase end. Every Up Next row has a neb task (`source_ref` = `STEP <ID>`); commits start with `[<TASK-ID>](<scope>)`.
 
@@ -26,9 +26,7 @@
 
 | # | Step | Command | Scope | Target Files | Waits on |
 | :---: | :--- | :---: | :--- | :--- | :--- |
-| 1 | **STEP 23A** | `/goal` | tests | `tests/e2e.rs` | — |
-| 2 | **STEP 23B** | `/goal` | tests | `tests/e2e.rs` | STEP 23A |
-| 3 | **STEP 23C** | `/goal` | ci | `tests/ci_parity.rs` | — |
+| 1 | **STEP 24A** | `/goal` | ci | `tests/ci_parity.rs` | — |
 
 ### Completed
 
@@ -130,6 +128,9 @@
 | **STEP 22B** | Done (`dd8962f`) | `/goal` | tests | `src/tui/terminal.rs`, `tests/e2e.rs` |
 | **STEP 22C** | Done (`4735a36`) | `/goal` | tests | `tests/regression.rs` |
 | **STEP 22D** | Done (`766fa2b`) | `/goal` | tests | `tests/regression.rs` |
+| **STEP 23A** | Done (`dfe0d5f`) | `/goal` | tests | `tests/e2e.rs` |
+| **STEP 23B** | Done (`ab69f71`) | `/goal` | tests | `tests/e2e.rs` |
+| **STEP 23C** | Done (`bd92b9c`) | `/goal` | ci | `tests/ci_parity.rs` |
 
 ### Future phases
 
@@ -144,6 +145,7 @@
 - **Decisions (2026-11-25, Phases 22–23):** Keep Phase 21 active as staged; schedule Phase 22 for remaining rebrand cleanup (`TASK-0136`, `TASK-0138`) + a dedicated regression aversion test suite, and Phase 23 for end-to-end app functional test validation + local and live CI/Release pipeline verification. Applied `TASK-0139` directly to the plan header; `git remote` (`TASK-0136`), `.tracker/` rename (`TASK-0137`), and live GitHub Actions runs are tracked as `[USER]` actions outside Neon's scope lock.
 - **Decisions (2026-11-30, Phase 22):** Restore `scripts/*` to `**Forbidden paths:**` and leave `BUG-0067` (low: `phased-step.sh` `fingerprint()` quoting paths with spaces) parked; execute Phase 22 as 4 steps (`STEP 22A`–`STEP 22D`) covering `TASK-0136`, `TASK-0138`, and `tests/regression.rs`.
 - **Decisions (2026-12-01, Phase 23):** Keep `scripts/*` in `**Forbidden paths:**` and leave `BUG-0067` parked; execute Phase 23 as 3 steps (`STEP 23A`–`STEP 23C`) covering CLI binary functional validation (`tests/e2e.rs`), interactive TUI workflow validation (`tests/e2e.rs`), and local CI/Release workflow parity (`tests/ci_parity.rs`). Keep `TASK-0136` (`git remote`), `TASK-0137` (`.tracker/` rename), and live GitHub Actions `CI`/`Release` runs as `[USER]` actions.
+- **Decisions (2026-12-01, Phase 24):** Schedule a 1-step Phase 24 (`STEP 24A`) to fix `BUG-0068` (Windows CRLF checkout failure in `tests/ci_parity.rs`) before pushing for live GitHub Actions `CI` (`windows-latest`) and `Release` runs; keep `scripts/*` in `**Forbidden paths:**` with `BUG-0067` parked, and keep `TASK-0136`, `TASK-0137`, and live GitHub Actions runs as `[USER]` actions.
 
 #### Phase 18: TUI, Canvas & Responsiveness Fixes (Done)
 - **Goal:** Fix Phase 17 follow-up bugs (`BUG-0054`–`BUG-0056`), fix all TUI, canvas, and terminal bugs (`BUG-0024`–`BUG-0032`, `BUG-0040`–`BUG-0043`), and eliminate UI-thread blocking and idle redraw/allocation overhead (`TASK-0074`, `TASK-0075`, `TASK-0077`).
@@ -171,11 +173,16 @@
 - **Steps:** `STEP 22A`–`STEP 22D` (completed).
 - **Non-Neon `[USER]` maintenance:** Update local `git remote origin` to `TheInfoMoose/Rocket-Bench.git` (`TASK-0136`), rename `.tracker/` project and `rocket_factory` domain scopes to `Rocket-Bench` (`TASK-0137`).
 
-#### Phase 23: App Functional Validation & CI Pipeline Verification (Active)
+#### Phase 23: App Functional Validation & CI Pipeline Verification (Done)
 - **Goal:** Validate end-to-end application functionality across all CLI commands and interactive TUI workflows, and verify that both CI (`.github/workflows/ci.yml`) and Release (`.github/workflows/release.yml`) pipelines pass locally and on GitHub Actions.
 - **Done looks like:** Every `rktb` CLI subcommand and error/exit-code path is validated via `CARGO_BIN_EXE_rktb` functional tests; all core TUI workflows (project load, focus cycling, directional canvas navigation, detail scrolling, card movement, gaps-only filter, zoom/pan, CRUD modals, editor handoff, theme switching, help overlay, sync triggers, graceful quit) are verified end-to-end with `TestBackend`; all CI checks (`fmt`, `clippy --locked`, `test --locked`, `doc -D warnings`, `package --locked`, `bash -n`, workflow SHA/YAML audit, release archive packaging + SHA-256 verification) are validated locally; and live GitHub Actions `CI` (all 3 OS runners + security/scripts + linux-git-build) and `Release` (`workflow_dispatch`) runs pass green on `TheInfoMoose/Rocket-Bench`.
-- **Steps:** `STEP 23A`–`STEP 23C` (see `### Up Next` and `## Phase 23 Step Blocks`).
-- **Non-Neon `[USER]` post-phase actions:** Run `git remote set-url origin https://github.com/TheInfoMoose/Rocket-Bench.git` (`TASK-0136`), push to `TheInfoMoose/Rocket-Bench`, and verify live GitHub Actions `CI` and `Release` (`workflow_dispatch`) runs pass green.
+- **Steps:** `STEP 23A`–`STEP 23C` (completed).
+
+#### Phase 24: Windows CI Parity CRLF Fix (Active)
+- **Goal:** Fix `BUG-0068` in `tests/ci_parity.rs` so `.github/workflows/release.yml` job-header and section checks parse line-by-line (`.lines()`) and pass on both Unix LF and Windows CRLF checkouts.
+- **Done looks like:** `assert_release_workflow_invariants` validates `build:` before `publish:`, `needs: build`, `if: startsWith(github.ref, 'refs/tags/v')`, and all required release targets/sanitization snippets identically for LF and CRLF inputs; dedicated tests prove CRLF acceptance and missing/reordered job rejection; and `cargo test --workspace` passes cleanly.
+- **Steps:** `STEP 24A` (see `### Up Next` and `## Phase 24 Step Blocks`).
+- **Non-Neon `[USER]` post-phase actions:** Run `git remote set-url origin https://github.com/TheInfoMoose/Rocket-Bench.git` (`TASK-0136`), rename `.tracker/` project/scopes (`TASK-0137`), push to `TheInfoMoose/Rocket-Bench`, and verify live GitHub Actions `CI` (all 3 OS runners including `windows-latest`) and `Release` (`workflow_dispatch`) runs pass green.
 
 _Note (`TASK-0060`): the 117-column footer layout is accepted as-is because it keeps `? help` and `q quit` visible at 80 columns._
 
@@ -6029,6 +6036,58 @@ Tests:
 
 [POST_GATE]
 cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && cargo clippy --workspace --all-targets --locked -- -D warnings && cargo test --workspace --locked && RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --workspace --locked && cargo package --locked --allow-dirty --offline && bash -n scripts/phased-step.sh scripts/neon-dispatch && grep -qE 'fn ci_parity_workflows_pin_shas_and_define_required_jobs\b' tests/ci_parity.rs && grep -qE 'fn ci_parity_cargo_metadata_and_release_docs_present\b' tests/ci_parity.rs && grep -qE 'fn ci_parity_release_archive_packaging_and_sha256_verification\b' tests/ci_parity.rs
+
+[HALT_INVARIANT]
+Halt immediately after POST_GATE exits 0 and report verification status.
+```
+
+---
+
+## Phase 24 Step Blocks
+
+### STEP 24A: Fix CRLF Line-Ending Handling in CI Parity Release Workflow Check
+
+* **Recommended Command:** `/goal`
+* **Advances:** `BUG-0068`
+
+```text
+[STEP_ID]
+STEP 24A: Replace LF-hardcoded job-header lookups in tests/ci_parity.rs with line-oriented parsing so release.yml workflow invariants pass on both LF and Windows CRLF checkouts.
+
+[SCOPE_LOCK]
+ALLOWED_FILES:
+  - tests/ci_parity.rs
+READ_ONLY_REFS:
+  - .github/workflows/release.yml:1-115 (jobs.build and jobs.publish structure)
+  - .github/workflows/ci.yml:1-120 (windows-latest matrix runner context)
+FORBIDDEN_SCOPE:
+  - Any file not listed in ALLOWED_FILES. Do not modify .github/workflows/ci.yml, .github/workflows/release.yml, .gitattributes, src/, or tests/e2e.rs.
+
+[PRE_GATE]
+grep -qE 'fn ci_parity_workflows_pin_shas_and_define_required_jobs\b' tests/ci_parity.rs
+
+[MUTATION_SPEC]
+Goal: `ci_parity_workflows_pin_shas_and_define_required_jobs` in `tests/ci_parity.rs` validates `.github/workflows/release.yml` identically on Unix LF and Windows CRLF checkouts without panicking on `\r\n` line endings (`BUG-0068`).
+
+Contract & Behavior:
+  1. `tests/ci_parity.rs`: Introduce helper `fn assert_release_workflow_invariants(workflow_path: &Path, content: &str)` (called from `ci_parity_workflows_pin_shas_and_define_required_jobs`) that parses `content` line-by-line via `.lines()` instead of `\n`-hardcoded `.find("\n  build:\n")` / `.find("\n  publish:\n")` substring matches.
+  2. Line-oriented validation in `assert_release_workflow_invariants`:
+     - Locate the 2-space-indented `  build:` and `  publish:` job header lines under `jobs:` (stripping trailing inline comments/whitespace on the line) and assert both exist and `build:` precedes `publish:`.
+     - Inspect only the lines belonging to the `publish:` job section (lines after `  publish:` until the next 2-space-indented job header or EOF) and assert `needs: build` and `if: startsWith(github.ref, 'refs/tags/v')` are present.
+     - Preserve all required release snippet checks (`x86_64-unknown-linux-gnu`, `aarch64-apple-darwin`, `x86_64-pc-windows-msvc`, `${GITHUB_REF_NAME//\//-}`, `$env:GITHUB_REF_NAME -replace '/', '-'`) so they work identically on LF and CRLF inputs.
+  3. Preserve all existing `assert_all_uses_pinned_to_40_char_sha`, `assert_top_level_permissions_contents_read`, `ci.yml`, `Cargo.toml`, and release archive packaging checks unchanged.
+
+Must still work:
+  - `ci_parity_workflows_pin_shas_and_define_required_jobs`, `ci_parity_cargo_metadata_and_release_docs_present`, and `ci_parity_release_archive_packaging_and_sha256_verification` continue passing on Linux/macOS/Windows; all existing unit, `tests/e2e.rs`, and `tests/regression.rs` tests pass.
+
+Drops: none
+
+Tests:
+  - `ci_parity_release_workflow_check_handles_crlf_line_endings`: read `.github/workflows/release.yml`, normalize to LF and replace every `\n` with `\r\n`, and pass the CRLF string through `assert_all_uses_pinned_to_40_char_sha`, `assert_top_level_permissions_contents_read`, and `assert_release_workflow_invariants` -> all three checks succeed without panicking.
+  - `ci_parity_release_workflow_check_rejects_missing_or_reordered_publish_job`: pass synthetic CRLF workflow inputs where `publish:` precedes `build:` and where `publish:` omits `needs: build` to `assert_release_workflow_invariants` under `std::panic::catch_unwind` -> both invocations panic, proving ordering and dependency invariants remain enforced.
+
+[POST_GATE]
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && grep -qE 'fn assert_release_workflow_invariants\b' tests/ci_parity.rs && grep -qE 'fn ci_parity_release_workflow_check_handles_crlf_line_endings\b' tests/ci_parity.rs && grep -qE 'fn ci_parity_release_workflow_check_rejects_missing_or_reordered_publish_job\b' tests/ci_parity.rs
 
 [HALT_INVARIANT]
 Halt immediately after POST_GATE exits 0 and report verification status.

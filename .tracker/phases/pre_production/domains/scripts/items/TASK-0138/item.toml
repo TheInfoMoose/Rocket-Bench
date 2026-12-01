@@ -4,11 +4,11 @@ schema_version = 2
 id = "TASK-0138"
 type = "task"
 title = "[REBRAND] Rename cosmetic rf test identifiers (rf_demo, rf-e2e) to rktb"
-status = "pending"
+status = "closed"
 severity = "low"
 scope_ref = "scripts"
 created_at = "2026-11-25T19:30:39Z"
-updated_at = "2026-11-25T19:30:47Z"
+updated_at = "2026-12-01T04:57:55Z"
 
 [effort]
 logged_time_minutes = 0
@@ -16,4 +16,8 @@ iteration_count = 1
 
 [history]
 recurrence_count = 0
-previous_fixes = []
+
+[[history.previous_fixes]]
+date = "2026-12-01"
+commit = "5c19e2e"
+summary = "Closed via neb CLI"

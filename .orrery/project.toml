@@ -1,4 +1,4 @@
-project_name = "Rocket-Factory"
+project_name = "Rocket-Bench"
 plan_path = "STEPPED_IMPLEMENTATION_PLAN.md"
 step_marker = "### STEP "
 execution_mode = "Loop"

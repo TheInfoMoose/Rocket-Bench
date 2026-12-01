@@ -12,11 +12,12 @@ use rocket_bench::adapter::{AdapterConfig, AdaptersFile, CommandSpec, ExportForm
 use rocket_bench::archetype::scaffold_component;
 use rocket_bench::cli::{execute_command, Command, ExportKind};
 use rocket_bench::model::{
-    ComponentKind, Connection, EdgeKind, FeatureItem, GridConfig, GridPos, TaskStatus,
+    ComponentKind, Connection, EdgeKind, ExternalTaskRef, FeatureItem, GridConfig, GridPos,
+    TaskStatus,
 };
 use rocket_bench::storage;
 use rocket_bench::theme::{default_theme, DEFAULT_CRT_AMBER_RON};
-use rocket_bench::tui::app::App;
+use rocket_bench::tui::app::{App, FocusColumn, InputMode, ListFilter};
 use rocket_bench::tui::canvas::ZoomLevel;
 use rocket_bench::tui::ui::{column_layout, render};
 
@@ -1950,4 +1951,347 @@ fn e2e_cli_binary_error_and_invalid_flag_exit_codes() {
             "expected 'error:' on stderr for case '{label}', got:\n{stderr}"
         );
     }
+}
+
+#[test]
+fn e2e_tui_focus_cycling_canvas_navigation_and_detail_scrolling() {
+    let dir = tempfile::tempdir().expect("create workspace tempdir");
+    storage::init_workspace(
+        dir.path(),
+        "tui-nav-scroll",
+        "Interactive TUI navigation and scrolling E2E for testuser@example.com",
+    )
+    .expect("init workspace");
+
+    let mut origin = scaffold_component(
+        "alpha_origin",
+        "Alpha Origin",
+        ComponentKind::Interface,
+        GridPos { col: 0, row: 0 },
+    );
+    let mut long_body = String::from("# Alpha Origin Blueprint\n\nOwner: testuser@example.com\n\n");
+    for idx in 1..=35 {
+        long_body.push_str(&format!(
+            "Line {idx:02}: Telemetry pipeline contract for testuser@example.com at 192.0.2.10 verifying long wrapped markdown rendering across narrow and wide terminals.\n"
+        ));
+    }
+    origin.markdown_body = long_body;
+
+    let east = scaffold_component(
+        "beta_east",
+        "Beta East",
+        ComponentKind::Logic,
+        GridPos { col: 1, row: 0 },
+    );
+    let south = scaffold_component(
+        "gamma_south",
+        "Gamma South",
+        ComponentKind::Data,
+        GridPos { col: 0, row: 1 },
+    );
+    storage::save_component(dir.path(), &origin).expect("save alpha_origin");
+    storage::save_component(dir.path(), &east).expect("save beta_east");
+    storage::save_component(dir.path(), &south).expect("save gamma_south");
+
+    let project = storage::load_project(dir.path()).expect("load project");
+    let theme = default_theme().expect("load default theme");
+    let mut app = App::new(dir.path().to_path_buf(), project, theme);
+
+    // 1. Focus cycling: Tab cycles List -> Canvas -> Detail -> List, BackTab reverses.
+    assert_eq!(app.focus, FocusColumn::List);
+    app.handle_key(key(KeyCode::Tab));
+    assert_eq!(app.focus, FocusColumn::Canvas);
+    app.handle_key(key(KeyCode::Tab));
+    assert_eq!(app.focus, FocusColumn::Detail);
+    app.handle_key(key(KeyCode::Tab));
+    assert_eq!(app.focus, FocusColumn::List);
+
+    app.handle_key(key(KeyCode::BackTab));
+    assert_eq!(app.focus, FocusColumn::Detail);
+    app.handle_key(key(KeyCode::BackTab));
+    assert_eq!(app.focus, FocusColumn::Canvas);
+    app.handle_key(key(KeyCode::BackTab));
+    assert_eq!(app.focus, FocusColumn::List);
+
+    // 2. Spatial canvas navigation from (0,0) -> (1,0) via 'l', then back to (0,0) via 'h' and to (0,1) via 'j'.
+    select_component_by_id(&mut app, "alpha_origin");
+    app.handle_key(key(KeyCode::Tab));
+    assert_eq!(app.focus, FocusColumn::Canvas);
+
+    app.handle_key(key(KeyCode::Char('l')));
+    assert_eq!(
+        app.selected_component().map(|c| c.id.as_str()),
+        Some("beta_east")
+    );
+
+    app.handle_key(key(KeyCode::Char('h')));
+    assert_eq!(
+        app.selected_component().map(|c| c.id.as_str()),
+        Some("alpha_origin")
+    );
+
+    app.handle_key(key(KeyCode::Char('j')));
+    assert_eq!(
+        app.selected_component().map(|c| c.id.as_str()),
+        Some("gamma_south")
+    );
+
+    // 3. Detail scrolling at both narrow (80x24) and wide (120x36) terminal sizes.
+    app.handle_key(key(KeyCode::BackTab));
+    assert_eq!(app.focus, FocusColumn::List);
+    select_component_by_id(&mut app, "alpha_origin");
+    app.handle_key(key(KeyCode::Tab));
+    app.handle_key(key(KeyCode::Tab));
+    assert_eq!(app.focus, FocusColumn::Detail);
+    assert_eq!(app.detail_scroll, 0);
+
+    for (width, height) in [(80u16, 24u16), (120u16, 36u16)] {
+        let initial_buf = render_app(&mut app, width, height);
+        let body_area = Rect::new(0, 3, width, height.saturating_sub(4));
+        let cols = column_layout(body_area);
+        let detail_rect = cols[2];
+        assert!(detail_rect.x + detail_rect.width <= width);
+        assert!(detail_rect.y + detail_rect.height <= height);
+
+        let initial_detail = rect_to_string(&initial_buf, detail_rect);
+        assert!(
+            initial_detail.contains("Alpha Origin"),
+            "expected detail header in {width}x{height} detail column:\n{initial_detail}"
+        );
+
+        let before_scroll = app.detail_scroll;
+        for _ in 0..6 {
+            app.handle_key(key(KeyCode::Char('j')));
+        }
+        assert!(
+            app.detail_scroll > before_scroll,
+            "expected detail_scroll to increase at {width}x{height} (before={before_scroll}, after={})",
+            app.detail_scroll
+        );
+        let scrolled_down = app.detail_scroll;
+        let scrolled_buf = render_app(&mut app, width, height);
+        let scrolled_detail = rect_to_string(&scrolled_buf, detail_rect);
+        let canvas_text = rect_to_string(&scrolled_buf, cols[1]);
+        assert_ne!(
+            scrolled_detail, initial_detail,
+            "expected scrolled detail view to differ at {width}x{height}"
+        );
+        assert!(
+            !canvas_text.contains("Telemetry pipeline contract"),
+            "detail markdown must not overflow into canvas column at {width}x{height}:\n{canvas_text}"
+        );
+
+        app.handle_key(key(KeyCode::Char('k')));
+        assert!(
+            app.detail_scroll < scrolled_down,
+            "expected detail_scroll to decrease on 'k' at {width}x{height} (was {scrolled_down}, now {})",
+            app.detail_scroll
+        );
+        let _ = render_app(&mut app, width, height);
+
+        // Reset scroll to 0 before checking next terminal size.
+        while app.detail_scroll > 0 {
+            app.handle_key(key(KeyCode::Char('k')));
+        }
+    }
+}
+
+#[test]
+fn e2e_tui_move_card_mode_persists_and_gaps_filter_toggles_visibility() {
+    let dir = tempfile::tempdir().expect("create workspace tempdir");
+    storage::init_workspace(
+        dir.path(),
+        "tui-move-filter",
+        "Move card and gaps filter E2E for testuser@example.com",
+    )
+    .expect("init workspace");
+
+    let mut done_svc = scaffold_component(
+        "done_svc",
+        "Done Svc",
+        ComponentKind::Logic,
+        GridPos { col: 0, row: 0 },
+    );
+    done_svc.external_tasks.push(ExternalTaskRef {
+        external_id: "TASK-100".to_string(),
+        title: "Completed delivery".to_string(),
+        status: TaskStatus::Complete,
+    });
+
+    let gap_svc = scaffold_component(
+        "gap_svc",
+        "Gap Svc",
+        ComponentKind::Data,
+        GridPos { col: 1, row: 0 },
+    );
+
+    storage::save_component(dir.path(), &done_svc).expect("save done_svc");
+    storage::save_component(dir.path(), &gap_svc).expect("save gap_svc");
+
+    // Start with a tight 2x1 grid so moving gap_svc to (2,1) also exercises grid expansion.
+    let mut initial_project = storage::load_project(dir.path()).expect("load initial project");
+    initial_project.config.grid = GridConfig { cols: 2, rows: 1 };
+    storage::save_project_config(dir.path(), &initial_project.config)
+        .expect("save tight grid config");
+
+    let project = storage::load_project(dir.path()).expect("load project");
+    let theme = default_theme().expect("load default theme");
+    let mut app = App::new(dir.path().to_path_buf(), project, theme);
+
+    // Render once at 120x36 so canvas capacity allows moving beyond the initial 2x1 grid.
+    let _ = render_app(&mut app, 120, 36);
+
+    // 1. Move card mode: move gap_svc from (1,0) -> (2,1), persist to disk, and exit via Esc.
+    select_component_by_id(&mut app, "gap_svc");
+    app.handle_key(key(KeyCode::Char('m')));
+    assert_eq!(app.mode, InputMode::MoveCard);
+
+    app.handle_key(key(KeyCode::Right));
+    app.handle_key(key(KeyCode::Down));
+    assert_eq!(
+        app.project.component("gap_svc").map(|c| c.position),
+        Some(GridPos { col: 2, row: 1 })
+    );
+    assert!(app.project.config.grid.cols >= 3);
+    assert!(app.project.config.grid.rows >= 2);
+
+    let persisted = storage::load_project(dir.path()).expect("reload after move");
+    assert_eq!(
+        persisted.component("gap_svc").map(|c| c.position),
+        Some(GridPos { col: 2, row: 1 })
+    );
+    assert!(persisted.config.grid.cols >= 3);
+    assert!(persisted.config.grid.rows >= 2);
+
+    app.handle_key(key(KeyCode::Esc));
+    assert_eq!(app.mode, InputMode::Navigate);
+
+    // 2. Gaps-only filter: toggle on with 'f', verify done_svc hidden and gap_svc visible, then toggle off.
+    let left_rect = column_layout(Rect::new(0, 3, 120, 32))[0];
+
+    app.handle_key(key(KeyCode::Char('f')));
+    assert_eq!(app.filter, ListFilter::GapsOnly);
+    let filtered_ids: Vec<&str> = app
+        .visible_component_indices()
+        .into_iter()
+        .filter_map(|idx| app.project.components.get(idx).map(|c| c.id.as_str()))
+        .collect();
+    assert_eq!(filtered_ids, vec!["gap_svc"]);
+
+    let filtered_buf = render_app(&mut app, 120, 36);
+    let filtered_list = rect_to_string(&filtered_buf, left_rect);
+    assert!(
+        filtered_list.contains("Gap Svc"),
+        "expected Gap Svc in filtered left list:\n{filtered_list}"
+    );
+    assert!(
+        !filtered_list.contains("Done Svc"),
+        "expected Done Svc hidden in filtered left list:\n{filtered_list}"
+    );
+
+    app.handle_key(key(KeyCode::Char('f')));
+    assert_eq!(app.filter, ListFilter::All);
+    let restored_ids: Vec<&str> = app
+        .visible_component_indices()
+        .into_iter()
+        .filter_map(|idx| app.project.components.get(idx).map(|c| c.id.as_str()))
+        .collect();
+    assert!(restored_ids.contains(&"done_svc"));
+    assert!(restored_ids.contains(&"gap_svc"));
+
+    let restored_buf = render_app(&mut app, 120, 36);
+    let restored_list = rect_to_string(&restored_buf, left_rect);
+    assert!(
+        restored_list.contains("Done Svc"),
+        "expected Done Svc restored in left list:\n{restored_list}"
+    );
+    assert!(
+        restored_list.contains("Gap Svc"),
+        "expected Gap Svc still in left list:\n{restored_list}"
+    );
+}
+
+#[test]
+fn e2e_tui_sync_key_triggers_and_graceful_quit() {
+    let dir = tempfile::tempdir().expect("create workspace tempdir");
+    storage::init_workspace(
+        dir.path(),
+        "sync-e2e",
+        "Sync triggers and quit E2E for testuser@example.com",
+    )
+    .expect("init workspace");
+
+    let nav_core = scaffold_component(
+        "nav_core",
+        "Nav Core",
+        ComponentKind::Logic,
+        GridPos { col: 0, row: 0 },
+    );
+    storage::save_component(dir.path(), &nav_core).expect("save nav_core");
+
+    let project = storage::load_project(dir.path()).expect("load project");
+    let theme = default_theme().expect("load default theme");
+    let mut app = App::new(dir.path().to_path_buf(), project, theme);
+
+    // 1. 'r' triggers pull sync status and renders in header at 80x24.
+    app.handle_key(key(KeyCode::Char('r')));
+    assert!(
+        app.status_message
+            .contains("Syncing status from active adapters..."),
+        "unexpected status after 'r': {}",
+        app.status_message
+    );
+    let narrow_buf = render_app(&mut app, 80, 24);
+    let narrow_header = rect_to_string(&narrow_buf, Rect::new(0, 0, 80, 3));
+    assert!(
+        narrow_header.contains("Syncing status"),
+        "expected sync status in 80x24 header:\n{narrow_header}"
+    );
+
+    // 2. 'S' also triggers pull sync status.
+    app.status_message.clear();
+    app.handle_key(key(KeyCode::Char('S')));
+    assert!(
+        app.status_message
+            .contains("Syncing status from active adapters..."),
+        "unexpected status after 'S': {}",
+        app.status_message
+    );
+
+    // 3. 'p' on selected component triggers push status.
+    app.handle_key(key(KeyCode::Char('p')));
+    assert!(
+        app.status_message
+            .contains("Pushing Nav Core to active adapters..."),
+        "unexpected status after 'p': {}",
+        app.status_message
+    );
+
+    // 4. 'q' in Navigate mode sets should_quit = true.
+    assert!(!app.should_quit);
+    app.handle_key(key(KeyCode::Char('q')));
+    assert!(app.should_quit);
+
+    // 5. Empty workspace: 'p' sets no-component status; '?' opens help modal; Ctrl+C quits even with modal open.
+    let empty_dir = tempfile::tempdir().expect("create empty workspace tempdir");
+    storage::init_workspace(
+        empty_dir.path(),
+        "empty-e2e",
+        "Empty workspace E2E for testuser@example.com",
+    )
+    .expect("init empty workspace");
+    let empty_project = storage::load_project(empty_dir.path()).expect("load empty project");
+    let theme2 = default_theme().expect("load default theme");
+    let mut empty_app = App::new(empty_dir.path().to_path_buf(), empty_project, theme2);
+
+    empty_app.handle_key(key(KeyCode::Char('p')));
+    assert_eq!(empty_app.status_message, "No component selected to push");
+
+    empty_app.handle_key(key(KeyCode::Char('?')));
+    assert_eq!(empty_app.mode, InputMode::Modal);
+    assert!(empty_app.modal.is_some());
+    assert!(!empty_app.should_quit);
+
+    empty_app.handle_key(KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL));
+    assert!(empty_app.should_quit);
 }

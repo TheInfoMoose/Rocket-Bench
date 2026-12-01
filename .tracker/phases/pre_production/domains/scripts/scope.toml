@@ -74,3 +74,31 @@ title = "scripts"
 status = "open"
 severity = "medium"
 created_at = "2026-11-25T05:27:13Z"
+
+[[items.tasks]]
+id = "TASK-0136"
+title = "[REBRAND] Update git remote and repo URLs in Cargo.toml and README.md to Rocket-Bench"
+status = "pending"
+severity = "medium"
+created_at = "2026-11-25T19:30:39Z"
+
+[[items.tasks]]
+id = "TASK-0137"
+title = "[REBRAND] Rename Nebulous tracker project and rocket_factory domain scopes to Rocket-Bench"
+status = "pending"
+severity = "low"
+created_at = "2026-11-25T19:30:39Z"
+
+[[items.tasks]]
+id = "TASK-0138"
+title = "[REBRAND] Rename cosmetic rf test identifiers (rf_demo, rf-e2e) to rktb"
+status = "pending"
+severity = "low"
+created_at = "2026-11-25T19:30:39Z"
+
+[[items.tasks]]
+id = "TASK-0139"
+title = "[REBRAND] Update STEPPED_IMPLEMENTATION_PLAN.md title to Rocket Bench"
+status = "pending"
+severity = "low"
+created_at = "2026-11-25T19:30:40Z"

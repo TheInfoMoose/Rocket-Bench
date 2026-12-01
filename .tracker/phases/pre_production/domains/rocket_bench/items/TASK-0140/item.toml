@@ -1,0 +1,25 @@
+schema_version = 2
+
+[item]
+id = "TASK-0140"
+type = "task"
+title = "packaging"
+status = "closed"
+severity = "medium"
+scope_ref = "rocket_bench"
+created_at = "2026-12-01T04:31:27Z"
+updated_at = "2026-12-01T04:38:49Z"
+source_ref = "STEP 22A"
+
+[effort]
+logged_time_minutes = 1
+iteration_count = 1
+last_timer_session = "TASK-0140@2026-12-01T04:37:31Z"
+
+[history]
+recurrence_count = 0
+
+[[history.previous_fixes]]
+date = "2026-12-01"
+commit = "6a85803"
+summary = "STEP 22A: Update Repository URLs in `Cargo.toml` and `README.md` to `Rocket-Bench` (phased check PASS)"

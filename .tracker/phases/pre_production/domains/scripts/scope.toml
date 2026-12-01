@@ -85,14 +85,14 @@ created_at = "2026-11-25T05:27:13Z"
 [[items.tasks]]
 id = "TASK-0136"
 title = "[REBRAND] Update git remote and repo URLs in Cargo.toml and README.md to Rocket-Bench"
-status = "pending"
+status = "closed"
 severity = "medium"
 created_at = "2026-11-25T19:30:39Z"
 
 [[items.tasks]]
 id = "TASK-0137"
 title = "[REBRAND] Rename Nebulous tracker project and rocket_factory domain scopes to Rocket-Bench"
-status = "pending"
+status = "closed"
 severity = "low"
 created_at = "2026-11-25T19:30:39Z"
 

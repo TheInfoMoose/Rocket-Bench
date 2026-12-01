@@ -15,10 +15,10 @@ type = "build_scripts"
 path = "domains/scripts"
 
 [[scopes.manifest]]
-id = "rocket_factory"
+id = "rocket_bench"
 type = "rust_crate"
-path = "domains/rocket_factory"
+path = "domains/rocket_bench"
 
 [summary]
-total_items = 225
-completed_items = 223
+total_items = 232
+completed_items = 225

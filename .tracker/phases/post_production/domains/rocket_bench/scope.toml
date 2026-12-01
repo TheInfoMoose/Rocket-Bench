@@ -1,0 +1,11 @@
+[scope]
+id = "rocket_bench"
+target = "."
+tech_stack = []
+description = "Promoted from component 'Rocket-Bench' (.)"
+bound_component = "rocket_bench"
+tracked_files = ["Rocket Factory.md"]
+
+[items]
+bugs = []
+features = []

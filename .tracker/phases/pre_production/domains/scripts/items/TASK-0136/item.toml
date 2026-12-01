@@ -4,11 +4,11 @@ schema_version = 2
 id = "TASK-0136"
 type = "task"
 title = "[REBRAND] Update git remote and repo URLs in Cargo.toml and README.md to Rocket-Bench"
-status = "pending"
+status = "closed"
 severity = "medium"
 scope_ref = "scripts"
 created_at = "2026-11-25T19:30:39Z"
-updated_at = "2026-11-25T19:30:46Z"
+updated_at = "2026-12-01T22:25:38Z"
 
 [effort]
 logged_time_minutes = 0
@@ -16,4 +16,8 @@ iteration_count = 1
 
 [history]
 recurrence_count = 0
-previous_fixes = []
+
+[[history.previous_fixes]]
+date = "2026-12-01"
+commit = "e5e8b41"
+summary = "Renamed GitHub repo and updated git remote origin to TheInfoMoose/Rocket-Bench"

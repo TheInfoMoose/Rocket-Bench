@@ -6,7 +6,7 @@
 
 **Base gate:** `cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace`
 
-**Forbidden paths:** `Rocket Factory.md:STEPPED_IMPLEMENTATION_PLAN.md:docs/*:.phased/*:.orrery/*:scripts/*`
+**Forbidden paths:** `Rocket Factory.md:STEPPED_IMPLEMENTATION_PLAN.md:docs/*:.phased/*:.orrery/*`
 
 **Planning files:** `Rocket Factory.md:docs/*`
 
@@ -18,7 +18,7 @@
 - **Coder (Neon / Orrery `agy-neon-impl`)** executes one step inside `ALLOWED_FILES`. It never commits, never edits this plan or forbidden paths, and files bugs or scope lapses as **pending** Nebulous items.
 - **Two code-fault failures** on one step, or an unamendable scope lapse → the step is deferred (`phased:step_defer`: saves attempt patch, restores step files, parks the task). A step whose `PRE_GATE` fails is deferred without dispatching an agent. Deferrals exceeding `max(2, ⌈steps/3⌉)` stop the phase early.
 
-**Phase goal (Phase 24):** Fix Windows CRLF line-ending failure in `tests/ci_parity.rs` (`BUG-0068`) so `ci_parity_workflows_pin_shas_and_define_required_jobs` passes on `windows-latest` GitHub Actions runners ahead of live CI/Release runs.
+**Phase goal (Phase 25):** Tighten release-workflow job-key indentation checks and negative test coverage in `tests/ci_parity.rs` (`BUG-0069`, `BUG-0070`) and fix `fingerprint()` NUL-delimited path handling for filenames with spaces in `scripts/phased-step.sh` (`BUG-0067`).
 
 **Side findings, bugs and scope lapses** become **pending neb items**, reviewed once at phase end. Every Up Next row has a neb task (`source_ref` = `STEP <ID>`); commits start with `[<TASK-ID>](<scope>)`.
 
@@ -26,7 +26,8 @@
 
 | # | Step | Command | Scope | Target Files | Waits on |
 | :---: | :--- | :---: | :--- | :--- | :--- |
-| 1 | **STEP 24A** | `/goal` | ci | `tests/ci_parity.rs` | — |
+| 1 | **STEP 25A** | `/goal` | ci | `tests/ci_parity.rs` | — |
+| 2 | **STEP 25B** | `/goal` | scripts | `scripts/phased-step.sh`, `tests/ci_parity.rs` | — |
 
 ### Completed
 
@@ -131,6 +132,7 @@
 | **STEP 23A** | Done (`dfe0d5f`) | `/goal` | tests | `tests/e2e.rs` |
 | **STEP 23B** | Done (`ab69f71`) | `/goal` | tests | `tests/e2e.rs` |
 | **STEP 23C** | Done (`bd92b9c`) | `/goal` | ci | `tests/ci_parity.rs` |
+| **STEP 24A** | Done (`98bf0ce`) | `/goal` | ci | `tests/ci_parity.rs` |
 
 ### Future phases
 
@@ -146,6 +148,7 @@
 - **Decisions (2026-11-30, Phase 22):** Restore `scripts/*` to `**Forbidden paths:**` and leave `BUG-0067` (low: `phased-step.sh` `fingerprint()` quoting paths with spaces) parked; execute Phase 22 as 4 steps (`STEP 22A`–`STEP 22D`) covering `TASK-0136`, `TASK-0138`, and `tests/regression.rs`.
 - **Decisions (2026-12-01, Phase 23):** Keep `scripts/*` in `**Forbidden paths:**` and leave `BUG-0067` parked; execute Phase 23 as 3 steps (`STEP 23A`–`STEP 23C`) covering CLI binary functional validation (`tests/e2e.rs`), interactive TUI workflow validation (`tests/e2e.rs`), and local CI/Release workflow parity (`tests/ci_parity.rs`). Keep `TASK-0136` (`git remote`), `TASK-0137` (`.tracker/` rename), and live GitHub Actions `CI`/`Release` runs as `[USER]` actions.
 - **Decisions (2026-12-01, Phase 24):** Schedule a 1-step Phase 24 (`STEP 24A`) to fix `BUG-0068` (Windows CRLF checkout failure in `tests/ci_parity.rs`) before pushing for live GitHub Actions `CI` (`windows-latest`) and `Release` runs; keep `scripts/*` in `**Forbidden paths:**` with `BUG-0067` parked, and keep `TASK-0136`, `TASK-0137`, and live GitHub Actions runs as `[USER]` actions.
+- **Decisions (2026-12-01, Phase 25):** Schedule a 2-step Phase 25 (`STEP 25A`–`STEP 25B`) resolving all remaining pending code bugs (`BUG-0069`, `BUG-0070` in `tests/ci_parity.rs` and `BUG-0067` in `scripts/phased-step.sh`). Temporarily remove `scripts/*` from `**Forbidden paths:**` for `STEP 25B` and restore `scripts/*` to `**Forbidden paths:**` when planning the next phase (or after Phase 25 review). Keep `TASK-0136`, `TASK-0137`, and live GitHub Actions runs as `[USER]` actions.
 
 #### Phase 18: TUI, Canvas & Responsiveness Fixes (Done)
 - **Goal:** Fix Phase 17 follow-up bugs (`BUG-0054`–`BUG-0056`), fix all TUI, canvas, and terminal bugs (`BUG-0024`–`BUG-0032`, `BUG-0040`–`BUG-0043`), and eliminate UI-thread blocking and idle redraw/allocation overhead (`TASK-0074`, `TASK-0075`, `TASK-0077`).
@@ -178,11 +181,16 @@
 - **Done looks like:** Every `rktb` CLI subcommand and error/exit-code path is validated via `CARGO_BIN_EXE_rktb` functional tests; all core TUI workflows (project load, focus cycling, directional canvas navigation, detail scrolling, card movement, gaps-only filter, zoom/pan, CRUD modals, editor handoff, theme switching, help overlay, sync triggers, graceful quit) are verified end-to-end with `TestBackend`; all CI checks (`fmt`, `clippy --locked`, `test --locked`, `doc -D warnings`, `package --locked`, `bash -n`, workflow SHA/YAML audit, release archive packaging + SHA-256 verification) are validated locally; and live GitHub Actions `CI` (all 3 OS runners + security/scripts + linux-git-build) and `Release` (`workflow_dispatch`) runs pass green on `TheInfoMoose/Rocket-Bench`.
 - **Steps:** `STEP 23A`–`STEP 23C` (completed).
 
-#### Phase 24: Windows CI Parity CRLF Fix (Active)
+#### Phase 24: Windows CI Parity CRLF Fix (Done)
 - **Goal:** Fix `BUG-0068` in `tests/ci_parity.rs` so `.github/workflows/release.yml` job-header and section checks parse line-by-line (`.lines()`) and pass on both Unix LF and Windows CRLF checkouts.
 - **Done looks like:** `assert_release_workflow_invariants` validates `build:` before `publish:`, `needs: build`, `if: startsWith(github.ref, 'refs/tags/v')`, and all required release targets/sanitization snippets identically for LF and CRLF inputs; dedicated tests prove CRLF acceptance and missing/reordered job rejection; and `cargo test --workspace` passes cleanly.
-- **Steps:** `STEP 24A` (see `### Up Next` and `## Phase 24 Step Blocks`).
-- **Non-Neon `[USER]` post-phase actions:** Run `git remote set-url origin https://github.com/TheInfoMoose/Rocket-Bench.git` (`TASK-0136`), rename `.tracker/` project/scopes (`TASK-0137`), push to `TheInfoMoose/Rocket-Bench`, and verify live GitHub Actions `CI` (all 3 OS runners including `windows-latest`) and `Release` (`workflow_dispatch`) runs pass green.
+- **Steps:** `STEP 24A` (completed).
+
+#### Phase 25: CI Parity & Harness Polish (Active)
+- **Goal:** Fix Phase 24 review test-helper findings (`BUG-0069`, `BUG-0070`) in `tests/ci_parity.rs` and fix `fingerprint()` NUL-delimited path handling for spaces in `scripts/phased-step.sh` (`BUG-0067`).
+- **Done looks like:** `assert_release_workflow_invariants` enforces 4-space job-level indentation for `publish:` `needs: build` and `if: startsWith(github.ref, 'refs/tags/v')`, negative tests cover missing `publish:`, reordered `publish:`, missing `needs: build`, and step-level indented `if:` with panic-message assertions, and `scripts/phased-step.sh` `fingerprint()` parses `git status --porcelain=v1 -z` cleanly for paths containing spaces with a Linux regression test in `tests/ci_parity.rs`.
+- **Steps:** `STEP 25A`–`STEP 25B` (see `### Up Next` and `## Phase 25 Step Blocks`).
+- **Non-Neon `[USER]` post-phase actions:** Restore `scripts/*` to `**Forbidden paths:**` after Phase 25 review; run `git remote set-url origin https://github.com/TheInfoMoose/Rocket-Bench.git` (`TASK-0136`), rename `.tracker/` project/scopes (`TASK-0137`), push to `TheInfoMoose/Rocket-Bench`, and verify live GitHub Actions `CI` (all 3 OS runners including `windows-latest`) and `Release` (`workflow_dispatch`) runs pass green.
 
 _Note (`TASK-0060`): the 117-column footer layout is accepted as-is because it keeps `? help` and `q quit` visible at 80 columns._
 
@@ -6088,6 +6096,108 @@ Tests:
 
 [POST_GATE]
 cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && grep -qE 'fn assert_release_workflow_invariants\b' tests/ci_parity.rs && grep -qE 'fn ci_parity_release_workflow_check_handles_crlf_line_endings\b' tests/ci_parity.rs && grep -qE 'fn ci_parity_release_workflow_check_rejects_missing_or_reordered_publish_job\b' tests/ci_parity.rs
+
+[HALT_INVARIANT]
+Halt immediately after POST_GATE exits 0 and report verification status.
+```
+
+
+---
+
+## Phase 25 Step Blocks
+
+### STEP 25A: Tighten Release Workflow Indentation Checks and Negative Test Coverage
+
+* **Recommended Command:** `/goal`
+* **Advances:** `BUG-0069`, `BUG-0070`
+
+```text
+[STEP_ID]
+STEP 25A: Restrict publish job key checks in tests/ci_parity.rs to 4-space job-level indentation (BUG-0069) and expand negative tests to cover missing publish job, step-level indentation rejection, and panic message assertions (BUG-0070).
+
+[SCOPE_LOCK]
+ALLOWED_FILES:
+  - tests/ci_parity.rs
+READ_ONLY_REFS:
+  - .github/workflows/release.yml:97-115 (publish job 4-space job-level keys)
+  - tests/ci_parity.rs:101-299 (assert_release_workflow_invariants and CRLF tests)
+FORBIDDEN_SCOPE:
+  - Any file not listed in ALLOWED_FILES. Do not modify .github/workflows/release.yml, .github/workflows/ci.yml, src/, or tests/e2e.rs.
+
+[PRE_GATE]
+grep -qE 'fn assert_release_workflow_invariants\b' tests/ci_parity.rs
+
+[MUTATION_SPEC]
+Goal: `assert_release_workflow_invariants` in `tests/ci_parity.rs` accepts `needs: build` and `if: startsWith(github.ref, 'refs/tags/v')` only at 4-space job-level indentation inside `publish:` (`BUG-0069`), and negative tests explicitly verify missing `publish:`, reordered `publish:`, missing `needs: build`, and step-level indented `if:` with panic-message assertions (`BUG-0070`).
+
+Contract & Behavior:
+  1. `tests/ci_parity.rs` (`assert_release_workflow_invariants`): While scanning lines inside the `publish:` job section (`in_publish_job`), match `needs: build` and `if: startsWith(github.ref, 'refs/tags/v')` only when the raw line is a 4-space-indented job-level key (starts with exactly four ASCII spaces `"    "` followed by a non-whitespace byte — not 6+ spaces or a tab). Deeper-indented step keys or `run:` body lines must not satisfy `publish_needs_build` or `publish_tag_gate`.
+  2. `tests/ci_parity.rs` (panic-message verification in negative tests): For every `std::panic::catch_unwind` negative test case against `assert_release_workflow_invariants`, extract the panic payload message (`&str` or `String`) and assert it contains the expected diagnostic substring (not just `.is_err()`):
+     - Reordered `publish:` before `build:` -> panic message contains `must define \`publish:\` after \`build:\``.
+     - Missing `publish:` job under `jobs:` (valid `build:` job + required release snippets, no `publish:` header) -> panic message contains `missing \`publish:\` job under \`jobs:\``.
+     - `publish:` omitting `needs: build` -> panic message contains `` `publish` job must declare `needs: build` ``.
+     - `publish:` with `if: startsWith(github.ref, 'refs/tags/v')` only at step-level indentation (e.g., 8 spaces under `steps:`) and omitted at 4-space job level -> panic message contains `` `publish` job must gate on `if: startsWith(github.ref, 'refs/tags/v')` ``.
+  3. Preserve all existing LF/CRLF passing assertions in `ci_parity_workflows_pin_shas_and_define_required_jobs`, `ci_parity_release_workflow_check_handles_crlf_line_endings`, `ci_parity_cargo_metadata_and_release_docs_present`, and `ci_parity_release_archive_packaging_and_sha256_verification`.
+
+Must still work:
+  - Real `.github/workflows/release.yml` (both LF and synthetic CRLF) passes `assert_release_workflow_invariants` with 4-space `needs: build` and `if: startsWith(github.ref, 'refs/tags/v')`; all existing unit, `tests/e2e.rs`, `tests/regression.rs`, and `tests/ci_parity.rs` tests pass.
+
+Drops: none
+
+Tests:
+  - `ci_parity_release_workflow_check_rejects_missing_or_reordered_publish_job`: run `assert_release_workflow_invariants` under `std::panic::catch_unwind` on synthetic CRLF fixtures for (a) reordered `publish:` before `build:`, (b) missing `publish:` job, and (c) `publish:` missing `needs: build` -> each panics with the corresponding diagnostic message substring.
+  - `ci_parity_release_workflow_check_rejects_step_level_publish_gate`: run `assert_release_workflow_invariants` under `std::panic::catch_unwind` on a synthetic CRLF fixture where `publish:` has 4-space `needs: build` but `if: startsWith(github.ref, 'refs/tags/v')` appears only at 8-space step-level indentation -> panics with message containing `` `publish` job must gate on `if: startsWith(github.ref, 'refs/tags/v')` ``.
+
+[POST_GATE]
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && grep -qE 'fn ci_parity_release_workflow_check_rejects_missing_or_reordered_publish_job\b' tests/ci_parity.rs && grep -qE 'fn ci_parity_release_workflow_check_rejects_step_level_publish_gate\b' tests/ci_parity.rs
+
+[HALT_INVARIANT]
+Halt immediately after POST_GATE exits 0 and report verification status.
+```
+
+### STEP 25B: Parse NUL-Delimited `git status -z` in `scripts/phased-step.sh` `fingerprint()`
+
+* **Recommended Command:** `/goal`
+* **Advances:** `BUG-0067`
+
+```text
+[STEP_ID]
+STEP 25B: Parse NUL-delimited git status --porcelain=v1 -z output in scripts/phased-step.sh fingerprint() so paths containing spaces are hashed accurately without literal quotes (BUG-0067), and add a Linux regression test in tests/ci_parity.rs.
+
+[SCOPE_LOCK]
+ALLOWED_FILES:
+  - scripts/phased-step.sh
+  - tests/ci_parity.rs
+READ_ONLY_REFS:
+  - scripts/phased-step.sh:235-286 (fingerprint, changed_since_snapshot, snap_has_path)
+  - .github/workflows/ci.yml:68-74 (scripts job checks)
+FORBIDDEN_SCOPE:
+  - Any file not listed in ALLOWED_FILES. Do not modify scripts/neon-dispatch, .github/workflows/, or src/.
+
+[PRE_GATE]
+true
+
+[MUTATION_SPEC]
+Goal: `fingerprint()` in `scripts/phased-step.sh` hashes dirty/untracked files whose paths contain spaces without literal double quotes, so `changed_since_snapshot()` recognizes newly gitignored unchanged files with spaces instead of recording `DELETED  "..."` (`BUG-0067`).
+
+Contract & Behavior:
+  1. `scripts/phased-step.sh` (`fingerprint()`): Replace the newline-delimited `git -c core.quotePath=false status --porcelain=v1 --no-renames --untracked-files=all | awk ...` pipeline with NUL-delimited `git status --porcelain=v1 -z --no-renames --untracked-files=all` read via `while IFS= read -r -d '' entry; do ... done`. Extract the unquoted path with `${entry:3}` (skipping entries shorter than 4 characters or empty paths), hash existing regular files (`[[ -f "$p" ]]`) with `sha256sum -- "$p" | cut -d' ' -f1`, emit `DELETED  <path>` otherwise, and pipe through `sort -u` to preserve the exact `"<sha256|DELETED>  <path>"` format and collation compatibility with `changed_since_snapshot()`'s `comm -3 <(sort -u "${SNAP}/tree") <(fingerprint)`.
+  2. `scripts/phased-step.sh` must remain valid Bash (`bash -n scripts/phased-step.sh`) and free of shellcheck error-level issues (`shellcheck -S error`).
+  3. `tests/ci_parity.rs`: Add a `#[cfg(target_os = "linux")]` integration test `ci_parity_phased_step_fingerprint_handles_paths_with_spaces` that initializes a temporary git repo (`user.name = "testuser"`, `user.email = "testuser@example.com"`), commits a minimal phased `STEPPED_IMPLEMENTATION_PLAN.md` allowing `.gitignore`, creates an untracked file with a space in its path (`.agents/my note.txt`), runs `scripts/phased-step.sh start 1A`, adds `.agents/` to `.gitignore`, and verifies:
+     - `.git/phased/snap/1A/tree` records a 64-char hex SHA-256 hash (not `DELETED`) followed by `  .agents/my note.txt` (unquoted).
+     - `scripts/phased-step.sh check 1A --no-gate` exits 0 (newly gitignored unchanged file with spaces is not flagged as out-of-scope).
+     - Modifying `.agents/my note.txt` afterward causes `scripts/phased-step.sh check 1A --no-gate` to exit non-zero and report `.agents/my note.txt` as changed outside `ALLOWED_FILES`.
+
+Must still work:
+  - `scripts/phased-step.sh` `start`, `check`, `commit`, `defer`, `status`, and `new-phase` continue working for normal paths without spaces, deleted files, and newly gitignored unchanged files; `cargo test --workspace` continues passing on Linux, macOS, and Windows (the shell-execution test is gated with `#[cfg(target_os = "linux")]`).
+
+Drops: none
+
+Tests:
+  - `ci_parity_phased_step_fingerprint_handles_paths_with_spaces` (`#[cfg(target_os = "linux")]`): in a tempdir git repo with untracked `.agents/my note.txt`, run `scripts/phased-step.sh start 1A`, append `.agents/` to `.gitignore`, run `scripts/phased-step.sh check 1A --no-gate` -> snapshot records `<64-hex-sha256>  .agents/my note.txt` and `check` exits 0; then modify `.agents/my note.txt` and re-run `check 1A --no-gate` -> exits non-zero and output names `.agents/my note.txt`.
+
+[POST_GATE]
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && bash -n scripts/phased-step.sh && grep -qE 'porcelain=v1.*-z|-z.*porcelain=v1' scripts/phased-step.sh && grep -qE 'fn ci_parity_phased_step_fingerprint_handles_paths_with_spaces\b' tests/ci_parity.rs
 
 [HALT_INVARIANT]
 Halt immediately after POST_GATE exits 0 and report verification status.

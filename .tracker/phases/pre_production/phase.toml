@@ -20,5 +20,5 @@ type = "rust_crate"
 path = "domains/rocket_factory"
 
 [summary]
-total_items = 223
+total_items = 225
 completed_items = 218

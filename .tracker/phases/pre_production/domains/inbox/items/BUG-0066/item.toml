@@ -2,11 +2,11 @@
 id = "BUG-0066"
 type = "bug"
 title = "Release workflow fails on workflow_dispatch from branch names containing '/'"
-status = "pending"
+status = "closed"
 severity = "low"
 scope_ref = "inbox"
 created_at = "2026-11-25T04:19:31Z"
-updated_at = "2026-11-25T04:37:27Z"
+updated_at = "2026-12-01T04:14:49Z"
 
 [effort]
 logged_time_minutes = 0
@@ -14,4 +14,8 @@ iteration_count = 1
 
 [history]
 recurrence_count = 0
-previous_fixes = []
+
+[[history.previous_fixes]]
+date = "2026-12-01"
+commit = "1c47e0b"
+summary = "Phase 21 review: fixed in STEP 21A"

@@ -399,21 +399,21 @@ created_at = "2026-11-25T01:54:46Z"
 [[items.bugs]]
 id = "BUG-0064"
 title = "phased-step.sh flags newly gitignored pre-existing untracked files as out-of-scope edits"
-status = "pending"
+status = "closed"
 severity = "medium"
 created_at = "2026-11-25T03:30:02Z"
 
 [[items.bugs]]
 id = "BUG-0065"
 title = "Release workflow matrix jobs race on softprops/action-gh-release tag creation"
-status = "pending"
+status = "closed"
 severity = "medium"
 created_at = "2026-11-25T04:19:23Z"
 
 [[items.bugs]]
 id = "BUG-0066"
 title = "Release workflow fails on workflow_dispatch from branch names containing '/'"
-status = "pending"
+status = "closed"
 severity = "low"
 created_at = "2026-11-25T04:19:31Z"
 

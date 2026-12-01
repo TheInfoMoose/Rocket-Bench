@@ -259,7 +259,23 @@ code_stamp() { # tree fingerprint minus .tracker/ (Hydrogen may file findings af
     fingerprint | grep -v '^[^ ]*  \.tracker/' | sha256sum | cut -d' ' -f1
 }
 changed_since_snapshot() {
-    comm -3 <(sort -u "${SNAP}/tree") <(fingerprint) | sed -E 's/^\t//; s/^[^ ]+  //' | sort -u
+    local line entry snap_hash p
+    while IFS= read -r line; do
+        [[ -n "$line" ]] || continue
+        if [[ "$line" == $'\t'* ]]; then
+            entry="${line#$'\t'}"
+            printf '%s\n' "${entry#*  }"
+        else
+            snap_hash="${line%%  *}"
+            p="${line#*  }"
+            if [[ "$snap_hash" != "DELETED" && -f "$p" ]] &&
+                git check-ignore -q -- "$p" &&
+                [[ "$(sha256sum -- "$p" | cut -d' ' -f1)" == "$snap_hash" ]]; then
+                continue
+            fi
+            printf '%s\n' "$p"
+        fi
+    done < <(comm -3 <(sort -u "${SNAP}/tree") <(fingerprint)) | sort -u
 }
 snap_has_path() { # <path> <tree-file>
     local target="$1" file="$2" line

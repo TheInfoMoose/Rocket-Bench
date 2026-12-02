@@ -224,7 +224,8 @@ fn ci_parity_workflows_pin_shas_and_define_required_jobs() {
         "cargo test --workspace --locked",
         "cargo doc --no-deps --workspace --locked",
         "cargo package --locked",
-        "rustsec/audit-check@",
+        "cargo install cargo-audit --locked",
+        "cargo audit --deny warnings",
         "bash -n scripts/phased-step.sh scripts/neon-dispatch",
         "linux-git-build:",
     ];
@@ -747,4 +748,31 @@ fn ci_parity_cargo_lock_excludes_flagged_rustsec_crates() {
         saw_crossterm,
         "Cargo.lock must contain a `crossterm` package"
     );
+}
+
+#[test]
+fn ci_parity_security_audit_uses_cargo_audit_without_audit_check_action() {
+    let ci_path = repo_root().join(".github/workflows/ci.yml");
+    let ci_content = fs::read_to_string(&ci_path)
+        .unwrap_or_else(|e| panic!("failed to read {}: {e}", ci_path.display()));
+
+    assert!(
+        ci_content.contains("cargo install cargo-audit --locked"),
+        "ci.yml must install cargo-audit with --locked"
+    );
+    assert!(
+        ci_content.contains("cargo audit --deny warnings"),
+        "ci.yml must run `cargo audit --deny warnings`"
+    );
+    assert!(
+        !ci_content.contains("rustsec/audit-check"),
+        "ci.yml must not reference deprecated `rustsec/audit-check`"
+    );
+    assert!(
+        !ci_content.contains("checks: write"),
+        "ci.yml must not grant `checks: write` permissions"
+    );
+
+    assert_top_level_permissions_contents_read(&ci_path, &ci_content);
+    assert_all_uses_pinned_to_40_char_sha(&ci_path, &ci_content);
 }

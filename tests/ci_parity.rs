@@ -224,8 +224,6 @@ fn ci_parity_workflows_pin_shas_and_define_required_jobs() {
         "cargo test --workspace --locked",
         "cargo doc --no-deps --workspace --locked",
         "cargo package --locked",
-        "cargo install cargo-audit --locked",
-        "cargo audit --deny warnings",
         "bash -n scripts/phased-step.sh scripts/neon-dispatch",
         "linux-git-build:",
     ];
@@ -235,6 +233,7 @@ fn ci_parity_workflows_pin_shas_and_define_required_jobs() {
             "ci.yml missing required invariant: `{snippet}`"
         );
     }
+    assert_security_audit_workflow_invariants(&ci_path, &ci_content);
 
     // Release workflow invariants
     assert_release_workflow_invariants(&release_path, &release_content);
@@ -750,29 +749,441 @@ fn ci_parity_cargo_lock_excludes_flagged_rustsec_crates() {
     );
 }
 
+fn is_exact_semver(s: &str) -> bool {
+    let mut parts = s.split('.');
+    let (Some(major), Some(minor), Some(patch), None) =
+        (parts.next(), parts.next(), parts.next(), parts.next())
+    else {
+        return false;
+    };
+    [major, minor, patch]
+        .iter()
+        .all(|part| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit()))
+}
+
+fn key_contains_exact_version(key: &str, version: &str) -> bool {
+    key.split(|c: char| !c.is_ascii_digit() && c != '.')
+        .any(|token| token == version)
+}
+
+fn assert_security_audit_workflow_invariants(workflow_path: &Path, content: &str) {
+    assert_top_level_permissions_contents_read(workflow_path, content);
+    assert_all_uses_pinned_to_40_char_sha(workflow_path, content);
+
+    let mut in_jobs = false;
+    let mut in_security_job = false;
+    let mut saw_security_job = false;
+    let mut in_cache_step = false;
+
+    let mut cache_uses_line: Option<usize> = None;
+    let mut cache_path_line: Option<usize> = None;
+    let mut cache_key: Option<(usize, String)> = None;
+    let mut current_step_cache_hit_guard: Option<usize> = None;
+    let mut install_info: Option<(usize, String, Option<usize>)> = None;
+    let mut audit_line: Option<usize> = None;
+
+    for (idx, raw_line) in content.lines().enumerate() {
+        let without_comment = raw_line.split('#').next().unwrap_or("");
+        let trimmed = without_comment.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+
+        assert!(
+            !trimmed.contains("rustsec/audit-check"),
+            "{}:{}: workflow must not reference deprecated `rustsec/audit-check`",
+            workflow_path.display(),
+            idx + 1
+        );
+
+        let is_top_level = !raw_line.starts_with(' ') && !raw_line.starts_with('\t');
+        if is_top_level {
+            in_jobs = trimmed == "jobs:";
+            in_security_job = false;
+            in_cache_step = false;
+            current_step_cache_hit_guard = None;
+            continue;
+        }
+
+        if !in_jobs {
+            continue;
+        }
+
+        let is_job_header = raw_line.starts_with("  ")
+            && !raw_line
+                .as_bytes()
+                .get(2)
+                .is_some_and(u8::is_ascii_whitespace);
+        if is_job_header {
+            in_security_job = trimmed == "security-and-scripts:";
+            if in_security_job {
+                saw_security_job = true;
+            }
+            in_cache_step = false;
+            current_step_cache_hit_guard = None;
+            continue;
+        }
+
+        if !in_security_job {
+            continue;
+        }
+
+        let is_job_key = raw_line.starts_with("    ")
+            && raw_line
+                .as_bytes()
+                .get(4)
+                .is_some_and(|b| !b.is_ascii_whitespace());
+        if is_job_key {
+            if trimmed.starts_with("permissions:") {
+                panic!(
+                    "{}:{}: `security-and-scripts` job must not define job-level `permissions:`",
+                    workflow_path.display(),
+                    idx + 1
+                );
+            }
+            in_cache_step = false;
+            current_step_cache_hit_guard = None;
+            continue;
+        }
+
+        if trimmed.starts_with("- ") {
+            in_cache_step = false;
+            current_step_cache_hit_guard = None;
+        }
+
+        assert!(
+            !trimmed.contains("Swatinem/rust-cache"),
+            "{}:{}: `security-and-scripts` job must not use `Swatinem/rust-cache`",
+            workflow_path.display(),
+            idx + 1
+        );
+
+        if let Some(uses_rest) = trimmed
+            .strip_prefix("uses:")
+            .or_else(|| trimmed.strip_prefix("- uses:"))
+        {
+            let value = uses_rest.trim().trim_matches(|c| c == '"' || c == '\'');
+            if let Some(sha) = value.strip_prefix("actions/cache@") {
+                assert!(
+                    sha.len() == 40 && sha.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')),
+                    "{}:{}: `actions/cache` ref `{sha}` is not a 40-char lowercase hex SHA",
+                    workflow_path.display(),
+                    idx + 1
+                );
+                in_cache_step = true;
+                if cache_uses_line.is_none() {
+                    cache_uses_line = Some(idx);
+                }
+            }
+            continue;
+        }
+
+        if in_cache_step {
+            if let Some(path_rest) = trimmed.strip_prefix("path:") {
+                let path_val = path_rest.trim().trim_matches(|c| c == '"' || c == '\'');
+                if path_val == "~/.cargo/bin/cargo-audit" {
+                    cache_path_line = Some(idx);
+                }
+            } else if let Some(key_rest) = trimmed.strip_prefix("key:") {
+                let key_val = key_rest.trim().trim_matches(|c| c == '"' || c == '\'');
+                cache_key = Some((idx, key_val.to_owned()));
+            }
+            continue;
+        }
+
+        if let Some(if_rest) = trimmed
+            .strip_prefix("if:")
+            .or_else(|| trimmed.strip_prefix("- if:"))
+        {
+            if if_rest.contains("cache-hit != 'true'") {
+                current_step_cache_hit_guard = Some(idx);
+            }
+            continue;
+        }
+
+        let cmd = trimmed
+            .strip_prefix("- run:")
+            .or_else(|| trimmed.strip_prefix("run:"))
+            .unwrap_or(trimmed)
+            .trim();
+
+        if cmd.contains("cargo install cargo-audit") {
+            let tokens: Vec<&str> = cmd.split_whitespace().collect();
+            let has_prefix = tokens
+                .windows(3)
+                .any(|w| w == ["cargo", "install", "cargo-audit"]);
+            let has_locked = tokens.contains(&"--locked");
+            let version = tokens
+                .windows(2)
+                .find(|w| w[0] == "--version")
+                .map(|w| w[1].trim_matches(|c| c == '"' || c == '\''));
+            let Some(ver) = version.filter(|v| is_exact_semver(v)) else {
+                panic!(
+                    "{}:{}: `cargo install cargo-audit` must pin an exact `--version <MAJOR.MINOR.PATCH>`: {raw_line}",
+                    workflow_path.display(),
+                    idx + 1
+                );
+            };
+            assert!(
+                has_prefix && has_locked,
+                "{}:{}: `cargo install cargo-audit` must pass `--locked`: {raw_line}",
+                workflow_path.display(),
+                idx + 1
+            );
+            install_info = Some((idx, ver.to_owned(), current_step_cache_hit_guard));
+            continue;
+        }
+
+        if cmd.contains("cargo audit --deny warnings") && audit_line.is_none() {
+            audit_line = Some(idx);
+        }
+    }
+
+    assert!(
+        saw_security_job,
+        "{}: missing `security-and-scripts:` job under `jobs:`",
+        workflow_path.display()
+    );
+    let cache_uses_pos = cache_uses_line.unwrap_or_else(|| {
+        panic!(
+            "{}: `security-and-scripts` must cache `cargo-audit` with pinned `actions/cache`",
+            workflow_path.display()
+        )
+    });
+    let cache_path_pos = cache_path_line.unwrap_or_else(|| {
+        panic!(
+            "{}: `actions/cache` step in `security-and-scripts` must cache `~/.cargo/bin/cargo-audit`",
+            workflow_path.display()
+        )
+    });
+    let (cache_key_pos, cache_key_val) = cache_key.unwrap_or_else(|| {
+        panic!(
+            "{}: `actions/cache` step in `security-and-scripts` must define a `key:`",
+            workflow_path.display()
+        )
+    });
+    let (install_pos, install_ver, guard_pos) = install_info.unwrap_or_else(|| {
+        panic!(
+            "{}: `security-and-scripts` must run `cargo install cargo-audit --version <MAJOR.MINOR.PATCH> --locked`",
+            workflow_path.display()
+        )
+    });
+    let guard_pos = guard_pos.unwrap_or_else(|| {
+        panic!(
+            "{}: `cargo install cargo-audit` in `security-and-scripts` must be guarded by `cache-hit != 'true'`",
+            workflow_path.display()
+        )
+    });
+    let audit_pos = audit_line.unwrap_or_else(|| {
+        panic!(
+            "{}: `security-and-scripts` must run `cargo audit --deny warnings`",
+            workflow_path.display()
+        )
+    });
+
+    assert!(
+        key_contains_exact_version(&cache_key_val, &install_ver),
+        "{}: `actions/cache` key `{cache_key_val}` must include exact pinned `cargo-audit` version `{install_ver}`",
+        workflow_path.display()
+    );
+
+    let cache_end_pos = cache_uses_pos.max(cache_path_pos).max(cache_key_pos);
+    assert!(
+        guard_pos > cache_end_pos && install_pos > guard_pos,
+        "{}: `cargo install cargo-audit` with `cache-hit != 'true'` guard must appear strictly after `actions/cache` step",
+        workflow_path.display()
+    );
+    assert!(
+        audit_pos > install_pos,
+        "{}: `cargo audit --deny warnings` must appear strictly after `cargo install cargo-audit`",
+        workflow_path.display()
+    );
+}
+
 #[test]
 fn ci_parity_security_audit_uses_cargo_audit_without_audit_check_action() {
     let ci_path = repo_root().join(".github/workflows/ci.yml");
     let ci_content = fs::read_to_string(&ci_path)
         .unwrap_or_else(|e| panic!("failed to read {}: {e}", ci_path.display()));
 
+    assert_security_audit_workflow_invariants(&ci_path, &ci_content);
+
+    let crlf_content = ci_content.replace("\r\n", "\n").replace('\n', "\r\n");
     assert!(
-        ci_content.contains("cargo install cargo-audit --locked"),
-        "ci.yml must install cargo-audit with --locked"
+        crlf_content.contains("\r\n"),
+        "expected synthetic CRLF workflow content"
     );
-    assert!(
-        ci_content.contains("cargo audit --deny warnings"),
-        "ci.yml must run `cargo audit --deny warnings`"
+    assert_security_audit_workflow_invariants(&ci_path, &crlf_content);
+}
+
+fn valid_synthetic_security_ci() -> String {
+    [
+        "name: CI",
+        "permissions:",
+        "  contents: read",
+        "jobs:",
+        "  check:",
+        "    runs-on: ubuntu-latest",
+        "    steps:",
+        "      - uses: Swatinem/rust-cache@98c8021b550208e191a6a3145459bfc9fb29c4c0",
+        "  security-and-scripts:",
+        "    runs-on: ubuntu-latest",
+        "    steps:",
+        "      - name: Cache cargo-audit",
+        "        id: cache-cargo-audit",
+        "        uses: actions/cache@d4323d4df104b026c6a166049fb557cb5d0bedfc",
+        "        with:",
+        "          path: ~/.cargo/bin/cargo-audit",
+        "          key: ${{ runner.os }}-${{ runner.arch }}-cargo-audit-0.23.0",
+        "      - name: Install cargo-audit",
+        "        if: steps.cache-cargo-audit.outputs.cache-hit != 'true'",
+        "        run: cargo install cargo-audit --version 0.23.0 --locked",
+        "      - name: Security audit",
+        "        run: cargo audit --deny warnings",
+        "",
+    ]
+    .join("\n")
+}
+
+#[test]
+fn ci_parity_security_audit_rejects_commented_or_reordered_or_misplaced_commands() {
+    let synthetic_path = Path::new("synthetic-ci.yml");
+    let base = valid_synthetic_security_ci();
+    assert_security_audit_workflow_invariants(synthetic_path, &base);
+
+    // (a) `# cargo audit --deny warnings` commented out
+    let commented_audit = base.replace(
+        "        run: cargo audit --deny warnings",
+        "        # cargo audit --deny warnings",
     );
-    assert!(
-        !ci_content.contains("rustsec/audit-check"),
-        "ci.yml must not reference deprecated `rustsec/audit-check`"
-    );
-    assert!(
-        !ci_content.contains("checks: write"),
-        "ci.yml must not grant `checks: write` permissions"
+    assert_panics_with(
+        || assert_security_audit_workflow_invariants(synthetic_path, &commented_audit),
+        "must run `cargo audit --deny warnings`",
     );
 
-    assert_top_level_permissions_contents_read(&ci_path, &ci_content);
-    assert_all_uses_pinned_to_40_char_sha(&ci_path, &ci_content);
+    // (b) `cargo audit --deny warnings` placed before `cargo install cargo-audit --version 0.23.0 --locked`
+    let reordered = [
+        "name: CI",
+        "permissions:",
+        "  contents: read",
+        "jobs:",
+        "  security-and-scripts:",
+        "    runs-on: ubuntu-latest",
+        "    steps:",
+        "      - name: Cache cargo-audit",
+        "        id: cache-cargo-audit",
+        "        uses: actions/cache@d4323d4df104b026c6a166049fb557cb5d0bedfc",
+        "        with:",
+        "          path: ~/.cargo/bin/cargo-audit",
+        "          key: ${{ runner.os }}-${{ runner.arch }}-cargo-audit-0.23.0",
+        "      - name: Security audit",
+        "        run: cargo audit --deny warnings",
+        "      - name: Install cargo-audit",
+        "        if: steps.cache-cargo-audit.outputs.cache-hit != 'true'",
+        "        run: cargo install cargo-audit --version 0.23.0 --locked",
+        "",
+    ]
+    .join("\n");
+    assert_panics_with(
+        || assert_security_audit_workflow_invariants(synthetic_path, &reordered),
+        "must appear strictly after `cargo install cargo-audit`",
+    );
+
+    // (c) install/audit steps placed inside another job outside `security-and-scripts:`
+    let misplaced = [
+        "name: CI",
+        "permissions:",
+        "  contents: read",
+        "jobs:",
+        "  other-job:",
+        "    runs-on: ubuntu-latest",
+        "    steps:",
+        "      - name: Cache cargo-audit",
+        "        id: cache-cargo-audit",
+        "        uses: actions/cache@d4323d4df104b026c6a166049fb557cb5d0bedfc",
+        "        with:",
+        "          path: ~/.cargo/bin/cargo-audit",
+        "          key: ${{ runner.os }}-${{ runner.arch }}-cargo-audit-0.23.0",
+        "      - name: Install cargo-audit",
+        "        if: steps.cache-cargo-audit.outputs.cache-hit != 'true'",
+        "        run: cargo install cargo-audit --version 0.23.0 --locked",
+        "      - name: Security audit",
+        "        run: cargo audit --deny warnings",
+        "  security-and-scripts:",
+        "    runs-on: ubuntu-latest",
+        "    steps:",
+        "      - name: Validate shell scripts",
+        "        run: bash -n scripts/phased-step.sh",
+        "",
+    ]
+    .join("\n");
+    assert_panics_with(
+        || assert_security_audit_workflow_invariants(synthetic_path, &misplaced),
+        "must cache `cargo-audit` with pinned `actions/cache`",
+    );
+}
+
+#[test]
+fn ci_parity_security_audit_rejects_unpinned_version_or_job_permissions() {
+    let synthetic_path = Path::new("synthetic-ci.yml");
+    let base = valid_synthetic_security_ci();
+
+    // (a) unpinned `cargo install cargo-audit --locked`
+    let unpinned = base.replace(
+        "cargo install cargo-audit --version 0.23.0 --locked",
+        "cargo install cargo-audit --locked",
+    );
+    assert_panics_with(
+        || assert_security_audit_workflow_invariants(synthetic_path, &unpinned),
+        "must pin an exact `--version <MAJOR.MINOR.PATCH>`",
+    );
+
+    // (b) caret-ranged `cargo install cargo-audit --version ^0.23.0 --locked`
+    let caret_version = base.replace(
+        "cargo install cargo-audit --version 0.23.0 --locked",
+        "cargo install cargo-audit --version ^0.23.0 --locked",
+    );
+    assert_panics_with(
+        || assert_security_audit_workflow_invariants(synthetic_path, &caret_version),
+        "must pin an exact `--version <MAJOR.MINOR.PATCH>`",
+    );
+
+    // (c) cache key version mismatching install version
+    let mismatched_key = base.replace(
+        "key: ${{ runner.os }}-${{ runner.arch }}-cargo-audit-0.23.0",
+        "key: ${{ runner.os }}-${{ runner.arch }}-cargo-audit-0.22.0",
+    );
+    assert_panics_with(
+        || assert_security_audit_workflow_invariants(synthetic_path, &mismatched_key),
+        "must include exact pinned `cargo-audit` version",
+    );
+
+    // (d) job-level `permissions: write-all` inside `security-and-scripts:`
+    let inline_perms = base.replace(
+        "  security-and-scripts:\n    runs-on: ubuntu-latest",
+        "  security-and-scripts:\n    runs-on: ubuntu-latest\n    permissions: write-all",
+    );
+    assert_panics_with(
+        || assert_security_audit_workflow_invariants(synthetic_path, &inline_perms),
+        "must not define job-level `permissions:`",
+    );
+
+    // (e) multi-line job-level `permissions:` with `checks:  write` inside `security-and-scripts:`
+    let multiline_perms = base.replace(
+        "  security-and-scripts:\n    runs-on: ubuntu-latest",
+        "  security-and-scripts:\n    runs-on: ubuntu-latest\n    permissions:\n      checks:  write",
+    );
+    assert_panics_with(
+        || assert_security_audit_workflow_invariants(synthetic_path, &multiline_perms),
+        "must not define job-level `permissions:`",
+    );
+
+    // (f) non-comment `rustsec/audit-check` reference
+    let audit_check_ref = format!(
+        "{base}      - uses: rustsec/audit-check@11bd71901bbe5b1630ceea73d27597364c9af683\n"
+    );
+    assert_panics_with(
+        || assert_security_audit_workflow_invariants(synthetic_path, &audit_check_ref),
+        "rustsec/audit-check",
+    );
 }

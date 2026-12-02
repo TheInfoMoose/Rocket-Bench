@@ -4,11 +4,11 @@ schema_version = 2
 id = "TASK-0153"
 type = "task"
 title = "ci"
-status = "pending"
+status = "open"
 severity = "medium"
 scope_ref = "rocket_bench"
 created_at = "2026-12-01T23:55:42Z"
-updated_at = "2026-12-02T01:42:47Z"
+updated_at = "2026-12-02T02:02:01Z"
 source_ref = "STEP 26C"
 
 [effort]

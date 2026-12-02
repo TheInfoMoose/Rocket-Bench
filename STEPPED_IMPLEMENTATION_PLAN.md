@@ -6269,10 +6269,11 @@ Halt immediately after POST_GATE exits 0 and report verification status.
 
 * **Recommended Command:** `/goal`
 * **Advances:** `BUG-0073`
+* **Restaged:** 1
 
 ```text
 [STEP_ID]
-STEP 26B: Upgrade `ratatui` to `0.30` (with `default-features = false`, omitting `layout-cache`) and `crossterm` to `0.29` in `Cargo.toml`/`Cargo.lock` to remove `paste` and `lru` from the lockfile, and add a `Cargo.lock` regression test in `tests/ci_parity.rs` (`BUG-0073`).
+STEP 26B: Upgrade `ratatui` to `0.30` (with `default-features = false`, omitting `layout-cache`) and `crossterm` to `0.29` in `Cargo.toml`/`Cargo.lock` to remove `paste` and upgrade `lru` to patched `>= 0.18.2`, and add a `Cargo.lock` regression test in `tests/ci_parity.rs` (`BUG-0073`).
 
 [SCOPE_LOCK]
 ALLOWED_FILES:
@@ -6295,12 +6296,12 @@ Goal: Resolve all 3 RustSec audit warnings in `Cargo.lock` (`RUSTSEC-2024-0436` 
 
 Contract & Behavior:
   1. `Cargo.toml`: Under `[dependencies]`, update `ratatui` to version `"0.30"` with `default-features = false` and only the required features (including `"crossterm"`, plus `"std"` if required by `ratatui 0.30`, and explicitly omitting `"layout-cache"`), and update `crossterm` to `"0.29"`. Leave all other dependencies, package metadata, `rust-version = "1.88"`, and `[lints.rust]` unchanged.
-  2. `Cargo.lock`: Regenerate `Cargo.lock` so `cargo check --workspace --all-targets --locked` passes cleanly, `ratatui` resolves to `0.30.x`, `crossterm` resolves to `0.29.x`, and neither `paste` nor `lru` appears as a `[[package]]` in `Cargo.lock`.
+  2. `Cargo.lock`: Regenerate `Cargo.lock` so `cargo check --workspace --all-targets --locked` passes cleanly, `ratatui` resolves to `0.30.x`, `crossterm` resolves to `0.29.x`, `paste` does not appear as a `[[package]]` in `Cargo.lock`, and every `lru` `[[package]]` in `Cargo.lock` (unconditional dependency of `ratatui-core 0.1.x`) is at a patched version `>= 0.18.2` (fixing `RUSTSEC-2026-0002` and `RUSTSEC-2026-0253`).
   3. `tests/ci_parity.rs`: Add integration test `ci_parity_cargo_lock_excludes_flagged_rustsec_crates` that reads `Cargo.lock` from `repo_root()`, parses its `[[package]]` entries (e.g. via `toml::from_str::<toml::Value>`), and asserts:
      - a `ratatui` package exists with a version starting with `"0.30."`;
      - a `crossterm` package exists with a version starting with `"0.29."`;
      - no package has `name == "paste"`;
-     - no package has `name == "lru"`.
+     - any package with `name == "lru"` has semver `(major, minor, patch) >= (0, 18, 2)` (excluding all versions flagged by `RUSTSEC-2026-0002` and `RUSTSEC-2026-0253`).
 
 Must still work:
   - All existing library, binary, E2E, regression, and CI parity tests (`cargo test --workspace --locked`), `cargo doc --no-deps --workspace --locked`, and `cargo clippy --workspace --all-targets --locked -- -D warnings` with zero warnings across all TUI rendering and `TestBackend` tests.
@@ -6308,7 +6309,7 @@ Must still work:
 Drops: none
 
 Tests:
-  - `ci_parity_cargo_lock_excludes_flagged_rustsec_crates`: read and parse `Cargo.lock` -> verifies `ratatui` is `0.30.*`, `crossterm` is `0.29.*`, and neither `paste` nor `lru` is present in `Cargo.lock`.
+  - `ci_parity_cargo_lock_excludes_flagged_rustsec_crates`: read and parse `Cargo.lock` -> verifies `ratatui` is `0.30.*`, `crossterm` is `0.29.*`, `paste` is absent from `Cargo.lock`, and any `lru` package in `Cargo.lock` has version `>= 0.18.2`.
 
 [POST_GATE]
 cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && cargo check --workspace --all-targets --locked && grep -qE 'ratatui.*0\.30' Cargo.toml && grep -qE 'crossterm.*0\.29' Cargo.toml && grep -qE 'fn ci_parity_cargo_lock_excludes_flagged_rustsec_crates\b' tests/ci_parity.rs
@@ -6321,6 +6322,7 @@ Halt immediately after POST_GATE exits 0 and report verification status.
 
 * **Recommended Command:** `/goal`
 * **Advances:** `TASK-0150`, `BUG-0071`
+* **Restaged:** 1
 
 ```text
 [STEP_ID]

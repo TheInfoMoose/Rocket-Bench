@@ -258,8 +258,12 @@ fn ci_parity_release_workflow_check_handles_crlf_line_endings() {
 }
 
 fn assert_panics_with<F: FnOnce() + std::panic::UnwindSafe>(f: F, expected_substring: &str) {
-    let err = std::panic::catch_unwind(f)
-        .expect_err("expected panic from assert_release_workflow_invariants");
+    let err = match std::panic::catch_unwind(f) {
+        Ok(()) => {
+            panic!("expected panic containing `{expected_substring}`, but closure did not panic")
+        }
+        Err(err) => err,
+    };
     let msg = if let Some(s) = err.downcast_ref::<&str>() {
         (*s).to_owned()
     } else if let Some(s) = err.downcast_ref::<String>() {
@@ -850,6 +854,91 @@ fn key_contains_exact_version(key: &str, version: &str) -> bool {
         .any(|token| token == version)
 }
 
+fn strip_yaml_quotes(s: &str) -> &str {
+    let trimmed = s.trim();
+    if trimmed.len() >= 2
+        && ((trimmed.starts_with('"') && trimmed.ends_with('"'))
+            || (trimmed.starts_with('\'') && trimmed.ends_with('\'')))
+    {
+        &trimmed[1..trimmed.len() - 1]
+    } else {
+        trimmed
+    }
+}
+
+fn is_yaml_block_scalar_header(val: &str) -> bool {
+    matches!(val, "|" | "|-" | "|+" | ">" | ">-" | ">+")
+}
+
+fn is_exact_cache_hit_guard(if_expr: &str, cache_id: &str) -> bool {
+    let trimmed = if_expr.split('#').next().unwrap_or("").trim();
+    let unwrapped = trimmed
+        .strip_prefix("${{")
+        .and_then(|s| s.strip_suffix("}}"))
+        .map(str::trim)
+        .unwrap_or(trimmed);
+    let expected_single = format!("steps.{cache_id}.outputs.cache-hit != 'true'");
+    let expected_double = format!("steps.{cache_id}.outputs.cache-hit != \"true\"");
+    unwrapped == expected_single || unwrapped == expected_double
+}
+
+#[derive(Default)]
+struct SecurityStep {
+    id: Option<String>,
+    uses_cache_line: Option<usize>,
+    with_path: Option<String>,
+    with_key: Option<String>,
+    if_expr: Option<String>,
+    run_lines: Vec<(usize, String, String)>,
+}
+
+struct SecurityStepParser<'a> {
+    workflow_path: &'a Path,
+    with_block_col: Option<usize>,
+    run_block_col: Option<usize>,
+}
+
+impl SecurityStepParser<'_> {
+    fn apply_key(
+        &mut self,
+        idx: usize,
+        raw_line: &str,
+        key_col: usize,
+        key_text: &str,
+        step: &mut SecurityStep,
+    ) {
+        if let Some(id_rest) = key_text.strip_prefix("id:") {
+            let val = strip_yaml_quotes(id_rest);
+            if !val.is_empty() {
+                step.id = Some(val.to_owned());
+            }
+        } else if let Some(uses_rest) = key_text.strip_prefix("uses:") {
+            let value = strip_yaml_quotes(uses_rest);
+            if let Some(sha) = value.strip_prefix("actions/cache@") {
+                assert!(
+                    sha.len() == 40 && sha.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')),
+                    "{}:{}: `actions/cache` ref `{sha}` is not a 40-char lowercase hex SHA",
+                    self.workflow_path.display(),
+                    idx + 1
+                );
+                step.uses_cache_line = Some(idx);
+            }
+        } else if let Some(if_rest) = key_text.strip_prefix("if:") {
+            step.if_expr = Some(if_rest.trim().to_owned());
+        } else if key_text == "with:" {
+            self.with_block_col = Some(key_col);
+        } else if let Some(run_rest) = key_text.strip_prefix("run:") {
+            let val = run_rest.trim();
+            if is_yaml_block_scalar_header(val) {
+                self.run_block_col = Some(key_col);
+            } else if !val.is_empty() {
+                step.run_lines
+                    .push((idx, strip_yaml_quotes(val).to_owned(), raw_line.to_owned()));
+            }
+        }
+    }
+}
+
 fn assert_security_audit_workflow_invariants(workflow_path: &Path, content: &str) {
     assert_top_level_permissions_contents_read(workflow_path, content);
     assert_all_uses_pinned_to_40_char_sha(workflow_path, content);
@@ -858,14 +947,15 @@ fn assert_security_audit_workflow_invariants(workflow_path: &Path, content: &str
     let mut current_job: Option<&str> = None;
     let mut in_security_job = false;
     let mut saw_security_job = false;
-    let mut in_cache_step = false;
-
-    let mut cache_uses_line: Option<usize> = None;
-    let mut cache_path_line: Option<usize> = None;
-    let mut cache_key: Option<(usize, String)> = None;
-    let mut current_step_cache_hit_guard: Option<usize> = None;
-    let mut install_info: Option<(usize, String, Option<usize>)> = None;
-    let mut audit_line: Option<usize> = None;
+    let mut in_steps = false;
+    let mut step_list_indent: Option<usize> = None;
+    let mut step_key_col: Option<usize> = None;
+    let mut parser = SecurityStepParser {
+        workflow_path,
+        with_block_col: None,
+        run_block_col: None,
+    };
+    let mut steps: Vec<SecurityStep> = Vec::new();
 
     for (idx, raw_line) in content.lines().enumerate() {
         let without_comment = raw_line.split('#').next().unwrap_or("");
@@ -881,13 +971,18 @@ fn assert_security_audit_workflow_invariants(workflow_path: &Path, content: &str
             idx + 1
         );
 
+        let indent = raw_line.bytes().take_while(|&b| b == b' ').count();
+
         let is_top_level = !raw_line.starts_with(' ') && !raw_line.starts_with('\t');
         if is_top_level {
             in_jobs = trimmed == "jobs:";
             current_job = None;
             in_security_job = false;
-            in_cache_step = false;
-            current_step_cache_hit_guard = None;
+            in_steps = false;
+            step_list_indent = None;
+            step_key_col = None;
+            parser.with_block_col = None;
+            parser.run_block_col = None;
             continue;
         }
 
@@ -907,8 +1002,11 @@ fn assert_security_audit_workflow_invariants(workflow_path: &Path, content: &str
             if in_security_job {
                 saw_security_job = true;
             }
-            in_cache_step = false;
-            current_step_cache_hit_guard = None;
+            in_steps = false;
+            step_list_indent = None;
+            step_key_col = None;
+            parser.with_block_col = None;
+            parser.run_block_col = None;
             continue;
         }
 
@@ -926,18 +1024,18 @@ fn assert_security_audit_workflow_invariants(workflow_path: &Path, content: &str
                     idx + 1
                 );
             }
-            in_cache_step = false;
-            current_step_cache_hit_guard = None;
+            if in_security_job {
+                in_steps = trimmed == "steps:";
+                step_list_indent = None;
+                step_key_col = None;
+                parser.with_block_col = None;
+                parser.run_block_col = None;
+            }
             continue;
         }
 
         if !in_security_job {
             continue;
-        }
-
-        if trimmed.starts_with("- ") {
-            in_cache_step = false;
-            current_step_cache_hit_guard = None;
         }
 
         assert!(
@@ -947,84 +1045,63 @@ fn assert_security_audit_workflow_invariants(workflow_path: &Path, content: &str
             idx + 1
         );
 
-        if let Some(uses_rest) = trimmed
-            .strip_prefix("uses:")
-            .or_else(|| trimmed.strip_prefix("- uses:"))
-        {
-            let value = uses_rest.trim().trim_matches(|c| c == '"' || c == '\'');
-            if let Some(sha) = value.strip_prefix("actions/cache@") {
-                assert!(
-                    sha.len() == 40 && sha.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')),
-                    "{}:{}: `actions/cache` ref `{sha}` is not a 40-char lowercase hex SHA",
-                    workflow_path.display(),
-                    idx + 1
-                );
-                in_cache_step = true;
-                if cache_uses_line.is_none() {
-                    cache_uses_line = Some(idx);
+        if !in_steps {
+            continue;
+        }
+
+        if let Some(col) = parser.run_block_col {
+            if indent > col {
+                if let Some(step) = steps.last_mut() {
+                    step.run_lines
+                        .push((idx, trimmed.to_owned(), raw_line.to_owned()));
                 }
+                continue;
+            }
+            parser.run_block_col = None;
+        }
+
+        if parser.with_block_col.is_some_and(|col| indent <= col) {
+            parser.with_block_col = None;
+        }
+
+        let is_new_step = match step_list_indent {
+            Some(si) => indent == si && trimmed.starts_with("- "),
+            None => trimmed.starts_with("- "),
+        };
+
+        if is_new_step {
+            if step_list_indent.is_none() {
+                step_list_indent = Some(indent);
+            }
+            parser.with_block_col = None;
+            let after_dash = &without_comment[indent + 1..];
+            let extra_spaces = after_dash.bytes().take_while(|&b| b == b' ').count();
+            let key_col = indent + 1 + extra_spaces;
+            step_key_col = Some(key_col);
+            let key_text = after_dash.trim();
+
+            steps.push(SecurityStep::default());
+            if let Some(step) = steps.last_mut() {
+                parser.apply_key(idx, raw_line, key_col, key_text, step);
             }
             continue;
         }
 
-        if in_cache_step {
+        let Some(step) = steps.last_mut() else {
+            continue;
+        };
+
+        if parser.with_block_col.is_some_and(|wcol| indent > wcol) {
             if let Some(path_rest) = trimmed.strip_prefix("path:") {
-                let path_val = path_rest.trim().trim_matches(|c| c == '"' || c == '\'');
-                if path_val == "~/.cargo/bin/cargo-audit" {
-                    cache_path_line = Some(idx);
-                }
+                step.with_path = Some(strip_yaml_quotes(path_rest).to_owned());
             } else if let Some(key_rest) = trimmed.strip_prefix("key:") {
-                let key_val = key_rest.trim().trim_matches(|c| c == '"' || c == '\'');
-                cache_key = Some((idx, key_val.to_owned()));
+                step.with_key = Some(strip_yaml_quotes(key_rest).to_owned());
             }
             continue;
         }
 
-        if let Some(if_rest) = trimmed
-            .strip_prefix("if:")
-            .or_else(|| trimmed.strip_prefix("- if:"))
-        {
-            if if_rest.contains("cache-hit != 'true'") {
-                current_step_cache_hit_guard = Some(idx);
-            }
-            continue;
-        }
-
-        let cmd = trimmed
-            .strip_prefix("- run:")
-            .or_else(|| trimmed.strip_prefix("run:"))
-            .unwrap_or(trimmed)
-            .trim();
-
-        if cmd.contains("cargo install cargo-audit") {
-            let tokens: Vec<&str> = cmd.split_whitespace().collect();
-            let has_prefix = tokens
-                .windows(3)
-                .any(|w| w == ["cargo", "install", "cargo-audit"]);
-            let has_locked = tokens.contains(&"--locked");
-            let version = tokens
-                .windows(2)
-                .find(|w| w[0] == "--version")
-                .map(|w| w[1].trim_matches(|c| c == '"' || c == '\''));
-            let Some(ver) = version.filter(|v| is_exact_semver(v)) else {
-                panic!(
-                    "{}:{}: `cargo install cargo-audit` must pin an exact `--version <MAJOR.MINOR.PATCH>`: {raw_line}",
-                    workflow_path.display(),
-                    idx + 1
-                );
-            };
-            assert!(
-                has_prefix && has_locked,
-                "{}:{}: `cargo install cargo-audit` must pass `--locked`: {raw_line}",
-                workflow_path.display(),
-                idx + 1
-            );
-            install_info = Some((idx, ver.to_owned(), current_step_cache_hit_guard));
-            continue;
-        }
-
-        if cmd.contains("cargo audit --deny warnings") && audit_line.is_none() {
-            audit_line = Some(idx);
+        if step_key_col.is_some_and(|col| indent == col) {
+            parser.apply_key(idx, raw_line, indent, trimmed, step);
         }
     }
 
@@ -1033,37 +1110,104 @@ fn assert_security_audit_workflow_invariants(workflow_path: &Path, content: &str
         "{}: missing `security-and-scripts:` job under `jobs:`",
         workflow_path.display()
     );
-    let cache_uses_pos = cache_uses_line.unwrap_or_else(|| {
+
+    let cache_steps: Vec<(usize, &SecurityStep)> = steps
+        .iter()
+        .enumerate()
+        .filter(|(_, step)| step.uses_cache_line.is_some())
+        .collect();
+    assert!(
+        !cache_steps.is_empty(),
+        "{}: `security-and-scripts` must cache `cargo-audit` with pinned `actions/cache`",
+        workflow_path.display()
+    );
+
+    let (cache_step_idx, cache_step) = cache_steps
+        .iter()
+        .copied()
+        .find(|(_, step)| step.with_path.as_deref() == Some("~/.cargo/bin/cargo-audit"))
+        .unwrap_or_else(|| {
+            panic!(
+                "{}: `actions/cache` step in `security-and-scripts` must cache `~/.cargo/bin/cargo-audit`",
+                workflow_path.display()
+            )
+        });
+    let cache_id = cache_step.id.as_deref().unwrap_or_else(|| {
         panic!(
-            "{}: `security-and-scripts` must cache `cargo-audit` with pinned `actions/cache`",
+            "{}: `actions/cache` step in `security-and-scripts` must define a non-empty `id:`",
             workflow_path.display()
         )
     });
-    let cache_path_pos = cache_path_line.unwrap_or_else(|| {
-        panic!(
-            "{}: `actions/cache` step in `security-and-scripts` must cache `~/.cargo/bin/cargo-audit`",
-            workflow_path.display()
-        )
-    });
-    let (cache_key_pos, cache_key_val) = cache_key.unwrap_or_else(|| {
+    let cache_key_val = cache_step.with_key.as_deref().unwrap_or_else(|| {
         panic!(
             "{}: `actions/cache` step in `security-and-scripts` must define a `key:`",
             workflow_path.display()
         )
     });
-    let (install_pos, install_ver, guard_pos) = install_info.unwrap_or_else(|| {
+
+    let mut install_step_info: Option<(usize, String)> = None;
+    let mut audit_step_idx: Option<usize> = None;
+
+    for (step_idx, step) in steps.iter().enumerate() {
+        for (line_idx, cmd, raw_line) in &step.run_lines {
+            let tokens: Vec<&str> = cmd.split_whitespace().collect();
+            if tokens.starts_with(&["cargo", "install", "cargo-audit"]) {
+                let has_locked = tokens.contains(&"--locked");
+                let version = tokens
+                    .windows(2)
+                    .find(|w| w[0] == "--version")
+                    .map(|w| strip_yaml_quotes(w[1]));
+                let Some(ver) = version.filter(|v| is_exact_semver(v)) else {
+                    panic!(
+                        "{}:{}: `cargo install cargo-audit` must pin an exact `--version <MAJOR.MINOR.PATCH>`: {raw_line}",
+                        workflow_path.display(),
+                        line_idx + 1
+                    );
+                };
+                assert!(
+                    has_locked,
+                    "{}:{}: `cargo install cargo-audit` must pass `--locked`: {raw_line}",
+                    workflow_path.display(),
+                    line_idx + 1
+                );
+                if install_step_info.is_none() {
+                    install_step_info = Some((step_idx, ver.to_owned()));
+                }
+            } else if tokens.starts_with(&["cargo", "audit"])
+                && tokens.windows(2).any(|w| w == ["--deny", "warnings"])
+                && audit_step_idx.is_none()
+            {
+                audit_step_idx = Some(step_idx);
+            }
+        }
+    }
+
+    let (install_step_idx, install_ver) = install_step_info.unwrap_or_else(|| {
         panic!(
             "{}: `security-and-scripts` must run `cargo install cargo-audit --version <MAJOR.MINOR.PATCH> --locked`",
             workflow_path.display()
         )
     });
-    let guard_pos = guard_pos.unwrap_or_else(|| {
+
+    assert!(
+        key_contains_exact_version(cache_key_val, &install_ver),
+        "{}: `actions/cache` key `{cache_key_val}` must include exact pinned `cargo-audit` version `{install_ver}`",
+        workflow_path.display()
+    );
+
+    let install_if = steps[install_step_idx].if_expr.as_deref().unwrap_or_else(|| {
         panic!(
-            "{}: `cargo install cargo-audit` in `security-and-scripts` must be guarded by `cache-hit != 'true'`",
+            "{}: `cargo install cargo-audit` in `security-and-scripts` must be guarded by `steps.{cache_id}.outputs.cache-hit != 'true'`",
             workflow_path.display()
         )
     });
-    let audit_pos = audit_line.unwrap_or_else(|| {
+    assert!(
+        is_exact_cache_hit_guard(install_if, cache_id),
+        "{}: `cargo install cargo-audit` step `if:` (`{install_if}`) must match `steps.{cache_id}.outputs.cache-hit != 'true'`",
+        workflow_path.display()
+    );
+
+    let audit_step_idx = audit_step_idx.unwrap_or_else(|| {
         panic!(
             "{}: `security-and-scripts` must run `cargo audit --deny warnings`",
             workflow_path.display()
@@ -1071,20 +1215,18 @@ fn assert_security_audit_workflow_invariants(workflow_path: &Path, content: &str
     });
 
     assert!(
-        key_contains_exact_version(&cache_key_val, &install_ver),
-        "{}: `actions/cache` key `{cache_key_val}` must include exact pinned `cargo-audit` version `{install_ver}`",
-        workflow_path.display()
-    );
-
-    let cache_end_pos = cache_uses_pos.max(cache_path_pos).max(cache_key_pos);
-    assert!(
-        guard_pos > cache_end_pos && install_pos > guard_pos,
+        install_step_idx > cache_step_idx,
         "{}: `cargo install cargo-audit` with `cache-hit != 'true'` guard must appear strictly after `actions/cache` step",
         workflow_path.display()
     );
     assert!(
-        audit_pos > install_pos,
+        audit_step_idx > install_step_idx,
         "{}: `cargo audit --deny warnings` must appear strictly after `cargo install cargo-audit`",
+        workflow_path.display()
+    );
+    assert!(
+        steps[audit_step_idx].if_expr.is_none(),
+        "{}: `cargo audit --deny warnings` step in `security-and-scripts` must not be guarded by `if:`",
         workflow_path.display()
     );
 }
@@ -1317,4 +1459,169 @@ fn ci_parity_security_audit_rejects_sibling_job_permissions() {
         "  check:\n    runs-on: ubuntu-latest\n    # permissions: write-all",
     );
     assert_security_audit_workflow_invariants(synthetic_path, &check_commented_perms);
+}
+
+#[test]
+fn ci_parity_security_audit_rejects_broken_cache_id_guard_or_split_cache_steps() {
+    let synthetic_path = Path::new("synthetic-ci.yml");
+    let base = valid_synthetic_security_ci();
+
+    // (a) `actions/cache` step missing `id: cache-cargo-audit`
+    let missing_cache_id = base.replace("        id: cache-cargo-audit\n", "");
+    assert_panics_with(
+        || assert_security_audit_workflow_invariants(synthetic_path, &missing_cache_id),
+        "must define a non-empty `id:`",
+    );
+
+    // (b) install `if:` referencing mismatched `steps.wrong-id.outputs.cache-hit != 'true'`
+    let mismatched_guard_id = base.replace(
+        "        if: steps.cache-cargo-audit.outputs.cache-hit != 'true'",
+        "        if: steps.wrong-id.outputs.cache-hit != 'true'",
+    );
+    assert_panics_with(
+        || assert_security_audit_workflow_invariants(synthetic_path, &mismatched_guard_id),
+        "must match `steps.cache-cargo-audit.outputs.cache-hit != 'true'`",
+    );
+
+    // (c) install `if:` with compound `false && steps.cache-cargo-audit.outputs.cache-hit != 'true'`
+    let compound_guard = base.replace(
+        "        if: steps.cache-cargo-audit.outputs.cache-hit != 'true'",
+        "        if: false && steps.cache-cargo-audit.outputs.cache-hit != 'true'",
+    );
+    assert_panics_with(
+        || assert_security_audit_workflow_invariants(synthetic_path, &compound_guard),
+        "must match `steps.cache-cargo-audit.outputs.cache-hit != 'true'`",
+    );
+
+    // (d) two separate `actions/cache` steps splitting `path: ~/.cargo/bin/cargo-audit`
+    //     (with unversioned `key:`) and `key: ...-0.23.0` (with unrelated `path:`)
+    let split_cache_steps = [
+        "name: CI",
+        "permissions:",
+        "  contents: read",
+        "jobs:",
+        "  security-and-scripts:",
+        "    runs-on: ubuntu-latest",
+        "    steps:",
+        "      - name: Cache cargo-audit path only",
+        "        id: cache-cargo-audit",
+        "        uses: actions/cache@d4323d4df104b026c6a166049fb557cb5d0bedfc",
+        "        with:",
+        "          path: ~/.cargo/bin/cargo-audit",
+        "          key: ${{ runner.os }}-${{ runner.arch }}-cargo-audit-unversioned",
+        "      - name: Cache versioned key elsewhere",
+        "        id: cache-other",
+        "        uses: actions/cache@d4323d4df104b026c6a166049fb557cb5d0bedfc",
+        "        with:",
+        "          path: ~/.cache/unrelated",
+        "          key: ${{ runner.os }}-${{ runner.arch }}-cargo-audit-0.23.0",
+        "      - name: Install cargo-audit",
+        "        if: steps.cache-cargo-audit.outputs.cache-hit != 'true'",
+        "        run: cargo install cargo-audit --version 0.23.0 --locked",
+        "      - name: Security audit",
+        "        run: cargo audit --deny warnings",
+        "",
+    ]
+    .join("\n");
+    assert_panics_with(
+        || assert_security_audit_workflow_invariants(synthetic_path, &split_cache_steps),
+        "must include exact pinned `cargo-audit` version",
+    );
+}
+
+#[test]
+fn ci_parity_security_audit_rejects_non_run_or_guarded_audit_step() {
+    let synthetic_path = Path::new("synthetic-ci.yml");
+    let base = valid_synthetic_security_ci();
+
+    // (a) `cargo audit --deny warnings` placed only in `- name:` with `run: true`
+    let audit_in_name_only = base.replace(
+        "      - name: Security audit\n        run: cargo audit --deny warnings",
+        "      - name: Run cargo audit --deny warnings\n        run: true",
+    );
+    assert_panics_with(
+        || assert_security_audit_workflow_invariants(synthetic_path, &audit_in_name_only),
+        "must run `cargo audit --deny warnings`",
+    );
+
+    // (b) `run: echo cargo audit --deny warnings`
+    let echoed_audit = base.replace(
+        "        run: cargo audit --deny warnings",
+        "        run: echo cargo audit --deny warnings",
+    );
+    assert_panics_with(
+        || assert_security_audit_workflow_invariants(synthetic_path, &echoed_audit),
+        "must run `cargo audit --deny warnings`",
+    );
+
+    // (c) `cargo audit --deny warnings` inside the same guarded `run: |` install step
+    let combined_guarded_install_and_audit = [
+        "name: CI",
+        "permissions:",
+        "  contents: read",
+        "jobs:",
+        "  security-and-scripts:",
+        "    runs-on: ubuntu-latest",
+        "    steps:",
+        "      - name: Cache cargo-audit",
+        "        id: cache-cargo-audit",
+        "        uses: actions/cache@d4323d4df104b026c6a166049fb557cb5d0bedfc",
+        "        with:",
+        "          path: ~/.cargo/bin/cargo-audit",
+        "          key: ${{ runner.os }}-${{ runner.arch }}-cargo-audit-0.23.0",
+        "      - name: Install and audit",
+        "        if: steps.cache-cargo-audit.outputs.cache-hit != 'true'",
+        "        run: |",
+        "          cargo install cargo-audit --version 0.23.0 --locked",
+        "          cargo audit --deny warnings",
+        "",
+    ]
+    .join("\n");
+    assert_panics_with(
+        || {
+            assert_security_audit_workflow_invariants(
+                synthetic_path,
+                &combined_guarded_install_and_audit,
+            );
+        },
+        "must appear strictly after `cargo install cargo-audit`",
+    );
+
+    // (d) separate `Security audit` step guarded by `if: steps.cache-cargo-audit.outputs.cache-hit != 'true'`
+    let guarded_audit_step = base.replace(
+        "      - name: Security audit\n        run: cargo audit --deny warnings",
+        "      - name: Security audit\n        if: steps.cache-cargo-audit.outputs.cache-hit != 'true'\n        run: cargo audit --deny warnings",
+    );
+    assert_panics_with(
+        || assert_security_audit_workflow_invariants(synthetic_path, &guarded_audit_step),
+        "must not be guarded by `if:`",
+    );
+
+    // Valid multi-line `run: |` unguarded audit step passes
+    let multiline_unguarded_audit = base.replace(
+        "      - name: Security audit\n        run: cargo audit --deny warnings",
+        "      - name: Security audit\n        run: |\n          # Run security audit\n          cargo audit --deny warnings",
+    );
+    assert_security_audit_workflow_invariants(synthetic_path, &multiline_unguarded_audit);
+}
+
+#[test]
+fn ci_parity_assert_panics_with_uses_generic_failure_message() {
+    let err = std::panic::catch_unwind(|| assert_panics_with(|| {}, "sentinel-expected"))
+        .expect_err("expected assert_panics_with to panic when closure does not panic");
+    let msg = if let Some(s) = err.downcast_ref::<&str>() {
+        (*s).to_owned()
+    } else if let Some(s) = err.downcast_ref::<String>() {
+        s.clone()
+    } else {
+        panic!("unexpected non-string panic payload");
+    };
+    assert!(
+        msg.contains("sentinel-expected"),
+        "expected failure message to include `sentinel-expected`, got: `{msg}`"
+    );
+    assert!(
+        !msg.contains("assert_release_workflow_invariants"),
+        "failure message must not hardcode `assert_release_workflow_invariants`, got: `{msg}`"
+    );
 }

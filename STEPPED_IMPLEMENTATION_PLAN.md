@@ -18,7 +18,7 @@
 - **Coder (Neon / Orrery `agy-neon-impl`)** executes one step inside `ALLOWED_FILES`. It never commits, never edits this plan or forbidden paths, and files bugs or scope lapses as **pending** Nebulous items.
 - **Two code-fault failures** on one step, or an unamendable scope lapse → the step is deferred (`phased:step_defer`: saves attempt patch, restores step files, parks the task). A step whose `PRE_GATE` fails is deferred without dispatching an agent. Deferrals exceeding `max(2, ⌈steps/3⌉)` stop the phase early.
 
-**Phase goal (Phase 26):** Fix the Windows `clippy::result_large_err` CI failure (`BUG-0072`), upgrade `ratatui` and `crossterm` to remove all 3 RustSec-flagged transitive crates from `Cargo.lock` (`BUG-0073`), and migrate the CI security audit job from `rustsec/audit-check` to `cargo-audit` (`TASK-0150`, `BUG-0071`).
+**Phase goal (Phase 27):** Pin and cache `cargo-audit` in `.github/workflows/ci.yml` (`BUG-0074`), replace raw substring checks in `tests/ci_parity.rs` security-audit tests with job-, comment-, and order-scoped structural invariants (`BUG-0076`), and fix `lru` SemVer pre-release comparison in `tests/ci_parity.rs` (`BUG-0075`).
 
 **Side findings, bugs and scope lapses** become **pending neb items**, reviewed once at phase end. Every Up Next row has a neb task (`source_ref` = `STEP <ID>`); commits start with `[<TASK-ID>](<scope>)`.
 
@@ -26,9 +26,8 @@
 
 | # | Step | Command | Scope | Target Files | Waits on |
 | :---: | :--- | :---: | :--- | :--- | :--- |
-| 1 | **STEP 26A** | `/goal` | core | `src/error.rs`, `src/storage.rs`, `src/adapter.rs` | — |
-| 2 | **STEP 26B** | `/goal` | packaging | `Cargo.toml`, `Cargo.lock`, `tests/ci_parity.rs` | — |
-| 3 | **STEP 26C** | `/goal` | ci | `.github/workflows/ci.yml`, `tests/ci_parity.rs` | STEP 26B |
+| 1 | **STEP 27A** | `/goal` | ci | `.github/workflows/ci.yml`, `tests/ci_parity.rs` | — |
+| 2 | **STEP 27B** | `/goal` | tests | `tests/ci_parity.rs` | — |
 
 ### Completed
 
@@ -136,6 +135,9 @@
 | **STEP 24A** | Done (`98bf0ce`) | `/goal` | ci | `tests/ci_parity.rs` |
 | **STEP 25A** | Done (`5673670`) | `/goal` | ci | `tests/ci_parity.rs` |
 | **STEP 25B** | Done (`08822ac`) | `/goal` | scripts | `scripts/phased-step.sh`, `tests/ci_parity.rs` |
+| **STEP 26A** | Done (`3045408`) | `/goal` | core | `src/error.rs`, `src/storage.rs`, `src/adapter.rs` |
+| **STEP 26B** | Done (`eb9dbbd`) | `/goal` | packaging | `Cargo.toml`, `Cargo.lock`, `tests/ci_parity.rs` |
+| **STEP 26C** | Done (`8e52d8f`) | `/goal` | ci | `.github/workflows/ci.yml`, `tests/ci_parity.rs` |
 
 ### Future phases
 
@@ -152,7 +154,8 @@
 - **Decisions (2026-12-01, Phase 23):** Keep `scripts/*` in `**Forbidden paths:**` and leave `BUG-0067` parked; execute Phase 23 as 3 steps (`STEP 23A`–`STEP 23C`) covering CLI binary functional validation (`tests/e2e.rs`), interactive TUI workflow validation (`tests/e2e.rs`), and local CI/Release workflow parity (`tests/ci_parity.rs`). Keep `TASK-0136` (`git remote`), `TASK-0137` (`.tracker/` rename), and live GitHub Actions `CI`/`Release` runs as `[USER]` actions.
 - **Decisions (2026-12-01, Phase 24):** Schedule a 1-step Phase 24 (`STEP 24A`) to fix `BUG-0068` (Windows CRLF checkout failure in `tests/ci_parity.rs`) before pushing for live GitHub Actions `CI` (`windows-latest`) and `Release` runs; keep `scripts/*` in `**Forbidden paths:**` with `BUG-0067` parked, and keep `TASK-0136`, `TASK-0137`, and live GitHub Actions runs as `[USER]` actions.
 - **Decisions (2026-12-01, Phase 25):** Schedule a 2-step Phase 25 (`STEP 25A`–`STEP 25B`) resolving all remaining pending code bugs (`BUG-0069`, `BUG-0070` in `tests/ci_parity.rs` and `BUG-0067` in `scripts/phased-step.sh`). Temporarily remove `scripts/*` from `**Forbidden paths:**` for `STEP 25B` and restore `scripts/*` to `**Forbidden paths:**` when planning the next phase (or after Phase 25 review). Keep `TASK-0136`, `TASK-0137`, and live GitHub Actions runs as `[USER]` actions.
-- **Decisions (2026-12-01, Phase 26):** Restore `scripts/*` to `**Forbidden paths:**`. Schedule a 3-step Phase 26 (`STEP 26A`–`STEP 26C`) fixing all 4 CI/security items from live run `46750550769`: box `RbError::TomlParse`'s `toml::de::Error` source so `RbError` stays strictly below Clippy's 128-byte `result_large_err` threshold on Windows (`BUG-0072`), upgrade `ratatui` to `0.30` (`default-features = false`, omitting `layout-cache`) and `crossterm` to `0.29` to remove `paste` and `lru` from `Cargo.lock` (`BUG-0073`), and replace `rustsec/audit-check` in `.github/workflows/ci.yml` with pinned `dtolnay/rust-toolchain` + `Swatinem/rust-cache` + `cargo install cargo-audit --locked` + `cargo audit --deny warnings` (`TASK-0150`, `BUG-0071`).
+- **Decisions (2026-12-01, Phase 26):** Restore `scripts/*` to `**Forbidden paths:**`. Schedule a 3-step Phase 26 (`STEP 26A`–`STEP 26C`) fixing all 4 CI/security items from live run `46750550769`: box `RbError::TomlParse`'s `toml::de::Error` source so `RbError` stays strictly below Clippy's 128-byte `result_large_err` threshold on Windows (`BUG-0072`), upgrade `ratatui` to `0.30` (`default-features = false`, omitting `layout-cache`) and `crossterm` to `0.29` to remove `paste` and upgrade `lru` to patched `>= 0.18.2` (`0.18.5`) in `Cargo.lock` (`BUG-0073`), and replace `rustsec/audit-check` in `.github/workflows/ci.yml` with pinned `dtolnay/rust-toolchain` + `Swatinem/rust-cache` + `cargo install cargo-audit --locked` + `cargo audit --deny warnings` (`TASK-0150`, `BUG-0071`).
+- **Decisions (2026-12-01, Phase 27):** Keep `scripts/*` in `**Forbidden paths:**`. Schedule a 2-step Phase 27 (`STEP 27A`–`STEP 27B`) resolving all 3 remaining pending Phase 26 review follow-ups (`BUG-0074`, `BUG-0076`, `BUG-0075`): pin `cargo-audit` to exact version `0.23.0` and cache `~/.cargo/bin/cargo-audit` with 40-char SHA-pinned `actions/cache@d4323d4df104b026c6a166049fb557cb5d0bedfc # v4.2.0` (replacing ineffective `Swatinem/rust-cache` in `security-and-scripts`), replace raw substring checks in `tests/ci_parity.rs` security-audit tests with job-/comment-/order-scoped structural assertions, and enforce SemVer 2.0.0 pre-release precedence for `lru >= 0.18.2` in `tests/ci_parity.rs`.
 
 #### Phase 18: TUI, Canvas & Responsiveness Fixes (Done)
 - **Goal:** Fix Phase 17 follow-up bugs (`BUG-0054`–`BUG-0056`), fix all TUI, canvas, and terminal bugs (`BUG-0024`–`BUG-0032`, `BUG-0040`–`BUG-0043`), and eliminate UI-thread blocking and idle redraw/allocation overhead (`TASK-0074`, `TASK-0075`, `TASK-0077`).
@@ -195,11 +198,16 @@
 - **Done looks like:** `assert_release_workflow_invariants` enforces 4-space job-level indentation for `publish:` `needs: build` and `if: startsWith(github.ref, 'refs/tags/v')`, negative tests cover missing `publish:`, reordered `publish:`, missing `needs: build`, and step-level indented `if:` with panic-message assertions, and `scripts/phased-step.sh` `fingerprint()` parses `git status --porcelain=v1 -z` cleanly for paths containing spaces with a Linux regression test in `tests/ci_parity.rs`.
 - **Steps:** `STEP 25A`–`STEP 25B` (completed).
 
-#### Phase 26: CI Green & RustSec Remediation (Active)
+#### Phase 26: CI Green & RustSec Remediation (Done)
 - **Goal:** Resolve the 4 live-CI failures and security warnings from run `46750550769` (`BUG-0072`, `BUG-0073`, `TASK-0150`, `BUG-0071`) with `scripts/*` restored to `**Forbidden paths:**`.
-- **Done looks like:** `RbError::TomlParse` boxes `toml::de::Error` so `std::mem::size_of::<RbError>() < 128` and Windows `clippy::result_large_err` passes cleanly without lint suppressions; `Cargo.toml` / `Cargo.lock` upgrade to `ratatui 0.30` (without `layout-cache`) and `crossterm 0.29` with zero `paste` or `lru` entries in `Cargo.lock`; `.github/workflows/ci.yml` runs `cargo audit --deny warnings` using pinned `dtolnay/rust-toolchain` + `Swatinem/rust-cache` + `cargo install cargo-audit --locked` under top-level `permissions: contents: read` with `rustsec/audit-check` removed; and `tests/ci_parity.rs` locks in both the `Cargo.lock` and CI workflow invariants.
-- **Steps:** `STEP 26A`–`STEP 26C` (see `### Up Next` and `## Phase 26 Step Blocks`).
-- **Non-Neon `[USER]` post-phase actions:** Push Phase 26 to `TheInfoMoose/Rocket-Bench` and verify live GitHub Actions `CI` (all 3 OS runners including `windows-latest` + `Security Audit & Script Checks` + `Linux Git Build & Install`) and `Release` (`workflow_dispatch`) runs pass green.
+- **Done looks like:** `RbError::TomlParse` boxes `toml::de::Error` so `std::mem::size_of::<RbError>() < 128` and Windows `clippy::result_large_err` passes cleanly without lint suppressions; `Cargo.toml` / `Cargo.lock` upgrade to `ratatui 0.30` (without `layout-cache`) and `crossterm 0.29` with `paste` removed and `lru` upgraded to patched `>= 0.18.2` (`0.18.5`); `.github/workflows/ci.yml` runs `cargo audit --deny warnings` using pinned `dtolnay/rust-toolchain` + `Swatinem/rust-cache` + `cargo install cargo-audit --locked` under top-level `permissions: contents: read` with `rustsec/audit-check` removed; and `tests/ci_parity.rs` locks in both the `Cargo.lock` and CI workflow invariants.
+- **Steps:** `STEP 26A`–`STEP 26C` (completed).
+
+#### Phase 27: CI Audit Pinning & Parity Test Hardening (Active)
+- **Goal:** Resolve all 3 Phase 26 review follow-up bugs (`BUG-0074`, `BUG-0076`, `BUG-0075`) with `scripts/*` kept in `**Forbidden paths:**`.
+- **Done looks like:** `.github/workflows/ci.yml` `security-and-scripts` caches `~/.cargo/bin/cargo-audit` via 40-char SHA-pinned `actions/cache` (replacing ineffective `Swatinem/rust-cache`) and installs exact `cargo-audit --version 0.23.0 --locked` only on cache miss; `tests/ci_parity.rs` enforces comment-stripped, job-scoped, order-enforcing security-audit invariants with negative tests (commented, reordered, misplaced, unpinned, job-level `permissions:`, `rustsec/audit-check`) and enforces SemVer 2.0.0 pre-release precedence for `lru >= 0.18.2` with unit tests.
+- **Steps:** `STEP 27A`–`STEP 27B` (see `### Up Next` and `## Phase 27 Step Blocks`).
+- **Non-Neon `[USER]` post-phase actions:** Push Phase 27 to `TheInfoMoose/Rocket-Bench` and verify live GitHub Actions `CI` (all 3 OS runners including `windows-latest` + `Security Audit & Script Checks` + `Linux Git Build & Install`) and `Release` (`workflow_dispatch`) runs pass green.
 
 _Note (`TASK-0060`): the 117-column footer layout is accepted as-is because it keeps `? help` and `q quit` visible at 80 columns._
 
@@ -6375,6 +6383,122 @@ Tests:
 
 [POST_GATE]
 cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && grep -qE 'cargo install cargo-audit --locked' .github/workflows/ci.yml && grep -qE 'cargo audit --deny warnings' .github/workflows/ci.yml && grep -qE 'fn ci_parity_security_audit_uses_cargo_audit_without_audit_check_action\b' tests/ci_parity.rs
+
+[HALT_INVARIANT]
+Halt immediately after POST_GATE exits 0 and report verification status.
+```
+
+
+---
+
+## Phase 27 Step Blocks
+
+### STEP 27A: Pin & Cache `cargo-audit` in CI and Harden Security Audit Parity Checks
+
+* **Recommended Command:** `/goal`
+* **Advances:** `BUG-0074`, `BUG-0076`
+
+```text
+[STEP_ID]
+STEP 27A: Pin `cargo-audit` to `0.23.0` and cache `~/.cargo/bin/cargo-audit` via SHA-pinned `actions/cache` in `.github/workflows/ci.yml` (`BUG-0074`), and replace raw substring checks in `tests/ci_parity.rs` with job-, comment-, and order-scoped structural checks (`BUG-0076`).
+
+[SCOPE_LOCK]
+ALLOWED_FILES:
+  - .github/workflows/ci.yml
+  - tests/ci_parity.rs
+READ_ONLY_REFS:
+  - .github/workflows/ci.yml:59-82 (security-and-scripts job)
+  - tests/ci_parity.rs:14-241,753-778 (SHA pinning, permissions, release workflow structural helper, and security audit tests)
+FORBIDDEN_SCOPE:
+  - Any file not listed in ALLOWED_FILES. Do not modify `.github/workflows/release.yml`, `Cargo.toml`, `Cargo.lock`, `src/`, or `scripts/`. Do not add job-level `permissions:` to `security-and-scripts` or weaken top-level `permissions: contents: read`.
+
+[PRE_GATE]
+grep -qE 'fn ci_parity_security_audit_uses_cargo_audit_without_audit_check_action\b' tests/ci_parity.rs
+
+[MUTATION_SPEC]
+Goal: Pin `cargo-audit` to exact version `0.23.0` and cache its binary in `.github/workflows/ci.yml`'s `security-and-scripts` job (`BUG-0074`), and harden `tests/ci_parity.rs` so security-audit workflow invariants are verified line-by-line with comment stripping, job scoping, step ordering, exact version pinning, and job-level permission rejection (`BUG-0076`).
+
+Contract & Behavior:
+  1. `.github/workflows/ci.yml` (`security-and-scripts` job):
+     - Keep top-level `permissions: contents: read` unchanged and do not add any job-level `permissions:` key to `security-and-scripts`.
+     - Replace the ineffective `Cache Cargo` (`Swatinem/rust-cache`) step inside `security-and-scripts` with a `Cache cargo-audit` step (`id: cache-cargo-audit`) using `actions/cache@d4323d4df104b026c6a166049fb557cb5d0bedfc # v4.2.0` with `path: ~/.cargo/bin/cargo-audit` and `key: ${{ runner.os }}-${{ runner.arch }}-cargo-audit-0.23.0`.
+     - Update `Install cargo-audit` to run only on cache miss (`if: steps.cache-cargo-audit.outputs.cache-hit != 'true'`) with `run: cargo install cargo-audit --version 0.23.0 --locked`.
+     - Keep `Checkout`, `Install Rust toolchain` (`dtolnay/rust-toolchain`, stable), `Security audit` (`run: cargo audit --deny warnings`, strictly after `Install cargo-audit`), and `Validate shell scripts` intact. Leave `check` and `linux-git-build` jobs unchanged.
+  2. `tests/ci_parity.rs`:
+     - Add a line-by-line structural helper `assert_security_audit_workflow_invariants(workflow_path: &Path, content: &str)` (modeled on `assert_release_workflow_invariants`) that handles LF and CRLF line endings identically, strips YAML `#` comments before inspection, and asserts:
+       a. `assert_top_level_permissions_contents_read(workflow_path, content)` and `assert_all_uses_pinned_to_40_char_sha(workflow_path, content)` pass.
+       b. No non-comment line anywhere in the workflow contains `rustsec/audit-check`.
+       c. A 2-space indented `security-and-scripts:` job exists under `jobs:`.
+       d. No 4-space indented job-level `permissions:` key (whether inline such as `permissions: write-all` or multi-line such as `permissions:` followed by `checks:  write`) appears inside `security-and-scripts:`.
+       e. Inside `security-and-scripts:` (not in any other job), no step uses `Swatinem/rust-cache`.
+       f. Inside `security-and-scripts:`, in strictly increasing line order:
+          - a pinned `actions/cache@<40-char-sha>` step caching `~/.cargo/bin/cargo-audit` whose `key:` includes the exact pinned `cargo-audit` version;
+          - a conditional `cache-hit != 'true'` guard and `cargo install cargo-audit --version <MAJOR.MINOR.PATCH> --locked` command where `<MAJOR.MINOR.PATCH>` consists of three dot-separated ASCII integers with no caret/tilde/wildcard prefix and matches the version in the cache `key:`;
+          - a `cargo audit --deny warnings` command strictly after the install line.
+     - In `ci_parity_workflows_pin_shas_and_define_required_jobs`, remove the stale unpinned `"cargo install cargo-audit --locked"` (and redundant `"cargo audit --deny warnings"`) raw substring checks from `ci_required_snippets` and call `assert_security_audit_workflow_invariants(&ci_path, &ci_content)` while keeping all `check` and `linux-git-build` assertions intact.
+     - Update `ci_parity_security_audit_uses_cargo_audit_without_audit_check_action` to run `assert_security_audit_workflow_invariants` on `.github/workflows/ci.yml` for both original LF and synthetic `\r\n` CRLF content.
+     - Add negative unit tests calling `assert_security_audit_workflow_invariants` via `std::panic::catch_unwind` to prove each defect class is rejected.
+
+Must still work:
+  - All other jobs in `.github/workflows/ci.yml` (`check` 3-OS matrix, `linux-git-build`, `Validate shell scripts`, triggers including weekly `schedule`), `.github/workflows/release.yml`, and all existing tests in `tests/ci_parity.rs` and `cargo test --workspace`.
+
+Drops: `Swatinem/rust-cache` step inside the `security-and-scripts` job in `.github/workflows/ci.yml` (ineffective there because `security-and-scripts` never compiles workspace crates and `Swatinem/rust-cache` does not cache `~/.cargo/bin`; replaced by `actions/cache` targeting `~/.cargo/bin/cargo-audit` per `BUG-0074`).
+
+Tests:
+  - `ci_parity_security_audit_uses_cargo_audit_without_audit_check_action`: reads `.github/workflows/ci.yml` and runs `assert_security_audit_workflow_invariants` on both original content and synthetic CRLF content -> passes.
+  - `ci_parity_security_audit_rejects_commented_or_reordered_or_misplaced_commands`: tests synthetic CI workflows with (a) `# cargo audit --deny warnings` commented out, (b) `cargo audit --deny warnings` placed before `cargo install cargo-audit --version 0.23.0 --locked`, and (c) install/audit steps placed inside another job outside `security-and-scripts:` -> each panics in `assert_security_audit_workflow_invariants`.
+  - `ci_parity_security_audit_rejects_unpinned_version_or_job_permissions`: tests synthetic CI workflows with (a) unpinned `cargo install cargo-audit --locked`, (b) caret-ranged `cargo install cargo-audit --version ^0.23.0 --locked`, (c) cache key version mismatching install version, (d) job-level `permissions: write-all` inside `security-and-scripts:`, (e) multi-line job-level `permissions:` with `checks:  write` inside `security-and-scripts:`, and (f) non-comment `rustsec/audit-check` reference -> each panics in `assert_security_audit_workflow_invariants`.
+
+[POST_GATE]
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && grep -qE 'actions/cache@d4323d4df104b026c6a166049fb557cb5d0bedfc' .github/workflows/ci.yml && grep -qE 'cargo install cargo-audit --version 0\.23\.0 --locked' .github/workflows/ci.yml && grep -qE 'fn assert_security_audit_workflow_invariants\b' tests/ci_parity.rs && grep -qE 'fn ci_parity_security_audit_rejects_commented_or_reordered_or_misplaced_commands\b' tests/ci_parity.rs && grep -qE 'fn ci_parity_security_audit_rejects_unpinned_version_or_job_permissions\b' tests/ci_parity.rs
+
+[HALT_INVARIANT]
+Halt immediately after POST_GATE exits 0 and report verification status.
+```
+
+### STEP 27B: Enforce SemVer Pre-Release Precedence for `lru` in `tests/ci_parity.rs`
+
+* **Recommended Command:** `/goal`
+* **Advances:** `BUG-0075`
+
+```text
+[STEP_ID]
+STEP 27B: Replace `parse_semver_core` in `tests/ci_parity.rs` with full SemVer pre-release-aware comparison (`is_semver_at_least`) so `lru` pre-releases below `0.18.2` are rejected (`BUG-0075`).
+
+[SCOPE_LOCK]
+ALLOWED_FILES:
+  - tests/ci_parity.rs
+READ_ONLY_REFS:
+  - tests/ci_parity.rs:669-751 (parse_semver_core and ci_parity_cargo_lock_excludes_flagged_rustsec_crates)
+FORBIDDEN_SCOPE:
+  - Any file not listed in ALLOWED_FILES. Do not modify `Cargo.toml`, `Cargo.lock`, `.github/`, `src/`, or `scripts/`. Do not weaken existing `ratatui`, `crossterm`, `paste`, or `lru` checks in `ci_parity_cargo_lock_excludes_flagged_rustsec_crates`.
+
+[PRE_GATE]
+grep -qE 'fn ci_parity_cargo_lock_excludes_flagged_rustsec_crates\b' tests/ci_parity.rs
+
+[MUTATION_SPEC]
+Goal: Enforce SemVer 2.0.0 pre-release precedence when checking `lru >= 0.18.2` in `tests/ci_parity.rs` so pre-release versions such as `0.18.2-alpha.1` are rejected instead of falsely passing `ci_parity_cargo_lock_excludes_flagged_rustsec_crates` (`BUG-0075`).
+
+Contract & Behavior:
+  1. `tests/ci_parity.rs`: Replace `parse_semver_core` with a SemVer-aware helper `is_semver_at_least(version: &str, min_stable: (u64, u64, u64)) -> bool` that:
+     - Splits off optional `+<build>` metadata first (rejecting an empty `<build>` suffix such as `"0.18.2+"`, and ensuring hyphens inside `+<build>` such as `"0.18.2+exp-2026"` are treated as build metadata rather than pre-release identifiers).
+     - Splits the remaining portion on the first `-` into `<core>` and optional `<prerelease>` (rejecting an empty `<prerelease>` suffix such as `"0.18.2-"` or `"0.18.2-+meta"`).
+     - Parses `<core>` as exactly three dot-separated ASCII `u64` components `(major, minor, patch)`, panicking with a diagnostic containing `version` on any malformed input.
+     - Returns `true` iff `(major, minor, patch) > min_stable` OR (`(major, minor, patch) == min_stable` and no `<prerelease>` suffix is present); returns `false` otherwise (so `0.18.2-alpha.1 < 0.18.2`, `0.18.2+build.1 >= 0.18.2`, and `0.18.3-alpha.1 >= 0.18.2`).
+  2. `tests/ci_parity.rs` (`ci_parity_cargo_lock_excludes_flagged_rustsec_crates`): Update the `"lru"` match arm to assert `is_semver_at_least(version, (0, 18, 2))` while preserving the `ratatui` (`0.30.`), `crossterm` (`0.29.`), and `paste` (forbidden) checks unchanged.
+  3. `tests/ci_parity.rs`: Add unit tests verifying accepted versions, rejected pre-releases and lower versions, build-metadata handling, and panic diagnostics on malformed SemVer strings.
+
+Must still work:
+  - `ci_parity_cargo_lock_excludes_flagged_rustsec_crates` passes on the current `Cargo.lock` (`ratatui 0.30.2`, `crossterm 0.29.0`, `lru 0.18.5`, no `paste`), and all other tests in `tests/ci_parity.rs` and `cargo test --workspace` pass cleanly.
+
+Drops: none
+
+Tests:
+  - `ci_parity_semver_rejects_prerelease_below_minimum_and_accepts_stable_or_higher`: calls `is_semver_at_least(v, (0, 18, 2))` -> returns `true` for `"0.18.2"`, `"0.18.2+build.1"`, `"0.18.2+exp-2026"`, `"0.18.3-alpha.1"`, `"0.18.5"`, `"1.0.0-rc.1"` and `false` for `"0.18.1"`, `"0.18.2-alpha.1"`, `"0.18.2-rc.1+build.5"`, `"0.18.2-0"`, `"0.17.9"`.
+  - `ci_parity_semver_rejects_malformed_version_strings`: calls `is_semver_at_least(v, (0, 18, 2))` inside `std::panic::catch_unwind` -> panics for `"0.18"`, `"0.18.2.1"`, `"0.18.2-"`, `"0.18.2+"`, `"0.18.2-+meta"`, `"not-a-version"`.
+
+[POST_GATE]
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && grep -qE 'fn is_semver_at_least\b' tests/ci_parity.rs && grep -qE 'fn ci_parity_semver_rejects_prerelease_below_minimum_and_accepts_stable_or_higher\b' tests/ci_parity.rs && grep -qE 'fn ci_parity_semver_rejects_malformed_version_strings\b' tests/ci_parity.rs
 
 [HALT_INVARIANT]
 Halt immediately after POST_GATE exits 0 and report verification status.

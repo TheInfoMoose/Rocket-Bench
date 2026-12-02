@@ -665,26 +665,111 @@ Halt.
     );
 }
 
-fn parse_semver_core(version: &str) -> (u64, u64, u64) {
-    let core = version.split(['-', '+']).next().unwrap_or(version);
+fn is_semver_at_least(version: &str, min_stable: (u64, u64, u64)) -> bool {
+    let without_build = match version.split_once('+') {
+        Some((before_build, build)) => {
+            assert!(
+                !build.is_empty(),
+                "empty semver build metadata in `{version}`"
+            );
+            before_build
+        }
+        None => version,
+    };
+
+    let (core, has_prerelease) = match without_build.split_once('-') {
+        Some((core, prerelease)) => {
+            assert!(
+                !prerelease.is_empty(),
+                "empty semver pre-release suffix in `{version}`"
+            );
+            (core, true)
+        }
+        None => (without_build, false),
+    };
+
+    let parse_component = |part: Option<&str>, label: &str| -> u64 {
+        let raw = part.unwrap_or_else(|| panic!("missing semver {label} in `{version}`"));
+        assert!(
+            !raw.is_empty() && raw.bytes().all(|b| b.is_ascii_digit()),
+            "invalid semver {label} in `{version}`"
+        );
+        raw.parse::<u64>()
+            .unwrap_or_else(|_| panic!("invalid semver {label} in `{version}`"))
+    };
+
     let mut parts = core.split('.');
-    let major = parts
-        .next()
-        .and_then(|p| p.parse::<u64>().ok())
-        .unwrap_or_else(|| panic!("invalid semver major in `{version}`"));
-    let minor = parts
-        .next()
-        .and_then(|p| p.parse::<u64>().ok())
-        .unwrap_or_else(|| panic!("invalid semver minor in `{version}`"));
-    let patch = parts
-        .next()
-        .and_then(|p| p.parse::<u64>().ok())
-        .unwrap_or_else(|| panic!("invalid semver patch in `{version}`"));
+    let major = parse_component(parts.next(), "major");
+    let minor = parse_component(parts.next(), "minor");
+    let patch = parse_component(parts.next(), "patch");
     assert!(
         parts.next().is_none(),
         "unexpected extra semver component in `{version}`"
     );
-    (major, minor, patch)
+
+    let core_tuple = (major, minor, patch);
+    core_tuple > min_stable || (core_tuple == min_stable && !has_prerelease)
+}
+
+#[test]
+fn ci_parity_semver_rejects_prerelease_below_minimum_and_accepts_stable_or_higher() {
+    let min_stable = (0, 18, 2);
+
+    for version in [
+        "0.18.2",
+        "0.18.2+build.1",
+        "0.18.2+exp-2026",
+        "0.18.3-alpha.1",
+        "0.18.5",
+        "1.0.0-rc.1",
+    ] {
+        assert!(
+            is_semver_at_least(version, min_stable),
+            "expected `{version}` to satisfy >= 0.18.2"
+        );
+    }
+
+    for version in [
+        "0.18.1",
+        "0.18.2-alpha.1",
+        "0.18.2-rc.1+build.5",
+        "0.18.2-0",
+        "0.17.9",
+    ] {
+        assert!(
+            !is_semver_at_least(version, min_stable),
+            "expected `{version}` to be rejected as < 0.18.2"
+        );
+    }
+}
+
+#[test]
+fn ci_parity_semver_rejects_malformed_version_strings() {
+    for version in [
+        "0.18",
+        "0.18.2.1",
+        "0.18.2-",
+        "0.18.2+",
+        "0.18.2-+meta",
+        "not-a-version",
+    ] {
+        let result = std::panic::catch_unwind(|| is_semver_at_least(version, (0, 18, 2)));
+        let err = match result {
+            Ok(outcome) => panic!(
+                "expected `{version}` to panic as malformed SemVer, but returned `{outcome}`"
+            ),
+            Err(err) => err,
+        };
+        let message = err
+            .downcast_ref::<String>()
+            .map(String::as_str)
+            .or_else(|| err.downcast_ref::<&str>().copied())
+            .unwrap_or("");
+        assert!(
+            message.contains(version),
+            "expected panic diagnostic for `{version}` to contain `{version}`, got `{message}`"
+        );
+    }
 }
 
 #[test]
@@ -732,9 +817,8 @@ fn ci_parity_cargo_lock_excludes_flagged_rustsec_crates() {
                 );
             }
             "lru" => {
-                let parsed = parse_semver_core(version);
                 assert!(
-                    parsed >= (0, 18, 2),
+                    is_semver_at_least(version, (0, 18, 2)),
                     "Cargo.lock `lru` version `{version}` must be >= 0.18.2 (RUSTSEC-2026-0002 / RUSTSEC-2026-0253)"
                 );
             }

@@ -664,3 +664,87 @@ Halt.
         "expected check failure output to report `.agents/my note.txt`, got:\n{combined}"
     );
 }
+
+fn parse_semver_core(version: &str) -> (u64, u64, u64) {
+    let core = version.split(['-', '+']).next().unwrap_or(version);
+    let mut parts = core.split('.');
+    let major = parts
+        .next()
+        .and_then(|p| p.parse::<u64>().ok())
+        .unwrap_or_else(|| panic!("invalid semver major in `{version}`"));
+    let minor = parts
+        .next()
+        .and_then(|p| p.parse::<u64>().ok())
+        .unwrap_or_else(|| panic!("invalid semver minor in `{version}`"));
+    let patch = parts
+        .next()
+        .and_then(|p| p.parse::<u64>().ok())
+        .unwrap_or_else(|| panic!("invalid semver patch in `{version}`"));
+    assert!(
+        parts.next().is_none(),
+        "unexpected extra semver component in `{version}`"
+    );
+    (major, minor, patch)
+}
+
+#[test]
+fn ci_parity_cargo_lock_excludes_flagged_rustsec_crates() {
+    let lock_path = repo_root().join("Cargo.lock");
+    let lock_raw = fs::read_to_string(&lock_path)
+        .unwrap_or_else(|e| panic!("failed to read {}: {e}", lock_path.display()));
+    let lock: toml::Value = toml::from_str(&lock_raw).expect("Cargo.lock must parse as valid TOML");
+    let packages = lock
+        .get("package")
+        .and_then(toml::Value::as_array)
+        .expect("Cargo.lock must contain [[package]] entries");
+
+    let mut saw_ratatui = false;
+    let mut saw_crossterm = false;
+
+    for pkg in packages {
+        let name = pkg
+            .get("name")
+            .and_then(toml::Value::as_str)
+            .expect("Cargo.lock [[package]] entry must have a `name`");
+        let version = pkg
+            .get("version")
+            .and_then(toml::Value::as_str)
+            .expect("Cargo.lock [[package]] entry must have a `version`");
+
+        match name {
+            "ratatui" => {
+                assert!(
+                    version.starts_with("0.30."),
+                    "expected `ratatui` in Cargo.lock to be 0.30.x, found `{version}`"
+                );
+                saw_ratatui = true;
+            }
+            "crossterm" => {
+                assert!(
+                    version.starts_with("0.29."),
+                    "expected `crossterm` in Cargo.lock to be 0.29.x, found `{version}`"
+                );
+                saw_crossterm = true;
+            }
+            "paste" => {
+                panic!(
+                    "Cargo.lock must not contain unmaintained crate `paste` (RUSTSEC-2024-0436), found `{version}`"
+                );
+            }
+            "lru" => {
+                let parsed = parse_semver_core(version);
+                assert!(
+                    parsed >= (0, 18, 2),
+                    "Cargo.lock `lru` version `{version}` must be >= 0.18.2 (RUSTSEC-2026-0002 / RUSTSEC-2026-0253)"
+                );
+            }
+            _ => {}
+        }
+    }
+
+    assert!(saw_ratatui, "Cargo.lock must contain a `ratatui` package");
+    assert!(
+        saw_crossterm,
+        "Cargo.lock must contain a `crossterm` package"
+    );
+}

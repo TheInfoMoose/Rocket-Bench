@@ -131,7 +131,7 @@ created_at = "2026-12-01T23:55:41Z"
 [[items.tasks]]
 id = "TASK-0152"
 title = "packaging"
-status = "open"
+status = "pending"
 severity = "medium"
 created_at = "2026-12-01T23:55:41Z"
 
@@ -141,3 +141,10 @@ title = "ci"
 status = "open"
 severity = "medium"
 created_at = "2026-12-01T23:55:42Z"
+
+[[items.tasks]]
+id = "TASK-0154"
+title = "Revise STEP 26B lru lockfile assertion for ratatui-core 0.1.2"
+status = "pending"
+severity = "high"
+created_at = "2026-12-02T01:37:00Z"

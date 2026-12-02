@@ -137,7 +137,7 @@ pub fn load_adapters_file(path: &Path) -> RbResult<AdaptersFile> {
 
     toml::from_str(&content).map_err(|source| RbError::TomlParse {
         path: path.to_path_buf(),
-        source,
+        source: Box::new(source),
     })
 }
 

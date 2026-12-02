@@ -343,7 +343,7 @@ pub fn load_project(root: &Path) -> RbResult<Project> {
     let config: ProjectConfig =
         toml::from_str(&project_raw).map_err(|source| RbError::TomlParse {
             path: safe_project_path,
-            source,
+            source: Box::new(source),
         })?;
     config.grid.validate()?;
 
@@ -401,7 +401,7 @@ pub fn load_project(root: &Path) -> RbResult<Project> {
         let mut component: Component =
             toml::from_str(&raw).map_err(|source| RbError::TomlParse {
                 path: safe_path.clone(),
-                source,
+                source: Box::new(source),
             })?;
 
         validate_component_id(&component.id)?;

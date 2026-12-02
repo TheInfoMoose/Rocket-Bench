@@ -19,7 +19,7 @@ pub enum RbError {
     TomlParse {
         path: PathBuf,
         #[source]
-        source: toml::de::Error,
+        source: Box<toml::de::Error>,
     },
 
     #[error("TOML serialization error: {0}")]
@@ -52,3 +52,33 @@ pub enum RbError {
 }
 
 pub type RbResult<T> = std::result::Result<T, RbError>;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::error::Error;
+
+    #[test]
+    fn rb_error_size_is_below_clippy_large_err_threshold() {
+        let size = std::mem::size_of::<RbError>();
+        assert!(
+            size < 128,
+            "RbError size ({size} bytes) must stay below Clippy's 128-byte result_large_err threshold"
+        );
+    }
+
+    #[test]
+    fn toml_parse_error_preserves_display_and_source() {
+        let err = toml::from_str::<toml::Value>("= invalid").unwrap_err();
+        let rb_err = RbError::TomlParse {
+            path: PathBuf::from("sample.toml"),
+            source: Box::new(err),
+        };
+        let rendered = rb_err.to_string();
+        assert!(
+            rendered.contains("TOML parse error in sample.toml:"),
+            "unexpected display output: {rendered}"
+        );
+        assert!(Error::source(&rb_err).is_some());
+    }
+}

@@ -2,11 +2,11 @@
 id = "BUG-0076"
 type = "bug"
 title = "ci_parity security audit test uses raw substring checks without job/comment/order scoping"
-status = "pending"
+status = "closed"
 severity = "low"
 scope_ref = "rocket_bench"
 created_at = "2026-12-02T03:39:54Z"
-updated_at = "2026-12-02T03:40:58Z"
+updated_at = "2026-12-02T11:58:42Z"
 
 [effort]
 logged_time_minutes = 0
@@ -14,4 +14,8 @@ iteration_count = 1
 
 [history]
 recurrence_count = 0
-previous_fixes = []
+
+[[history.previous_fixes]]
+date = "2026-12-02"
+commit = "357265d"
+summary = "Replaced raw substring security-audit checks with job-, comment-, and order-scoped assert_security_audit_workflow_invariants in tests/ci_parity.rs (STEP 27A); residual helper gaps tracked in BUG-0077 and BUG-0078"

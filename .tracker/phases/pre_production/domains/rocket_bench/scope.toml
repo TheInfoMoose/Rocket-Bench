@@ -33,23 +33,44 @@ created_at = "2026-12-01T13:45:39Z"
 [[items.bugs]]
 id = "BUG-0071"
 title = "CI Security Audit job fails with 403 Resource not accessible by integration"
-status = "pending"
+status = "closed"
 severity = "high"
 created_at = "2026-12-01T22:54:34Z"
 
 [[items.bugs]]
 id = "BUG-0072"
 title = "CI Check (windows-latest) fails in Run clippy step"
-status = "pending"
+status = "closed"
 severity = "high"
 created_at = "2026-12-01T22:56:10Z"
 
 [[items.bugs]]
 id = "BUG-0073"
 title = "Resolve 3 RustSec audit warnings in Cargo.lock (1 unmaintained, 2 unsound)"
-status = "pending"
+status = "closed"
 severity = "medium"
 created_at = "2026-12-01T23:09:52Z"
+
+[[items.bugs]]
+id = "BUG-0074"
+title = "Pin cargo-audit version and cache binary in CI security-and-scripts job"
+status = "pending"
+severity = "medium"
+created_at = "2026-12-02T03:39:48Z"
+
+[[items.bugs]]
+id = "BUG-0075"
+title = "parse_semver_core accepts pre-release lru versions below 0.18.2"
+status = "pending"
+severity = "low"
+created_at = "2026-12-02T03:39:51Z"
+
+[[items.bugs]]
+id = "BUG-0076"
+title = "ci_parity security audit test uses raw substring checks without job/comment/order scoping"
+status = "pending"
+severity = "low"
+created_at = "2026-12-02T03:39:54Z"
 
 [[items.tasks]]
 id = "TASK-0140"
@@ -117,7 +138,7 @@ created_at = "2026-12-01T14:17:34Z"
 [[items.tasks]]
 id = "TASK-0150"
 title = "Migrate CI security audit from rustsec/audit-check GitHub Action to https://rustsec.org/ (cargo-audit)"
-status = "pending"
+status = "closed"
 severity = "medium"
 created_at = "2026-12-01T23:13:44Z"
 
@@ -145,6 +166,6 @@ created_at = "2026-12-01T23:55:42Z"
 [[items.tasks]]
 id = "TASK-0154"
 title = "Revise STEP 26B lru lockfile assertion for ratatui-core 0.1.2"
-status = "pending"
+status = "closed"
 severity = "high"
 created_at = "2026-12-02T01:37:00Z"

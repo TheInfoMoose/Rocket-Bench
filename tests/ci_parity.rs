@@ -855,6 +855,7 @@ fn assert_security_audit_workflow_invariants(workflow_path: &Path, content: &str
     assert_all_uses_pinned_to_40_char_sha(workflow_path, content);
 
     let mut in_jobs = false;
+    let mut current_job: Option<&str> = None;
     let mut in_security_job = false;
     let mut saw_security_job = false;
     let mut in_cache_step = false;
@@ -883,6 +884,7 @@ fn assert_security_audit_workflow_invariants(workflow_path: &Path, content: &str
         let is_top_level = !raw_line.starts_with(' ') && !raw_line.starts_with('\t');
         if is_top_level {
             in_jobs = trimmed == "jobs:";
+            current_job = None;
             in_security_job = false;
             in_cache_step = false;
             current_step_cache_hit_guard = None;
@@ -899,16 +901,14 @@ fn assert_security_audit_workflow_invariants(workflow_path: &Path, content: &str
                 .get(2)
                 .is_some_and(u8::is_ascii_whitespace);
         if is_job_header {
+            let job_name = trimmed.strip_suffix(':').unwrap_or(trimmed);
+            current_job = Some(job_name);
             in_security_job = trimmed == "security-and-scripts:";
             if in_security_job {
                 saw_security_job = true;
             }
             in_cache_step = false;
             current_step_cache_hit_guard = None;
-            continue;
-        }
-
-        if !in_security_job {
             continue;
         }
 
@@ -919,14 +919,19 @@ fn assert_security_audit_workflow_invariants(workflow_path: &Path, content: &str
                 .is_some_and(|b| !b.is_ascii_whitespace());
         if is_job_key {
             if trimmed.starts_with("permissions:") {
+                let job_name = current_job.unwrap_or("<unknown>");
                 panic!(
-                    "{}:{}: `security-and-scripts` job must not define job-level `permissions:`",
+                    "{}:{}: `{job_name}` job must not define job-level `permissions:`",
                     workflow_path.display(),
                     idx + 1
                 );
             }
             in_cache_step = false;
             current_step_cache_hit_guard = None;
+            continue;
+        }
+
+        if !in_security_job {
             continue;
         }
 
@@ -1270,4 +1275,46 @@ fn ci_parity_security_audit_rejects_unpinned_version_or_job_permissions() {
         || assert_security_audit_workflow_invariants(synthetic_path, &audit_check_ref),
         "rustsec/audit-check",
     );
+}
+
+#[test]
+fn ci_parity_security_audit_rejects_sibling_job_permissions() {
+    let synthetic_path = Path::new("synthetic-ci.yml");
+    let base = valid_synthetic_security_ci();
+
+    // (a) inline `permissions: write-all` under `jobs.check`
+    let check_inline_perms = base.replace(
+        "  check:\n    runs-on: ubuntu-latest",
+        "  check:\n    runs-on: ubuntu-latest\n    permissions: write-all",
+    );
+    assert_panics_with(
+        || assert_security_audit_workflow_invariants(synthetic_path, &check_inline_perms),
+        "must not define job-level `permissions:`",
+    );
+
+    // (b) multi-line `permissions:` under `jobs.check`
+    let check_multiline_perms = base.replace(
+        "  check:\n    runs-on: ubuntu-latest",
+        "  check:\n    runs-on: ubuntu-latest\n    permissions:\n      checks: write",
+    );
+    assert_panics_with(
+        || assert_security_audit_workflow_invariants(synthetic_path, &check_multiline_perms),
+        "must not define job-level `permissions:`",
+    );
+
+    // (c) multi-line `permissions:` under an added sibling job `jobs.linux-git-build`
+    let sibling_multiline_perms = format!(
+        "{base}  linux-git-build:\n    runs-on: ubuntu-latest\n    permissions:\n      checks: write\n    steps:\n      - run: cargo build --release --locked\n"
+    );
+    assert_panics_with(
+        || assert_security_audit_workflow_invariants(synthetic_path, &sibling_multiline_perms),
+        "must not define job-level `permissions:`",
+    );
+
+    // (d) commented `# permissions: write-all` under `jobs.check` is allowed
+    let check_commented_perms = base.replace(
+        "  check:\n    runs-on: ubuntu-latest",
+        "  check:\n    runs-on: ubuntu-latest\n    # permissions: write-all",
+    );
+    assert_security_audit_workflow_invariants(synthetic_path, &check_commented_perms);
 }

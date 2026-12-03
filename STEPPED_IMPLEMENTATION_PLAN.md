@@ -12,13 +12,13 @@
 
 **How to read this:** work goes strictly top to bottom through **Up Next**, one step at a time. The **#** column is the only order. Step IDs are kept because commits and notes cite them. A step whose "Waits on" names an Open Question or a **[USER]** action doesn't start until that's resolved.
 
-**Who runs what (phased workflow + Orrery `gemini-phased`):**
-- **Planner / Reviewer (separate fresh Hydrogen or Claude session per role: `project-plan`, `phase-plan`, `phase-review`; fresh Neon/Sonnet session for `phase-issue`)** writes the active phase (contract-based step blocks specifying scope, public interface, behavioral invariants, and test outcomes — without pre-writing implementation code), outlines future phases, and performs one blind code-first phase review at the end of each phase using snapshot-backed step commits (`git show <sha>`) checking scope adherence, code quality, functionality, and consistency.
-- **Orchestrator / Validator (Hydrogen / Orrery `agy-hydrogen-orch` + `agy-hydrogen-val`)** runs the phase. At the start of each step, `phased:step_start` (`scripts/phased-step.sh pregate` + `neb start` + `scripts/phased-step.sh start`) takes a repository snapshot. After Neon finishes, `phased:step_check` (`scripts/phased-step.sh check`) validates scope and `POST_GATE` strictly against that snapshot diff, the validator reads the diff, and `phased:step_commit` commits the step and closes its Nebulous task.
-- **Coder (Neon / Orrery `agy-neon-impl`)** executes one step inside `ALLOWED_FILES`. It never commits, never edits this plan or forbidden paths, and files bugs or scope lapses as **pending** Nebulous items.
+**Who runs what (phased workflow):**
+- **Planner / Reviewer (`Neon High` baseline in a fresh session per role: `project-plan`, `phase-plan`, blind `phase-review`, `phase-issue`; `Carbon` flagged only for complex steps, architectural escalations, or `--profile high-assurance`)** writes the active phase (contract-based step blocks specifying scope, public interface, behavioral invariants, and test outcomes — without pre-writing implementation code), outlines future phases, and performs one blind code-first phase review at the end of each phase using snapshot-backed step commits (`git show <sha>`) checking scope adherence, code quality, functionality, and consistency.
+- **Orchestrator / Validator (`Hydrogen` / Orrery `hydrogen-orchestrator`)** runs mechanical intra-phase step dispatch and checklist validation. At the start of each step, `phased:step_start` (`scripts/phased-step.sh pregate` + `neb start` + `scripts/phased-step.sh start`) takes a repository snapshot. After Neon finishes, `phased:step_check` (`scripts/phased-step.sh check`) validates scope and `POST_GATE` strictly against that snapshot diff, the validator reads the diff, and `phased:step_commit` commits the step and closes its Nebulous task.
+- **Coder (`Neon Medium` for routine `/goal` steps, escalating to `Neon High` on `/boost` or Strike-1 retry; `Carbon` only when flagged complex/escalation)** executes one step inside `ALLOWED_FILES`. It never commits, never edits this plan or forbidden paths, and files bugs or scope lapses as **pending** Nebulous items.
 - **Two code-fault failures** on one step, or an unamendable scope lapse → the step is deferred (`phased:step_defer`: saves attempt patch, restores step files, parks the task). A step whose `PRE_GATE` fails is deferred without dispatching an agent. Deferrals exceeding `max(2, ⌈steps/3⌉)` stop the phase early.
 
-**Phase goal (Phase 29):** Resolve all 3 Phase 28 review test-parity follow-ups in `tests/ci_parity.rs`: accept valid outer-YAML-quoted `if:` guards on the `cargo install cargo-audit` step while still rejecting nested string literals (`BUG-0079`), parse column-4 sequence items under `steps:` without dropping steps (`BUG-0081`), and reject `cargo audit` / `cargo install cargo-audit` shell failure suppression, multi-line error masking, custom `shell:`, and job-/step-level `continue-on-error:` (`BUG-0080`).
+**Phase goal (Phase 30):** Replace the two unresolvable GitHub Actions commit SHAs in `.github/workflows/ci.yml` (`actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0`) and `.github/workflows/release.yml` (`actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0`) with GitHub-verified commit SHAs, and update `tests/ci_parity.rs` synthetic fixtures and workflow SHA parity assertions so live GitHub Actions `Security Audit & Script Checks` and `Release` (`publish`) resolve cleanly.
 
 **Side findings, bugs and scope lapses** become **pending neb items**, reviewed once at phase end. Every Up Next row has a neb task (`source_ref` = `STEP <ID>`); commits start with `[<TASK-ID>](<scope>)`.
 
@@ -26,8 +26,7 @@
 
 | # | Step | Command | Scope | Target Files | Waits on |
 | :---: | :--- | :---: | :--- | :--- | :--- |
-| 1 | **STEP 29A** | `/goal` | tests | `tests/ci_parity.rs` | — |
-| 2 | **STEP 29B** | `/goal` | tests | `tests/ci_parity.rs` | STEP 29A |
+| 1 | **STEP 30A** | `/goal` | ci | `.github/workflows/ci.yml`, `.github/workflows/release.yml`, `tests/ci_parity.rs` | — |
 
 ### Completed
 
@@ -142,6 +141,8 @@
 | **STEP 27B** | Done (`6172941`) | `/goal` | tests | `tests/ci_parity.rs` |
 | **STEP 28A** | Done (`801d444`) | `/goal` | tests | `tests/ci_parity.rs` |
 | **STEP 28B** | Done (`32151b3`) | `/goal` | tests | `tests/ci_parity.rs` |
+| **STEP 29A** | Done (`e99320c`) | `/goal` | tests | `tests/ci_parity.rs` |
+| **STEP 29B** | Done (`dbb0ca3`) | `/goal` | tests | `tests/ci_parity.rs` |
 
 ### Future phases
 
@@ -162,6 +163,7 @@
 - **Decisions (2026-12-01, Phase 27):** Keep `scripts/*` in `**Forbidden paths:**`. Schedule a 2-step Phase 27 (`STEP 27A`–`STEP 27B`) resolving all 3 remaining pending Phase 26 review follow-ups (`BUG-0074`, `BUG-0076`, `BUG-0075`): pin `cargo-audit` to exact version `0.23.0` and cache `~/.cargo/bin/cargo-audit` with 40-char SHA-pinned `actions/cache@d4323d4df104b026c6a166049fb557cb5d0bedfc # v4.2.0` (replacing ineffective `Swatinem/rust-cache` in `security-and-scripts`), replace raw substring checks in `tests/ci_parity.rs` security-audit tests with job-/comment-/order-scoped structural assertions, and enforce SemVer 2.0.0 pre-release precedence for `lru >= 0.18.2` in `tests/ci_parity.rs`.
 - **Decisions (2026-12-02, Phase 28):** Keep `scripts/*` in `**Forbidden paths:**`. Schedule a 2-step Phase 28 (`STEP 28A`–`STEP 28B`) resolving both remaining pending Phase 27 review test-parity follow-ups (`BUG-0077`, `BUG-0078`) in `tests/ci_parity.rs` before pushing to GitHub Actions for live CI + Release verification.
 - **Decisions (2026-12-02, Phase 29):** Keep `scripts/*` in `**Forbidden paths:**`. Schedule a 2-step Phase 29 (`STEP 29A`–`STEP 29B`) resolving all 3 remaining pending Phase 28 review test-parity follow-ups (`BUG-0079`, `BUG-0081`, `BUG-0080`) in `tests/ci_parity.rs` before pushing Phases 27–29 to GitHub Actions for live CI + Release verification.
+- **Decisions (2026-12-03, Phase 30):** Keep `scripts/*` in `**Forbidden paths:**` and leave `BUG-0082`–`BUG-0085` parked in `backlog/docs`. Schedule a 1-step Phase 30 (`STEP 30A`) fixing the live GitHub Actions resolution failure in `Security Audit & Script Checks` (`actions/cache@d4323d4df104b026c6a166049fb557cb5d0bedfc` does not exist; pin GitHub-verified `v4.3.0` commit `0057852bfaa89a56745cba8c7296529d2fc39830`) and proactively fixing the same garbled-SHA defect found in `.github/workflows/release.yml` (`actions/download-artifact@fa0a91b85d4f404e4b4e05b3ab75d946bc9376a8` does not exist; pin GitHub-verified `v4.3.0` commit `d3f86a106a0bac45b974a628896c90dbdf5c8093`), plus updating `tests/ci_parity.rs` fixtures and SHA parity assertions.
 
 #### Phase 18: TUI, Canvas & Responsiveness Fixes (Done)
 - **Goal:** Fix Phase 17 follow-up bugs (`BUG-0054`–`BUG-0056`), fix all TUI, canvas, and terminal bugs (`BUG-0024`–`BUG-0032`, `BUG-0040`–`BUG-0043`), and eliminate UI-thread blocking and idle redraw/allocation overhead (`TASK-0074`, `TASK-0075`, `TASK-0077`).
@@ -219,11 +221,16 @@
 - **Done looks like:** `assert_security_audit_workflow_invariants` rejects job-level `permissions:` across all `ci.yml` jobs (not only `security-and-scripts`), enforces single-step `actions/cache` cohesion (`id:`, `uses:`, `with.path`, `with.key`), correlates the install `if:` guard to the exact cache step `id:`, restricts command matching to `run:` lines/blocks and actual `cargo` invocations, enforces an unguarded distinct `cargo audit --deny warnings` step strictly after install, and `assert_panics_with` uses a helper-agnostic failure message — all covered by negative and positive tests.
 - **Steps:** `STEP 28A`–`STEP 28B` (completed).
 
-#### Phase 29: Security-Audit YAML Quoting, Column-4 Sequences & Failure-Suppression Hardening (Active)
+#### Phase 29: Security-Audit YAML Quoting, Column-4 Sequences & Failure-Suppression Hardening (Done)
 - **Goal:** Resolve all 3 Phase 28 review follow-up bugs (`BUG-0079`, `BUG-0081`, `BUG-0080`) in `tests/ci_parity.rs` with `scripts/*` kept in `**Forbidden paths:**`.
 - **Done looks like:** `assert_security_audit_workflow_invariants` accepts valid outer-YAML-quoted `if:` cache-hit guards while still rejecting nested-quote GitHub Actions string literals (`BUG-0079`), parses column-4-aligned YAML sequence items (`    - ...`) under `    steps:` without dropping steps or bypassing `Swatinem/rust-cache` / `permissions:` checks (`BUG-0081`), and rejects shell failure suppression/chaining (`|| true`, `; true`, `| ...`, `&`, etc.), extra/ignoring flags, multi-line `run:` error masking (`set +e`, trailing `exit 0`), `shell:` overrides, and job-/step-level `continue-on-error:` (`BUG-0080`) — all covered by positive and negative tests.
-- **Steps:** `STEP 29A`–`STEP 29B` (see `### Up Next` and `## Phase 29 Step Blocks`).
-- **Non-Neon `[USER]` post-phase actions:** Push Phases 27–29 to `TheInfoMoose/Rocket-Bench` and verify live GitHub Actions `CI` (all 3 OS runners including `windows-latest` + `Security Audit & Script Checks` + `Linux Git Build & Install`) and `Release` (`workflow_dispatch`) runs pass green.
+- **Steps:** `STEP 29A`–`STEP 29B` (completed).
+
+#### Phase 30: Verified GitHub Actions Commit SHAs for CI & Release Workflows (Active)
+- **Goal:** Replace the unresolvable `actions/cache` SHA in `.github/workflows/ci.yml` and the unresolvable `actions/download-artifact` SHA in `.github/workflows/release.yml` with GitHub-verified `v4.3.0` commit SHAs, and update `tests/ci_parity.rs` synthetic fixtures and workflow SHA parity assertions with `scripts/*` kept in `**Forbidden paths:**` and `BUG-0082`–`BUG-0085` parked in `backlog/docs`.
+- **Done looks like:** `.github/workflows/ci.yml` pins `actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0`, `.github/workflows/release.yml` pins `actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0`, all synthetic `actions/cache` fixtures in `tests/ci_parity.rs` use the verified SHA, a dedicated parity test locks in both verified SHAs on non-comment `uses:` lines, and `cargo fmt`/`clippy`/`test` pass cleanly.
+- **Steps:** `STEP 30A` (see `### Up Next` and `## Phase 30 Step Blocks`).
+- **Non-Neon `[USER]` post-phase actions:** Push Phase 30 to `TheInfoMoose/Rocket-Bench` and verify live GitHub Actions `CI` (all 3 OS runners + `Security Audit & Script Checks` + `Linux Git Build & Install`) and `Release` (`workflow_dispatch`) pass green.
 
 _Note (`TASK-0060`): the 117-column footer layout is accepted as-is because it keeps `? help` and `q quit` visible at 80 columns._
 
@@ -6730,6 +6737,66 @@ Tests:
 
 [POST_GATE]
 cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && grep -qE 'fn ci_parity_security_audit_rejects_shell_failure_suppression_or_extra_audit_flags\b' tests/ci_parity.rs && grep -qE 'fn ci_parity_security_audit_rejects_continue_on_error_or_custom_shell\b' tests/ci_parity.rs
+
+[HALT_INVARIANT]
+Halt immediately after POST_GATE exits 0 and report verification status.
+```
+
+## Phase 30 Step Blocks
+
+### STEP 30A: Pin Verified `actions/cache` and `actions/download-artifact` SHAs in CI/Release Workflows and Parity Tests
+
+* **Recommended Command:** `/goal`
+
+```text
+[STEP_ID]
+STEP 30A: Replace unresolvable `actions/cache` and `actions/download-artifact` commit SHAs in `.github/workflows/ci.yml` and `.github/workflows/release.yml` with GitHub-verified `v4.3.0` commit SHAs, and update `tests/ci_parity.rs` fixtures and SHA parity assertions.
+
+[SCOPE_LOCK]
+ALLOWED_FILES:
+  - .github/workflows/ci.yml
+  - .github/workflows/release.yml
+  - tests/ci_parity.rs
+READ_ONLY_REFS:
+  - .github/workflows/ci.yml:59-87 (security-and-scripts job)
+  - .github/workflows/release.yml:97-115 (publish job)
+  - tests/ci_parity.rs:215-245 (ci_parity_workflows_pin_shas_and_define_required_jobs)
+FORBIDDEN_SCOPE:
+  - Any file not listed in ALLOWED_FILES, including Cargo.toml, Cargo.lock, src/*, scripts/*, and STEPPED_IMPLEMENTATION_PLAN.md.
+  - Do not change any other verified action SHA (`actions/checkout`, `dtolnay/rust-toolchain`, `Swatinem/rust-cache`, `actions/upload-artifact`, `softprops/action-gh-release`) or workflow job permissions/triggers/steps.
+
+[PRE_GATE]
+true
+
+[MUTATION_SPEC]
+Goal: Live GitHub Actions `CI` (`Security Audit & Script Checks`) and `Release` (`Publish Release`) resolve all pinned action SHAs cleanly without `Unable to resolve action` errors, and `tests/ci_parity.rs` locks in the verified `actions/cache` and `actions/download-artifact` SHAs.
+
+Contract & Behavior:
+  1. `.github/workflows/ci.yml`:
+     - In `jobs.security-and-scripts.steps` (`Cache cargo-audit` step), replace the unresolvable `actions/cache` SHA with the GitHub-verified `v4.3.0` commit SHA:
+       `uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0`
+     - Keep `id: cache-cargo-audit`, `with.path: ~/.cargo/bin/cargo-audit`, `with.key: ${{ runner.os }}-${{ runner.arch }}-cargo-audit-0.23.0`, `Install cargo-audit`, `Security audit`, `Validate shell scripts`, top-level `permissions: contents: read`, and all other jobs unchanged.
+  2. `.github/workflows/release.yml`:
+     - In `jobs.publish.steps` (`Download build artifacts` step), replace the unresolvable `actions/download-artifact` SHA with the GitHub-verified `v4.3.0` commit SHA:
+       `uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0`
+     - Keep `with.pattern: release-*`, `with.merge-multiple: true`, `with.path: dist`, `needs: build`, `if: startsWith(github.ref, 'refs/tags/v')`, `permissions: contents: write`, and all other jobs/steps unchanged.
+  3. `tests/ci_parity.rs`:
+     - Update all synthetic `actions/cache@` fixture lines in `tests/ci_parity.rs` that still embed the invalid SHA `d4323d4df104b026c6a166049fb557cb5d0bedfc` to use the verified `v4.3.0` SHA `0057852bfaa89a56745cba8c7296529d2fc39830`.
+     - Add a test `ci_parity_workflows_pin_verified_cache_and_download_artifact_shas` that parses non-comment `uses:` lines in `.github/workflows/ci.yml` and `.github/workflows/release.yml` (stripping inline `#` comments and outer quotes, handling both LF and CRLF) and asserts:
+       - `.github/workflows/ci.yml` contains at least one `actions/cache@` reference and every `actions/cache@` reference equals `actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830`.
+       - `.github/workflows/release.yml` contains at least one `actions/download-artifact@` reference and every `actions/download-artifact@` reference equals `actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093`.
+
+Must still work:
+  - All existing `tests/ci_parity.rs` tests (including `ci_parity_workflows_pin_shas_and_define_required_jobs`, `ci_parity_release_workflow_check_handles_crlf_line_endings`, and all Phase 27–29 security-audit parity tests) continue to pass unchanged.
+  - All other pinned action SHAs in `.github/workflows/ci.yml` and `.github/workflows/release.yml` remain untouched.
+
+Drops: none
+
+Tests:
+  - `ci_parity_workflows_pin_verified_cache_and_download_artifact_shas`: reads `.github/workflows/ci.yml` and `.github/workflows/release.yml` from `repo_root()` -> asserts every non-comment `uses: actions/cache@...` ref in `ci.yml` is `actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830` (at least 1 found) and every non-comment `uses: actions/download-artifact@...` ref in `release.yml` is `actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093` (at least 1 found).
+
+[POST_GATE]
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && grep -qE 'uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4\.3\.0' .github/workflows/ci.yml && grep -qE 'uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4\.3\.0' .github/workflows/release.yml && grep -qE 'fn ci_parity_workflows_pin_verified_cache_and_download_artifact_shas\b' tests/ci_parity.rs
 
 [HALT_INVARIANT]
 Halt immediately after POST_GATE exits 0 and report verification status.

@@ -1,0 +1,20 @@
+schema_version = 2
+
+[item]
+id = "TASK-0161"
+type = "task"
+title = "ci"
+status = "open"
+severity = "medium"
+scope_ref = "rocket_bench"
+created_at = "2026-12-03T14:17:43Z"
+updated_at = "2026-12-03T14:17:43Z"
+source_ref = "STEP 30A"
+
+[effort]
+logged_time_minutes = 0
+iteration_count = 1
+
+[history]
+recurrence_count = 0
+previous_fixes = []

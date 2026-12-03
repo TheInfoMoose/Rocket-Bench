@@ -50,5 +50,5 @@ type = "rust_crate"
 path = "domains/rocket_bench_tui"
 
 [summary]
-total_items = 251
+total_items = 252
 completed_items = 247

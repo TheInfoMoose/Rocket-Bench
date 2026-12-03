@@ -897,6 +897,8 @@ struct SecurityStep {
     with_path: Option<String>,
     with_key: Option<String>,
     if_expr: Option<String>,
+    continue_on_error: Option<String>,
+    shell: Option<String>,
     run_lines: Vec<(usize, String, String)>,
 }
 
@@ -933,6 +935,10 @@ impl SecurityStepParser<'_> {
             }
         } else if let Some(if_rest) = key_text.strip_prefix("if:") {
             step.if_expr = Some(if_rest.trim().to_owned());
+        } else if let Some(continue_rest) = key_text.strip_prefix("continue-on-error:") {
+            step.continue_on_error = Some(continue_rest.trim().to_owned());
+        } else if let Some(shell_rest) = key_text.strip_prefix("shell:") {
+            step.shell = Some(shell_rest.trim().to_owned());
         } else if key_text == "with:" {
             self.with_block_col = Some(key_col);
         } else if let Some(run_rest) = key_text.strip_prefix("run:") {
@@ -1035,6 +1041,13 @@ fn assert_security_audit_workflow_invariants(workflow_path: &Path, content: &str
                 );
             }
             if in_security_job {
+                if trimmed.starts_with("continue-on-error:") {
+                    panic!(
+                        "{}:{}: `security-and-scripts` job must not define job-level `continue-on-error:`",
+                        workflow_path.display(),
+                        idx + 1
+                    );
+                }
                 in_steps = trimmed == "steps:";
                 step_list_indent = None;
                 step_key_col = None;
@@ -1166,10 +1179,20 @@ fn assert_security_audit_workflow_invariants(workflow_path: &Path, content: &str
     let mut install_step_info: Option<(usize, String)> = None;
     let mut audit_step_idx: Option<usize> = None;
 
+    const FORBIDDEN_SHELL_CHARS: [char; 10] = ['|', '&', ';', '<', '>', '(', ')', '`', '$', '\\'];
+
     for (step_idx, step) in steps.iter().enumerate() {
         for (line_idx, cmd, raw_line) in &step.run_lines {
-            let tokens: Vec<&str> = cmd.split_whitespace().collect();
-            if tokens.starts_with(&["cargo", "install", "cargo-audit"]) {
+            let leading = cmd.split(['|', '&', ';']).next().unwrap_or("");
+            let leading_tokens: Vec<&str> = leading.split_whitespace().collect();
+            if leading_tokens.starts_with(&["cargo", "install", "cargo-audit"]) {
+                assert!(
+                    !cmd.contains(FORBIDDEN_SHELL_CHARS),
+                    "{}:{}: `cargo install cargo-audit` must not use shell operators, redirection, subshells, expansion, or line continuation: {raw_line}",
+                    workflow_path.display(),
+                    line_idx + 1
+                );
+                let tokens: Vec<&str> = cmd.split_whitespace().collect();
                 let has_locked = tokens.contains(&"--locked");
                 let version = tokens
                     .windows(2)
@@ -1191,11 +1214,23 @@ fn assert_security_audit_workflow_invariants(workflow_path: &Path, content: &str
                 if install_step_info.is_none() {
                     install_step_info = Some((step_idx, ver.to_owned()));
                 }
-            } else if tokens.starts_with(&["cargo", "audit"])
-                && tokens.windows(2).any(|w| w == ["--deny", "warnings"])
-                && audit_step_idx.is_none()
-            {
-                audit_step_idx = Some(step_idx);
+            } else if leading_tokens.starts_with(&["cargo", "audit"]) {
+                assert!(
+                    !cmd.contains(FORBIDDEN_SHELL_CHARS),
+                    "{}:{}: `cargo audit` must not use shell operators, redirection, subshells, expansion, or line continuation: {raw_line}",
+                    workflow_path.display(),
+                    line_idx + 1
+                );
+                let tokens: Vec<&str> = cmd.split_whitespace().collect();
+                assert!(
+                    tokens == ["cargo", "audit", "--deny", "warnings"],
+                    "{}:{}: `cargo audit` must run exact command `cargo audit --deny warnings`: {raw_line}",
+                    workflow_path.display(),
+                    line_idx + 1
+                );
+                if audit_step_idx.is_none() {
+                    audit_step_idx = Some(step_idx);
+                }
             }
         }
     }
@@ -1246,6 +1281,38 @@ fn assert_security_audit_workflow_invariants(workflow_path: &Path, content: &str
         steps[audit_step_idx].if_expr.is_none(),
         "{}: `cargo audit --deny warnings` step in `security-and-scripts` must not be guarded by `if:`",
         workflow_path.display()
+    );
+    assert!(
+        steps[install_step_idx].continue_on_error.is_none(),
+        "{}: `cargo install cargo-audit` step in `security-and-scripts` must not set `continue-on-error:`",
+        workflow_path.display()
+    );
+    assert!(
+        steps[audit_step_idx].continue_on_error.is_none(),
+        "{}: `cargo audit --deny warnings` step in `security-and-scripts` must not set `continue-on-error:`",
+        workflow_path.display()
+    );
+    assert!(
+        steps[install_step_idx].shell.is_none(),
+        "{}: `cargo install cargo-audit` step in `security-and-scripts` must not override `shell:`",
+        workflow_path.display()
+    );
+    assert!(
+        steps[audit_step_idx].shell.is_none(),
+        "{}: `cargo audit --deny warnings` step in `security-and-scripts` must not override `shell:`",
+        workflow_path.display()
+    );
+    assert!(
+        steps[install_step_idx].run_lines.len() == 1,
+        "{}: `cargo install cargo-audit` step in `security-and-scripts` must contain only a single command line, found {}",
+        workflow_path.display(),
+        steps[install_step_idx].run_lines.len()
+    );
+    assert!(
+        steps[audit_step_idx].run_lines.len() == 1,
+        "{}: `cargo audit --deny warnings` step in `security-and-scripts` must contain only a single command line, found {}",
+        workflow_path.display(),
+        steps[audit_step_idx].run_lines.len()
     );
 }
 
@@ -1768,5 +1835,147 @@ fn ci_parity_security_audit_parses_column_four_step_sequences() {
     assert_panics_with(
         || assert_security_audit_workflow_invariants(synthetic_path, &trailing_permissions),
         "must not define job-level `permissions:`",
+    );
+}
+
+#[test]
+fn ci_parity_security_audit_rejects_shell_failure_suppression_or_extra_audit_flags() {
+    let synthetic_path = Path::new("synthetic-ci.yml");
+    let base = valid_synthetic_security_ci();
+
+    // (a) `run: cargo audit --deny warnings || true`
+    let or_true = base.replace(
+        "        run: cargo audit --deny warnings",
+        "        run: cargo audit --deny warnings || true",
+    );
+    assert_panics_with(
+        || assert_security_audit_workflow_invariants(synthetic_path, &or_true),
+        "must not use shell operators",
+    );
+
+    // (b) unspaced `run: cargo audit --deny warnings||true`
+    let unspaced_or_true = base.replace(
+        "        run: cargo audit --deny warnings",
+        "        run: cargo audit --deny warnings||true",
+    );
+    assert_panics_with(
+        || assert_security_audit_workflow_invariants(synthetic_path, &unspaced_or_true),
+        "must not use shell operators",
+    );
+
+    // (c) `run: cargo audit --deny warnings; true`
+    let semicolon_true = base.replace(
+        "        run: cargo audit --deny warnings",
+        "        run: cargo audit --deny warnings; true",
+    );
+    assert_panics_with(
+        || assert_security_audit_workflow_invariants(synthetic_path, &semicolon_true),
+        "must not use shell operators",
+    );
+
+    // (d) `run: cargo audit --deny warnings | cat`
+    let piped_cat = base.replace(
+        "        run: cargo audit --deny warnings",
+        "        run: cargo audit --deny warnings | cat",
+    );
+    assert_panics_with(
+        || assert_security_audit_workflow_invariants(synthetic_path, &piped_cat),
+        "must not use shell operators",
+    );
+
+    // (e) `run: cargo audit --deny warnings &`
+    let backgrounded = base.replace(
+        "        run: cargo audit --deny warnings",
+        "        run: cargo audit --deny warnings &",
+    );
+    assert_panics_with(
+        || assert_security_audit_workflow_invariants(synthetic_path, &backgrounded),
+        "must not use shell operators",
+    );
+
+    // (f) `run: cargo audit --deny warnings --ignore RUSTSEC-0000-0000`
+    let extra_ignore_flag = base.replace(
+        "        run: cargo audit --deny warnings",
+        "        run: cargo audit --deny warnings --ignore RUSTSEC-0000-0000",
+    );
+    assert_panics_with(
+        || assert_security_audit_workflow_invariants(synthetic_path, &extra_ignore_flag),
+        "must run exact command `cargo audit --deny warnings`",
+    );
+
+    // (g) `run: cargo install cargo-audit --version 0.23.0 --locked || true`
+    let install_or_true = base.replace(
+        "        run: cargo install cargo-audit --version 0.23.0 --locked",
+        "        run: cargo install cargo-audit --version 0.23.0 --locked || true",
+    );
+    assert_panics_with(
+        || assert_security_audit_workflow_invariants(synthetic_path, &install_or_true),
+        "must not use shell operators",
+    );
+
+    // (h) multi-line `run: |` containing `set +e` / `cargo audit --deny warnings` / `exit 0`
+    let multiline_masked = base.replace(
+        "        run: cargo audit --deny warnings",
+        "        run: |\n          set +e\n          cargo audit --deny warnings\n          exit 0",
+    );
+    assert_panics_with(
+        || assert_security_audit_workflow_invariants(synthetic_path, &multiline_masked),
+        "must contain only a single command line",
+    );
+}
+
+#[test]
+fn ci_parity_security_audit_rejects_continue_on_error_or_custom_shell() {
+    let synthetic_path = Path::new("synthetic-ci.yml");
+    let base = valid_synthetic_security_ci();
+
+    // (a) `continue-on-error: true` on the `Security audit` step
+    let audit_continue_true = base.replace(
+        "      - name: Security audit\n        run: cargo audit --deny warnings",
+        "      - name: Security audit\n        continue-on-error: true\n        run: cargo audit --deny warnings",
+    );
+    assert_panics_with(
+        || assert_security_audit_workflow_invariants(synthetic_path, &audit_continue_true),
+        "continue-on-error",
+    );
+
+    // (b) `continue-on-error: ${{ true }}` on the `Security audit` step
+    let audit_continue_expr = base.replace(
+        "      - name: Security audit\n        run: cargo audit --deny warnings",
+        "      - name: Security audit\n        continue-on-error: ${{ true }}\n        run: cargo audit --deny warnings",
+    );
+    assert_panics_with(
+        || assert_security_audit_workflow_invariants(synthetic_path, &audit_continue_expr),
+        "continue-on-error",
+    );
+
+    // (c) `continue-on-error: true` on the `Install cargo-audit` step
+    let install_continue_true = base.replace(
+        "      - name: Install cargo-audit\n        if: steps.cache-cargo-audit.outputs.cache-hit != 'true'",
+        "      - name: Install cargo-audit\n        if: steps.cache-cargo-audit.outputs.cache-hit != 'true'\n        continue-on-error: true",
+    );
+    assert_panics_with(
+        || assert_security_audit_workflow_invariants(synthetic_path, &install_continue_true),
+        "continue-on-error",
+    );
+
+    // (d) job-level `    continue-on-error: true` under `security-and-scripts:`
+    let job_continue_true = base.replace(
+        "  security-and-scripts:\n    runs-on: ubuntu-latest",
+        "  security-and-scripts:\n    runs-on: ubuntu-latest\n    continue-on-error: true",
+    );
+    assert_panics_with(
+        || assert_security_audit_workflow_invariants(synthetic_path, &job_continue_true),
+        "continue-on-error",
+    );
+
+    // (e) `shell: sh {0}` on the `Security audit` step
+    let audit_custom_shell = base.replace(
+        "      - name: Security audit\n        run: cargo audit --deny warnings",
+        "      - name: Security audit\n        shell: sh {0}\n        run: cargo audit --deny warnings",
+    );
+    assert_panics_with(
+        || assert_security_audit_workflow_invariants(synthetic_path, &audit_custom_shell),
+        "shell:",
     );
 }

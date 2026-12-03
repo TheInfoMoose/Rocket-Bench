@@ -2,11 +2,11 @@
 id = "BUG-0077"
 type = "bug"
 title = "ci_parity no longer rejects job-level permissions or checks: write on sibling CI jobs"
-status = "pending"
+status = "closed"
 severity = "low"
 scope_ref = "rocket_bench"
 created_at = "2026-12-02T11:54:24Z"
-updated_at = "2026-12-02T11:54:32Z"
+updated_at = "2026-12-03T01:51:12Z"
 
 [effort]
 logged_time_minutes = 0
@@ -14,4 +14,8 @@ iteration_count = 1
 
 [history]
 recurrence_count = 0
-previous_fixes = []
+
+[[history.previous_fixes]]
+date = "2026-12-03"
+commit = "801d444"
+summary = "Rejected job-level permissions: across all ci.yml jobs in assert_security_audit_workflow_invariants with sibling-job tests (STEP 28A)"

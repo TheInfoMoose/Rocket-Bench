@@ -2,11 +2,11 @@
 id = "BUG-0078"
 type = "bug"
 title = "assert_security_audit_workflow_invariants passes on broken cache id/guard, split cache steps, non-run lines, or guarded cargo audit"
-status = "pending"
+status = "closed"
 severity = "low"
 scope_ref = "rocket_bench"
 created_at = "2026-12-02T11:54:26Z"
-updated_at = "2026-12-02T11:54:36Z"
+updated_at = "2026-12-03T01:51:15Z"
 
 [effort]
 logged_time_minutes = 0
@@ -14,4 +14,8 @@ iteration_count = 1
 
 [history]
 recurrence_count = 0
-previous_fixes = []
+
+[[history.previous_fixes]]
+date = "2026-12-03"
+commit = "32151b3"
+summary = "Hardened step cohesion, cache id/if guard correlation, run-only parsing, unguarded audit check, and generic assert_panics_with (STEP 28B)"

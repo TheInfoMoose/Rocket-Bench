@@ -75,16 +75,37 @@ created_at = "2026-12-02T03:39:54Z"
 [[items.bugs]]
 id = "BUG-0077"
 title = "ci_parity no longer rejects job-level permissions or checks: write on sibling CI jobs"
-status = "pending"
+status = "closed"
 severity = "low"
 created_at = "2026-12-02T11:54:24Z"
 
 [[items.bugs]]
 id = "BUG-0078"
 title = "assert_security_audit_workflow_invariants passes on broken cache id/guard, split cache steps, non-run lines, or guarded cargo audit"
-status = "pending"
+status = "closed"
 severity = "low"
 created_at = "2026-12-02T11:54:26Z"
+
+[[items.bugs]]
+id = "BUG-0079"
+title = "assert_security_audit_workflow_invariants rejects YAML-quoted if: guard on install step"
+status = "pending"
+severity = "low"
+created_at = "2026-12-03T01:45:28Z"
+
+[[items.bugs]]
+id = "BUG-0080"
+title = "assert_security_audit_workflow_invariants accepts cargo audit failure suppression and continue-on-error"
+status = "pending"
+severity = "low"
+created_at = "2026-12-03T01:45:30Z"
+
+[[items.bugs]]
+id = "BUG-0081"
+title = "assert_security_audit_workflow_invariants drops steps when YAML sequence aligns at column 4"
+status = "pending"
+severity = "low"
+created_at = "2026-12-03T01:45:32Z"
 
 [[items.tasks]]
 id = "TASK-0140"

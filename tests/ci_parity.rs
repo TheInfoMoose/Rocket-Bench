@@ -872,11 +872,19 @@ fn is_yaml_block_scalar_header(val: &str) -> bool {
 
 fn is_exact_cache_hit_guard(if_expr: &str, cache_id: &str) -> bool {
     let trimmed = if_expr.split('#').next().unwrap_or("").trim();
-    let unwrapped = trimmed
+    let unquoted = if trimmed.len() >= 2 && trimmed.starts_with('"') && trimmed.ends_with('"') {
+        trimmed[1..trimmed.len() - 1].replace("\\\"", "\"")
+    } else if trimmed.len() >= 2 && trimmed.starts_with('\'') && trimmed.ends_with('\'') {
+        trimmed[1..trimmed.len() - 1].replace("''", "'")
+    } else {
+        trimmed.to_owned()
+    };
+    let unquoted = unquoted.trim();
+    let unwrapped = unquoted
         .strip_prefix("${{")
         .and_then(|s| s.strip_suffix("}}"))
         .map(str::trim)
-        .unwrap_or(trimmed);
+        .unwrap_or(unquoted);
     let expected_single = format!("steps.{cache_id}.outputs.cache-hit != 'true'");
     let expected_double = format!("steps.{cache_id}.outputs.cache-hit != \"true\"");
     unwrapped == expected_single || unwrapped == expected_double
@@ -1010,11 +1018,13 @@ fn assert_security_audit_workflow_invariants(workflow_path: &Path, content: &str
             continue;
         }
 
+        let is_sequence_item = trimmed == "-" || trimmed.starts_with("- ");
         let is_job_key = raw_line.starts_with("    ")
             && raw_line
                 .as_bytes()
                 .get(4)
-                .is_some_and(|b| !b.is_ascii_whitespace());
+                .is_some_and(|b| !b.is_ascii_whitespace())
+            && !is_sequence_item;
         if is_job_key {
             if trimmed.starts_with("permissions:") {
                 let job_name = current_job.unwrap_or("<unknown>");
@@ -1065,8 +1075,8 @@ fn assert_security_audit_workflow_invariants(workflow_path: &Path, content: &str
         }
 
         let is_new_step = match step_list_indent {
-            Some(si) => indent == si && trimmed.starts_with("- "),
-            None => trimmed.starts_with("- "),
+            Some(si) => indent == si && is_sequence_item,
+            None => is_sequence_item,
         };
 
         if is_new_step {
@@ -1074,15 +1084,19 @@ fn assert_security_audit_workflow_invariants(workflow_path: &Path, content: &str
                 step_list_indent = Some(indent);
             }
             parser.with_block_col = None;
-            let after_dash = &without_comment[indent + 1..];
-            let extra_spaces = after_dash.bytes().take_while(|&b| b == b' ').count();
-            let key_col = indent + 1 + extra_spaces;
-            step_key_col = Some(key_col);
-            let key_text = after_dash.trim();
-
             steps.push(SecurityStep::default());
-            if let Some(step) = steps.last_mut() {
-                parser.apply_key(idx, raw_line, key_col, key_text, step);
+
+            if trimmed == "-" {
+                step_key_col = None;
+            } else {
+                let after_dash = &without_comment[indent + 1..];
+                let extra_spaces = after_dash.bytes().take_while(|&b| b == b' ').count();
+                let key_col = indent + 1 + extra_spaces;
+                step_key_col = Some(key_col);
+                let key_text = after_dash.trim();
+                if let Some(step) = steps.last_mut() {
+                    parser.apply_key(idx, raw_line, key_col, key_text, step);
+                }
             }
             continue;
         }
@@ -1098,6 +1112,10 @@ fn assert_security_audit_workflow_invariants(workflow_path: &Path, content: &str
                 step.with_key = Some(strip_yaml_quotes(key_rest).to_owned());
             }
             continue;
+        }
+
+        if step_key_col.is_none() && step_list_indent.is_some_and(|si| indent > si) {
+            step_key_col = Some(indent);
         }
 
         if step_key_col.is_some_and(|col| indent == col) {
@@ -1623,5 +1641,132 @@ fn ci_parity_assert_panics_with_uses_generic_failure_message() {
     assert!(
         !msg.contains("assert_release_workflow_invariants"),
         "failure message must not hardcode `assert_release_workflow_invariants`, got: `{msg}`"
+    );
+}
+
+#[test]
+fn ci_parity_security_audit_accepts_yaml_quoted_if_guards_and_rejects_nested_string_literals() {
+    let synthetic_path = Path::new("synthetic-ci.yml");
+    let base = valid_synthetic_security_ci();
+
+    let valid_quoted_guards = [
+        r#""${{ steps.cache-cargo-audit.outputs.cache-hit != 'true' }}""#,
+        r#"'${{ steps.cache-cargo-audit.outputs.cache-hit != "true" }}'"#,
+        r#""steps.cache-cargo-audit.outputs.cache-hit != 'true'""#,
+        r#"'steps.cache-cargo-audit.outputs.cache-hit != "true"'"#,
+        r#""steps.cache-cargo-audit.outputs.cache-hit != \"true\"""#,
+        r#"'steps.cache-cargo-audit.outputs.cache-hit != ''true'''"#,
+    ];
+
+    for guard in valid_quoted_guards {
+        let variant = base.replace(
+            "        if: steps.cache-cargo-audit.outputs.cache-hit != 'true'",
+            &format!("        if: {guard}"),
+        );
+        assert_security_audit_workflow_invariants(synthetic_path, &variant);
+    }
+
+    let nested_string_literal_guards = [
+        r#""'steps.cache-cargo-audit.outputs.cache-hit != \"true\"'""#,
+        r#""${{ 'steps.cache-cargo-audit.outputs.cache-hit != \"true\"' }}""#,
+    ];
+
+    for guard in nested_string_literal_guards {
+        let variant = base.replace(
+            "        if: steps.cache-cargo-audit.outputs.cache-hit != 'true'",
+            &format!("        if: {guard}"),
+        );
+        assert_panics_with(
+            || assert_security_audit_workflow_invariants(synthetic_path, &variant),
+            "must match `steps.cache-cargo-audit.outputs.cache-hit != 'true'`",
+        );
+    }
+}
+
+#[test]
+fn ci_parity_security_audit_parses_column_four_step_sequences() {
+    let synthetic_path = Path::new("synthetic-ci.yml");
+
+    let valid_col4 = [
+        "name: CI",
+        "permissions:",
+        "  contents: read",
+        "jobs:",
+        "  security-and-scripts:",
+        "    runs-on:",
+        "    - ubuntu-latest",
+        "    steps:",
+        "    - name: Cache cargo-audit",
+        "      id: cache-cargo-audit",
+        "      uses: actions/cache@d4323d4df104b026c6a166049fb557cb5d0bedfc",
+        "      with:",
+        "        path: ~/.cargo/bin/cargo-audit",
+        "        key: ${{ runner.os }}-${{ runner.arch }}-cargo-audit-0.23.0",
+        "    -",
+        "      name: Install cargo-audit",
+        "      if: steps.cache-cargo-audit.outputs.cache-hit != 'true'",
+        "      run: |",
+        "        cargo install cargo-audit --version 0.23.0 --locked",
+        "    - name: Security audit",
+        "      run: cargo audit --deny warnings",
+        "",
+    ]
+    .join("\n");
+
+    assert_security_audit_workflow_invariants(synthetic_path, &valid_col4);
+
+    // (a) column-4 step uses Swatinem/rust-cache
+    let with_rust_cache = valid_col4.replace(
+        "    - name: Cache cargo-audit",
+        "    - uses: Swatinem/rust-cache@98c8021b550208e191a6a3145459bfc9fb29c4c0\n    - name: Cache cargo-audit",
+    );
+    assert_panics_with(
+        || assert_security_audit_workflow_invariants(synthetic_path, &with_rust_cache),
+        "Swatinem/rust-cache",
+    );
+
+    // (b) column-4 steps omit `cargo audit --deny warnings`
+    let missing_audit = valid_col4.replace(
+        "    - name: Security audit\n      run: cargo audit --deny warnings\n",
+        "",
+    );
+    assert_panics_with(
+        || assert_security_audit_workflow_invariants(synthetic_path, &missing_audit),
+        "must run `cargo audit --deny warnings`",
+    );
+
+    // (c) column-4 steps reorder audit before install
+    let reordered_col4 = [
+        "name: CI",
+        "permissions:",
+        "  contents: read",
+        "jobs:",
+        "  security-and-scripts:",
+        "    runs-on: ubuntu-latest",
+        "    steps:",
+        "    - name: Cache cargo-audit",
+        "      id: cache-cargo-audit",
+        "      uses: actions/cache@d4323d4df104b026c6a166049fb557cb5d0bedfc",
+        "      with:",
+        "        path: ~/.cargo/bin/cargo-audit",
+        "        key: ${{ runner.os }}-${{ runner.arch }}-cargo-audit-0.23.0",
+        "    - name: Security audit",
+        "      run: cargo audit --deny warnings",
+        "    - name: Install cargo-audit",
+        "      if: steps.cache-cargo-audit.outputs.cache-hit != 'true'",
+        "      run: cargo install cargo-audit --version 0.23.0 --locked",
+        "",
+    ]
+    .join("\n");
+    assert_panics_with(
+        || assert_security_audit_workflow_invariants(synthetic_path, &reordered_col4),
+        "must appear strictly after `cargo install cargo-audit`",
+    );
+
+    // (d) column-4 steps followed by column-4 `    permissions: write-all`
+    let trailing_permissions = format!("{valid_col4}    permissions: write-all\n");
+    assert_panics_with(
+        || assert_security_audit_workflow_invariants(synthetic_path, &trailing_permissions),
+        "must not define job-level `permissions:`",
     );
 }

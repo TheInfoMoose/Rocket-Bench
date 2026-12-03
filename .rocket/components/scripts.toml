@@ -1,0 +1,76 @@
+id = "scripts"
+name = "phased workflow scripts"
+kind = "custom"
+description = "Hardened phased-workflow step gate (`scripts/phased-step.sh`) and agent dispatch (`scripts/neon-dispatch`) automation."
+relative_path = "scripts"
+tags = [
+    "scripts",
+    "phased-workflow",
+    "gates",
+]
+tech_stack = ["shell"]
+files = [
+    "scripts/phased-step.sh",
+    "scripts/neon-dispatch",
+]
+flags = []
+
+[position]
+col = 0
+row = 2
+
+[[features]]
+id = "phased_gate_scripts"
+title = "Phased workflow step gate and agent dispatch scripts"
+pushed = true
+external_id = "FEAT-0010"
+
+[[external_tasks]]
+external_id = "STEPS-scripts"
+title = "Completed 2 implementation steps"
+status = "complete"
+
+[[external_tasks]]
+external_id = "FEAT-0010"
+title = "Phased workflow step gate and agent dispatch scripts"
+status = "pending"
+
+[[external_tasks]]
+external_id = "BUG-0047"
+title = "[SCR-01] Unanchored grep -qF in phased-step.sh defer dirty check"
+status = "complete"
+
+[[external_tasks]]
+external_id = "BUG-0048"
+title = "[SCR-02] Bypassable read_amendment() gate check and suppressed process-substitution exit"
+status = "complete"
+
+[[external_tasks]]
+external_id = "BUG-0049"
+title = "[SCR-03] Swallowed .tracker/ TOML/I/O exceptions in phased-step.sh"
+status = "complete"
+
+[[external_tasks]]
+external_id = "BUG-0050"
+title = "[SCR-04] Loose git log --grep on empty rerun in phased-step.sh"
+status = "complete"
+
+[[external_tasks]]
+external_id = "BUG-0051"
+title = "[SCR-05] Non-atomic .orrery/phase.toml write in phased-step.sh"
+status = "complete"
+
+[[external_tasks]]
+external_id = "BUG-0052"
+title = "[SCR-06] GNU/Bash 4+/Python 3.11+ portability and parser quirks in phased-step.sh"
+status = "complete"
+
+[[external_tasks]]
+external_id = "BUG-0053"
+title = "[SCR-07] neon-dispatch argument and flag expansion quirks"
+status = "complete"
+
+[[external_tasks]]
+external_id = "BUG-0067"
+title = "Fix fingerprint() quoting paths with spaces in phased-step.sh"
+status = "complete"

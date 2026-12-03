@@ -1,0 +1,36 @@
+id = "docs"
+name = "docs & CI workflows"
+kind = "concept"
+description = "User documentation (`README.md`, `Rocket Factory.md`), codebase audit report (`docs/codebase-audit-report.md`), GitHub Actions CI/release workflows, and `tests/ci_parity.rs` invariants."
+relative_path = "docs"
+tags = [
+    "docs",
+    "ci",
+    "release",
+    "audit",
+]
+tech_stack = [
+    "markdown",
+    "github-actions",
+    "rust",
+]
+files = [
+    "docs/codebase-audit-report.md",
+    "README.md",
+    "Rocket Factory.md",
+    ".github/workflows/ci.yml",
+    ".github/workflows/release.yml",
+    "tests/ci_parity.rs",
+]
+flags = []
+external_tasks = []
+
+[position]
+col = 2
+row = 2
+
+[[features]]
+id = "readme_release_docs"
+title = "Separate Local Release Build Code Block & Updated Docs in README.md"
+pushed = true
+external_id = "FEAT-0005"

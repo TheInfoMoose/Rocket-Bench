@@ -1,0 +1,14 @@
+[scope]
+id = "rocket_bench_model"
+target = "src/model.rs"
+tech_stack = [
+    "rust",
+    "serde",
+    "toml",
+    "ron",
+]
+description = "Core .rocket/ domain models (`Project`, `Component`, `Connection`, `GridConfig`, `FeatureItem`, `ExternalTaskRef`), atomic symlink-safe TOML/MD persistence (`storage.rs`), component archetypes (`archetype.rs`), and RON theme loader (`theme.rs`)."
+
+[items]
+bugs = []
+features = []

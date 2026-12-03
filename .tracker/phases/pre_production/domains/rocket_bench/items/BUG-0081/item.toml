@@ -2,11 +2,11 @@
 id = "BUG-0081"
 type = "bug"
 title = "assert_security_audit_workflow_invariants drops steps when YAML sequence aligns at column 4"
-status = "pending"
+status = "closed"
 severity = "low"
 scope_ref = "rocket_bench"
 created_at = "2026-12-03T01:45:32Z"
-updated_at = "2026-12-03T01:46:16Z"
+updated_at = "2026-12-03T13:33:22Z"
 
 [effort]
 logged_time_minutes = 0
@@ -14,4 +14,8 @@ iteration_count = 1
 
 [history]
 recurrence_count = 0
-previous_fixes = []
+
+[[history.previous_fixes]]
+date = "2026-12-03"
+commit = "e99320c"
+summary = "Resolved in STEP 29A: column-4 step sequence items and bare dashes under steps: are parsed without dropping steps or bypassing Swatinem/rust-cache and permissions: checks; verified in Phase 29 review."

@@ -1,0 +1,29 @@
+id = "rocket_bench_audit"
+name = "structural audit & status rollup"
+kind = "logic"
+parent_id = "rocket_bench"
+description = "Structural .rocket/ validator (`audit_project`) enforcing unique IDs, global grid bounds & overlap checks, parent cycle detection, hierarchy drift warnings, connection validation, and `compute_card_status` rollup."
+relative_path = "src/audit.rs"
+tags = [
+    "audit",
+    "validation",
+    "graph",
+]
+tech_stack = ["rust"]
+files = ["src/audit.rs"]
+flags = []
+
+[position]
+col = 2
+row = 0
+
+[[features]]
+id = "strict_blueprint_audit"
+title = "Strict .rocket/ structural audit and card status rollup"
+pushed = true
+external_id = "FEAT-0008"
+
+[[external_tasks]]
+external_id = "FEAT-0008"
+title = "Strict .rocket/ structural audit and card status rollup"
+status = "pending"

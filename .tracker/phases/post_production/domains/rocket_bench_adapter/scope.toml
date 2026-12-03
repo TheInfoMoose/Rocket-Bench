@@ -1,0 +1,13 @@
+[scope]
+id = "rocket_bench_adapter"
+target = "src/adapter.rs"
+tech_stack = [
+    "rust",
+    "serde_json",
+    "toml",
+]
+description = "External tracker adapter runner (`adapters.toml`), bounded-timeout/output subprocess JSON protocol (`push-component`, `push-feature`, `pull-status`), and `reconcile_status_batch`."
+
+[items]
+bugs = []
+features = []

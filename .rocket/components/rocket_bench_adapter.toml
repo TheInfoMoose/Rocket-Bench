@@ -1,0 +1,34 @@
+id = "rocket_bench_adapter"
+name = "external command adapter protocol"
+kind = "integration"
+parent_id = "rocket_bench"
+description = "External tracker adapter runner (`adapters.toml`), bounded-timeout/output subprocess JSON protocol (`push-component`, `push-feature`, `pull-status`), and `reconcile_status_batch`."
+relative_path = "src/adapter.rs"
+tags = [
+    "adapter",
+    "sync",
+    "json-stdio",
+    "subprocess",
+]
+tech_stack = [
+    "rust",
+    "serde_json",
+    "toml",
+]
+files = ["src/adapter.rs"]
+flags = []
+
+[position]
+col = 4
+row = 0
+
+[[features]]
+id = "external_adapter_sync"
+title = "External command adapter protocol for push/pull task synchronization"
+pushed = true
+external_id = "FEAT-0007"
+
+[[external_tasks]]
+external_id = "FEAT-0007"
+title = "External command adapter protocol for push/pull task synchronization"
+status = "pending"

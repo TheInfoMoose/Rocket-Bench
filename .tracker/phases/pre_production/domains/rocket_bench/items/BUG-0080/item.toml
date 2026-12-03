@@ -2,11 +2,11 @@
 id = "BUG-0080"
 type = "bug"
 title = "assert_security_audit_workflow_invariants accepts cargo audit failure suppression and continue-on-error"
-status = "pending"
+status = "closed"
 severity = "low"
 scope_ref = "rocket_bench"
 created_at = "2026-12-03T01:45:30Z"
-updated_at = "2026-12-03T01:46:14Z"
+updated_at = "2026-12-03T13:33:11Z"
 
 [effort]
 logged_time_minutes = 0
@@ -14,4 +14,8 @@ iteration_count = 1
 
 [history]
 recurrence_count = 0
-previous_fixes = []
+
+[[history.previous_fixes]]
+date = "2026-12-03"
+commit = "dbb0ca3"
+summary = "Resolved in STEP 29B: assert_security_audit_workflow_invariants rejects shell failure suppression, extra audit flags, multi-line masking, step shell:, and job/step continue-on-error:; verified in Phase 29 review."

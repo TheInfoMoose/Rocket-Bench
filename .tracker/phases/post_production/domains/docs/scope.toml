@@ -1,0 +1,13 @@
+[scope]
+id = "docs"
+target = "docs"
+tech_stack = [
+    "markdown",
+    "github-actions",
+    "rust",
+]
+description = "User documentation (`README.md`, `Rocket Factory.md`), codebase audit report (`docs/codebase-audit-report.md`), GitHub Actions CI/release workflows, and `tests/ci_parity.rs` invariants."
+
+[items]
+bugs = []
+features = []

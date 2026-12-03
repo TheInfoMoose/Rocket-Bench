@@ -1,0 +1,13 @@
+[scope]
+id = "rocket_bench_export"
+target = "src/export.rs"
+tech_stack = [
+    "rust",
+    "serde_json",
+    "toml",
+]
+description = "Deterministic serializers (`export.rs`) emitting single-component TOML manifests, Markdown roadmaps, and full Project JSON payloads for CLI export and external adapters."
+
+[items]
+bugs = []
+features = []

@@ -1,0 +1,111 @@
+id = "rocket_bench"
+name = "rocket-bench CLI & crate root"
+kind = "cli_tool"
+description = "Root `rocket-bench` crate (`rocket_bench` lib + `rktb` binary), clap CLI dispatcher (`init`, `audit`, `export`, `push`, `pull`), shared error types (`RbError`), and E2E/regression test suites."
+relative_path = "."
+tags = [
+    "cli",
+    "rktb",
+    "crate-root",
+    "e2e",
+]
+tech_stack = [
+    "rust",
+    "clap",
+    "thiserror",
+]
+files = [
+    "Cargo.toml",
+    "src/lib.rs",
+    "src/main.rs",
+    "src/cli.rs",
+    "src/error.rs",
+    "tests/e2e.rs",
+    "tests/regression.rs",
+]
+flags = ["binary"]
+
+[position]
+col = 0
+row = 0
+
+[[features]]
+id = "rebrand_rocket_bench"
+title = "[REBRAND] Rebrand Rocket Factory app to Rocket Bench"
+pushed = true
+external_id = "FEAT-0006"
+
+[[external_tasks]]
+external_id = "STEPS-rocket_bench"
+title = "Completed 18 implementation steps"
+status = "complete"
+
+[[external_tasks]]
+external_id = "BUG-0068"
+title = "ci_parity_workflows_pin_shas_and_define_required_jobs fails on Windows CRLF checkouts"
+status = "complete"
+
+[[external_tasks]]
+external_id = "BUG-0069"
+title = "assert_release_workflow_invariants accepts step-level indentation for publish needs/if"
+status = "complete"
+
+[[external_tasks]]
+external_id = "BUG-0070"
+title = "ci_parity_release_workflow_check_rejects_missing_or_reordered_publish_job omits missing-publish case and panic message checks"
+status = "complete"
+
+[[external_tasks]]
+external_id = "BUG-0071"
+title = "CI Security Audit job fails with 403 Resource not accessible by integration"
+status = "complete"
+
+[[external_tasks]]
+external_id = "BUG-0072"
+title = "CI Check (windows-latest) fails in Run clippy step"
+status = "complete"
+
+[[external_tasks]]
+external_id = "BUG-0073"
+title = "Resolve 3 RustSec audit warnings in Cargo.lock (1 unmaintained, 2 unsound)"
+status = "complete"
+
+[[external_tasks]]
+external_id = "BUG-0074"
+title = "Pin cargo-audit version and cache binary in CI security-and-scripts job"
+status = "complete"
+
+[[external_tasks]]
+external_id = "BUG-0075"
+title = "parse_semver_core accepts pre-release lru versions below 0.18.2"
+status = "complete"
+
+[[external_tasks]]
+external_id = "BUG-0076"
+title = "ci_parity security audit test uses raw substring checks without job/comment/order scoping"
+status = "complete"
+
+[[external_tasks]]
+external_id = "BUG-0077"
+title = "ci_parity no longer rejects job-level permissions or checks: write on sibling CI jobs"
+status = "complete"
+
+[[external_tasks]]
+external_id = "BUG-0078"
+title = "assert_security_audit_workflow_invariants passes on broken cache id/guard, split cache steps, non-run lines, or guarded cargo audit"
+status = "complete"
+
+[[external_tasks]]
+external_id = "BUG-0079"
+title = "assert_security_audit_workflow_invariants rejects YAML-quoted if: guard on install step"
+status = "complete"
+
+[[external_tasks]]
+external_id = "BUG-0080"
+title = "assert_security_audit_workflow_invariants accepts cargo audit failure suppression and continue-on-error"
+status = "complete"
+
+[[external_tasks]]
+external_id = "BUG-0081"
+title = "assert_security_audit_workflow_invariants drops steps when YAML sequence aligns at column 4"
+status = "complete"

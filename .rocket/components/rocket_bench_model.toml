@@ -1,0 +1,37 @@
+id = "rocket_bench_model"
+name = "model, storage, archetypes & themes"
+kind = "data"
+parent_id = "rocket_bench"
+description = "Core .rocket/ domain models (`Project`, `Component`, `Connection`, `GridConfig`, `FeatureItem`, `ExternalTaskRef`), atomic symlink-safe TOML/MD persistence (`storage.rs`), component archetypes (`archetype.rs`), and RON theme loader (`theme.rs`)."
+relative_path = "src/model.rs"
+tags = [
+    "model",
+    "storage",
+    "toml",
+    "ron-theme",
+    "archetypes",
+]
+tech_stack = [
+    "rust",
+    "serde",
+    "toml",
+    "ron",
+]
+files = [
+    "src/model.rs",
+    "src/storage.rs",
+    "src/archetype.rs",
+    "src/theme.rs",
+]
+flags = []
+external_tasks = []
+
+[position]
+col = 1
+row = 0
+
+[[features]]
+id = "modular_components_and_archetypes"
+title = "Modular Components, Sub-Components & Lightweight Mutable Archetypes"
+pushed = true
+external_id = "FEAT-0001"

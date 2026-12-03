@@ -1,0 +1,13 @@
+[scope]
+id = "rocket_bench_tui"
+target = "src/tui"
+tech_stack = [
+    "rust",
+    "ratatui",
+    "crossterm",
+]
+description = "Interactive Amber-on-Black `ratatui` + `crossterm` TUI (`src/tui/`) featuring a 3-column workbench, 4x4 Compact/Normal/Expanded zoom grid canvas, orthogonal connection routing, modal CRUD forms, `$EDITOR` launch, and background adapter polling."
+
+[items]
+bugs = []
+features = []

@@ -1,0 +1,15 @@
+[scope]
+id = "rocket_bench_audit"
+target = "src/audit.rs"
+tech_stack = ["rust"]
+description = "Structural .rocket/ validator (`audit_project`) enforcing unique IDs, global grid bounds & overlap checks, parent cycle detection, hierarchy drift warnings, connection validation, and `compute_card_status` rollup."
+
+[items]
+bugs = []
+
+[[items.features]]
+id = "FEAT-0008"
+title = "Strict .rocket/ structural audit and card status rollup"
+status = "open"
+severity = "medium"
+created_at = "2026-12-03T03:04:49Z"

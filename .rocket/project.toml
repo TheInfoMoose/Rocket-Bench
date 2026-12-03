@@ -1,0 +1,111 @@
+name = "Rocket-Bench"
+description = "Retro-futuristic Rust terminal UI (ratatui) and CLI (`rktb`) for planning application architectures using .rocket/ TOML manifests, Markdown component specs, and external command adapters."
+theme = "crt_amber"
+active_adapters = ["nebulous"]
+
+[grid]
+cols = 8
+rows = 6
+
+[[connections]]
+from = "rocket_bench"
+to = "rocket_bench_model"
+kind = "contains"
+
+[[connections]]
+from = "rocket_bench"
+to = "rocket_bench_audit"
+kind = "contains"
+
+[[connections]]
+from = "rocket_bench"
+to = "rocket_bench_export"
+kind = "contains"
+
+[[connections]]
+from = "rocket_bench"
+to = "rocket_bench_adapter"
+kind = "contains"
+
+[[connections]]
+from = "rocket_bench"
+to = "rocket_bench_tui"
+kind = "contains"
+
+[[connections]]
+from = "rocket_bench"
+to = "rocket_bench_tui"
+kind = "invokes"
+label = "interactive TUI mode"
+
+[[connections]]
+from = "rocket_bench"
+to = "rocket_bench_adapter"
+kind = "invokes"
+label = "CLI push & pull"
+
+[[connections]]
+from = "rocket_bench"
+to = "rocket_bench_audit"
+kind = "invokes"
+label = "CLI audit --strict"
+
+[[connections]]
+from = "rocket_bench"
+to = "rocket_bench_export"
+kind = "invokes"
+label = "CLI export"
+
+[[connections]]
+from = "rocket_bench_audit"
+to = "rocket_bench_model"
+kind = "depends_on"
+label = "Project & Component"
+
+[[connections]]
+from = "rocket_bench_export"
+to = "rocket_bench_model"
+kind = "depends_on"
+label = "Project & Component"
+
+[[connections]]
+from = "rocket_bench_adapter"
+to = "rocket_bench_export"
+kind = "depends_on"
+label = "JSON/TOML/MD payloads"
+
+[[connections]]
+from = "rocket_bench_adapter"
+to = "rocket_bench_model"
+kind = "depends_on"
+label = "Project, Component & storage"
+
+[[connections]]
+from = "rocket_bench_tui"
+to = "rocket_bench_adapter"
+kind = "invokes"
+label = "background push & pull"
+
+[[connections]]
+from = "rocket_bench_tui"
+to = "rocket_bench_audit"
+kind = "depends_on"
+label = "card status & findings"
+
+[[connections]]
+from = "rocket_bench_tui"
+to = "rocket_bench_model"
+kind = "depends_on"
+label = "storage, theme & archetypes"
+
+[[connections]]
+from = "scripts"
+to = "rocket_bench"
+kind = "invokes"
+label = "phased-step & neon-dispatch"
+
+[[connections]]
+from = "docs"
+to = "rocket_bench"
+kind = "custom"
+label = "README, audit report & CI parity"

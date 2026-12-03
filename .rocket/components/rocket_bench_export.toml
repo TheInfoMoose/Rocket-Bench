@@ -1,0 +1,34 @@
+id = "rocket_bench_export"
+name = "manifest, roadmap & JSON exporter"
+kind = "data_stream"
+parent_id = "rocket_bench"
+description = "Deterministic serializers (`export.rs`) emitting single-component TOML manifests, Markdown roadmaps, and full Project JSON payloads for CLI export and external adapters."
+relative_path = "src/export.rs"
+tags = [
+    "export",
+    "json",
+    "toml",
+    "markdown",
+]
+tech_stack = [
+    "rust",
+    "serde_json",
+    "toml",
+]
+files = ["src/export.rs"]
+flags = []
+
+[position]
+col = 3
+row = 0
+
+[[features]]
+id = "multi_format_export"
+title = "Export TOML manifests, Markdown roadmaps, and JSON project payloads"
+pushed = true
+external_id = "FEAT-0009"
+
+[[external_tasks]]
+external_id = "FEAT-0009"
+title = "Export TOML manifests, Markdown roadmaps, and JSON project payloads"
+status = "pending"

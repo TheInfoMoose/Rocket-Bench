@@ -1,0 +1,55 @@
+id = "rocket_bench_tui"
+name = "ratatui canvas & modal TUI"
+kind = "ui_view"
+parent_id = "rocket_bench"
+description = "Interactive Amber-on-Black `ratatui` + `crossterm` TUI (`src/tui/`) featuring a 3-column workbench, 4x4 Compact/Normal/Expanded zoom grid canvas, orthogonal connection routing, modal CRUD forms, `$EDITOR` launch, and background adapter polling."
+relative_path = "src/tui"
+tags = [
+    "tui",
+    "ratatui",
+    "canvas",
+    "modals",
+    "amber-crt",
+]
+tech_stack = [
+    "rust",
+    "ratatui",
+    "crossterm",
+]
+files = [
+    "src/tui/mod.rs",
+    "src/tui/canvas.rs",
+    "src/tui/modal.rs",
+    "src/tui/style.rs",
+    "src/tui/terminal.rs",
+    "src/tui/ui.rs",
+    "src/tui/app/mod.rs",
+    "src/tui/app/actions.rs",
+    "src/tui/app/grid.rs",
+    "src/tui/app/state.rs",
+    "src/tui/app/sync.rs",
+]
+flags = []
+external_tasks = []
+
+[position]
+col = 5
+row = 0
+
+[[features]]
+id = "canvas_zoom_and_grid"
+title = "Canvas Base Scale (4x4 on Start), Explicit Zoom Levels & Top-Center Scrollable Grid"
+pushed = true
+external_id = "FEAT-0002"
+
+[[features]]
+id = "keyboard_help_and_footer"
+title = "Per-Key Keyboard Reference & Underlined-Mnemonic TUI Footer"
+pushed = true
+external_id = "FEAT-0003"
+
+[[features]]
+id = "directional_connect_mode"
+title = "Clear Connect Component Direction (<A> depends on <target>)"
+pushed = true
+external_id = "FEAT-0004"

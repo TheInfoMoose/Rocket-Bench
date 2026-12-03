@@ -1347,7 +1347,7 @@ fn valid_synthetic_security_ci() -> String {
         "    steps:",
         "      - name: Cache cargo-audit",
         "        id: cache-cargo-audit",
-        "        uses: actions/cache@d4323d4df104b026c6a166049fb557cb5d0bedfc",
+        "        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830",
         "        with:",
         "          path: ~/.cargo/bin/cargo-audit",
         "          key: ${{ runner.os }}-${{ runner.arch }}-cargo-audit-0.23.0",
@@ -1388,7 +1388,7 @@ fn ci_parity_security_audit_rejects_commented_or_reordered_or_misplaced_commands
         "    steps:",
         "      - name: Cache cargo-audit",
         "        id: cache-cargo-audit",
-        "        uses: actions/cache@d4323d4df104b026c6a166049fb557cb5d0bedfc",
+        "        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830",
         "        with:",
         "          path: ~/.cargo/bin/cargo-audit",
         "          key: ${{ runner.os }}-${{ runner.arch }}-cargo-audit-0.23.0",
@@ -1416,7 +1416,7 @@ fn ci_parity_security_audit_rejects_commented_or_reordered_or_misplaced_commands
         "    steps:",
         "      - name: Cache cargo-audit",
         "        id: cache-cargo-audit",
-        "        uses: actions/cache@d4323d4df104b026c6a166049fb557cb5d0bedfc",
+        "        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830",
         "        with:",
         "          path: ~/.cargo/bin/cargo-audit",
         "          key: ${{ runner.os }}-${{ runner.arch }}-cargo-audit-0.23.0",
@@ -1590,13 +1590,13 @@ fn ci_parity_security_audit_rejects_broken_cache_id_guard_or_split_cache_steps()
         "    steps:",
         "      - name: Cache cargo-audit path only",
         "        id: cache-cargo-audit",
-        "        uses: actions/cache@d4323d4df104b026c6a166049fb557cb5d0bedfc",
+        "        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830",
         "        with:",
         "          path: ~/.cargo/bin/cargo-audit",
         "          key: ${{ runner.os }}-${{ runner.arch }}-cargo-audit-unversioned",
         "      - name: Cache versioned key elsewhere",
         "        id: cache-other",
-        "        uses: actions/cache@d4323d4df104b026c6a166049fb557cb5d0bedfc",
+        "        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830",
         "        with:",
         "          path: ~/.cache/unrelated",
         "          key: ${{ runner.os }}-${{ runner.arch }}-cargo-audit-0.23.0",
@@ -1650,7 +1650,7 @@ fn ci_parity_security_audit_rejects_non_run_or_guarded_audit_step() {
         "    steps:",
         "      - name: Cache cargo-audit",
         "        id: cache-cargo-audit",
-        "        uses: actions/cache@d4323d4df104b026c6a166049fb557cb5d0bedfc",
+        "        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830",
         "        with:",
         "          path: ~/.cargo/bin/cargo-audit",
         "          key: ${{ runner.os }}-${{ runner.arch }}-cargo-audit-0.23.0",
@@ -1765,7 +1765,7 @@ fn ci_parity_security_audit_parses_column_four_step_sequences() {
         "    steps:",
         "    - name: Cache cargo-audit",
         "      id: cache-cargo-audit",
-        "      uses: actions/cache@d4323d4df104b026c6a166049fb557cb5d0bedfc",
+        "      uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830",
         "      with:",
         "        path: ~/.cargo/bin/cargo-audit",
         "        key: ${{ runner.os }}-${{ runner.arch }}-cargo-audit-0.23.0",
@@ -1813,7 +1813,7 @@ fn ci_parity_security_audit_parses_column_four_step_sequences() {
         "    steps:",
         "    - name: Cache cargo-audit",
         "      id: cache-cargo-audit",
-        "      uses: actions/cache@d4323d4df104b026c6a166049fb557cb5d0bedfc",
+        "      uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830",
         "      with:",
         "        path: ~/.cargo/bin/cargo-audit",
         "        key: ${{ runner.os }}-${{ runner.arch }}-cargo-audit-0.23.0",
@@ -1978,4 +1978,98 @@ fn ci_parity_security_audit_rejects_continue_on_error_or_custom_shell() {
         || assert_security_audit_workflow_invariants(synthetic_path, &audit_custom_shell),
         "shell:",
     );
+}
+
+fn collect_uses_refs(content: &str) -> Vec<String> {
+    content
+        .lines()
+        .filter_map(|raw_line| {
+            let trimmed = raw_line.trim();
+            if trimmed.is_empty() || trimmed.starts_with('#') {
+                return None;
+            }
+            let rest = trimmed
+                .strip_prefix("uses:")
+                .or_else(|| trimmed.strip_prefix("- uses:"))?;
+            let value = rest
+                .split('#')
+                .next()
+                .unwrap_or("")
+                .trim()
+                .trim_matches(|c| c == '"' || c == '\'');
+            if value.is_empty() {
+                None
+            } else {
+                Some(value.to_owned())
+            }
+        })
+        .collect()
+}
+
+#[test]
+fn ci_parity_workflows_pin_verified_cache_and_download_artifact_shas() {
+    let root = repo_root();
+    let ci_path = root.join(".github/workflows/ci.yml");
+    let release_path = root.join(".github/workflows/release.yml");
+
+    let ci_content = fs::read_to_string(&ci_path)
+        .unwrap_or_else(|e| panic!("failed to read {}: {e}", ci_path.display()));
+    let release_content = fs::read_to_string(&release_path)
+        .unwrap_or_else(|e| panic!("failed to read {}: {e}", release_path.display()));
+
+    let expected_cache_ref = "actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830";
+    let expected_download_ref =
+        "actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093";
+
+    for (label, content) in [
+        ("LF", ci_content.replace("\r\n", "\n")),
+        (
+            "CRLF",
+            ci_content.replace("\r\n", "\n").replace('\n', "\r\n"),
+        ),
+    ] {
+        let cache_refs: Vec<String> = collect_uses_refs(&content)
+            .into_iter()
+            .filter(|r| r.starts_with("actions/cache@"))
+            .collect();
+        assert!(
+            !cache_refs.is_empty(),
+            "{} ({label}): expected at least one `actions/cache@` reference",
+            ci_path.display()
+        );
+        for reference in &cache_refs {
+            assert_eq!(
+                reference,
+                expected_cache_ref,
+                "{} ({label}): unexpected `actions/cache` ref `{reference}`",
+                ci_path.display()
+            );
+        }
+    }
+
+    for (label, content) in [
+        ("LF", release_content.replace("\r\n", "\n")),
+        (
+            "CRLF",
+            release_content.replace("\r\n", "\n").replace('\n', "\r\n"),
+        ),
+    ] {
+        let download_refs: Vec<String> = collect_uses_refs(&content)
+            .into_iter()
+            .filter(|r| r.starts_with("actions/download-artifact@"))
+            .collect();
+        assert!(
+            !download_refs.is_empty(),
+            "{} ({label}): expected at least one `actions/download-artifact@` reference",
+            release_path.display()
+        );
+        for reference in &download_refs {
+            assert_eq!(
+                reference,
+                expected_download_ref,
+                "{} ({label}): unexpected `actions/download-artifact` ref `{reference}`",
+                release_path.display()
+            );
+        }
+    }
 }

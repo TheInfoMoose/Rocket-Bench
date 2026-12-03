@@ -13,12 +13,12 @@
 **How to read this:** work goes strictly top to bottom through **Up Next**, one step at a time. The **#** column is the only order. Step IDs are kept because commits and notes cite them. A step whose "Waits on" names an Open Question or a **[USER]** action doesn't start until that's resolved.
 
 **Who runs what (phased workflow + Orrery `gemini-phased`):**
-- **Planner / Reviewer (Claude or review subagent)** writes the active phase (contract-based step blocks specifying scope, public interface, behavioral invariants, and test outcomes — without pre-writing implementation code), outlines future phases, and performs one phase review at the end of each phase using snapshot-backed step commits (`git show <sha>`) checking scope adherence, code quality, functionality, and consistency.
+- **Planner / Reviewer (separate fresh Hydrogen or Claude session per role: `project-plan`, `phase-plan`, `phase-review`; fresh Neon/Sonnet session for `phase-issue`)** writes the active phase (contract-based step blocks specifying scope, public interface, behavioral invariants, and test outcomes — without pre-writing implementation code), outlines future phases, and performs one blind code-first phase review at the end of each phase using snapshot-backed step commits (`git show <sha>`) checking scope adherence, code quality, functionality, and consistency.
 - **Orchestrator / Validator (Hydrogen / Orrery `agy-hydrogen-orch` + `agy-hydrogen-val`)** runs the phase. At the start of each step, `phased:step_start` (`scripts/phased-step.sh pregate` + `neb start` + `scripts/phased-step.sh start`) takes a repository snapshot. After Neon finishes, `phased:step_check` (`scripts/phased-step.sh check`) validates scope and `POST_GATE` strictly against that snapshot diff, the validator reads the diff, and `phased:step_commit` commits the step and closes its Nebulous task.
 - **Coder (Neon / Orrery `agy-neon-impl`)** executes one step inside `ALLOWED_FILES`. It never commits, never edits this plan or forbidden paths, and files bugs or scope lapses as **pending** Nebulous items.
 - **Two code-fault failures** on one step, or an unamendable scope lapse → the step is deferred (`phased:step_defer`: saves attempt patch, restores step files, parks the task). A step whose `PRE_GATE` fails is deferred without dispatching an agent. Deferrals exceeding `max(2, ⌈steps/3⌉)` stop the phase early.
 
-**Phase goal (Phase 28):** Resolve the 2 Phase 27 review test-parity follow-ups in `tests/ci_parity.rs`: restore job-level `permissions:` rejection across all `ci.yml` jobs (`BUG-0077`), and harden `assert_security_audit_workflow_invariants` (cohesive single-step `actions/cache` `id:`/`path:`/`key:` binding, correlated `steps.<id>.outputs.cache-hit != 'true'` install guard, strict `run:`-only command matching, unguarded `cargo audit` enforcement) plus generalize `assert_panics_with` (`BUG-0078`).
+**Phase goal (Phase 29):** Resolve all 3 Phase 28 review test-parity follow-ups in `tests/ci_parity.rs`: accept valid outer-YAML-quoted `if:` guards on the `cargo install cargo-audit` step while still rejecting nested string literals (`BUG-0079`), parse column-4 sequence items under `steps:` without dropping steps (`BUG-0081`), and reject `cargo audit` / `cargo install cargo-audit` shell failure suppression, multi-line error masking, custom `shell:`, and job-/step-level `continue-on-error:` (`BUG-0080`).
 
 **Side findings, bugs and scope lapses** become **pending neb items**, reviewed once at phase end. Every Up Next row has a neb task (`source_ref` = `STEP <ID>`); commits start with `[<TASK-ID>](<scope>)`.
 
@@ -26,8 +26,8 @@
 
 | # | Step | Command | Scope | Target Files | Waits on |
 | :---: | :--- | :---: | :--- | :--- | :--- |
-| 1 | **STEP 28A** | `/goal` | tests | `tests/ci_parity.rs` | — |
-| 2 | **STEP 28B** | `/goal` | tests | `tests/ci_parity.rs` | — |
+| 1 | **STEP 29A** | `/goal` | tests | `tests/ci_parity.rs` | — |
+| 2 | **STEP 29B** | `/goal` | tests | `tests/ci_parity.rs` | STEP 29A |
 
 ### Completed
 
@@ -140,6 +140,8 @@
 | **STEP 26C** | Done (`8e52d8f`) | `/goal` | ci | `.github/workflows/ci.yml`, `tests/ci_parity.rs` |
 | **STEP 27A** | Done (`357265d`) | `/goal` | ci | `.github/workflows/ci.yml`, `tests/ci_parity.rs` |
 | **STEP 27B** | Done (`6172941`) | `/goal` | tests | `tests/ci_parity.rs` |
+| **STEP 28A** | Done (`801d444`) | `/goal` | tests | `tests/ci_parity.rs` |
+| **STEP 28B** | Done (`32151b3`) | `/goal` | tests | `tests/ci_parity.rs` |
 
 ### Future phases
 
@@ -159,6 +161,7 @@
 - **Decisions (2026-12-01, Phase 26):** Restore `scripts/*` to `**Forbidden paths:**`. Schedule a 3-step Phase 26 (`STEP 26A`–`STEP 26C`) fixing all 4 CI/security items from live run `46750550769`: box `RbError::TomlParse`'s `toml::de::Error` source so `RbError` stays strictly below Clippy's 128-byte `result_large_err` threshold on Windows (`BUG-0072`), upgrade `ratatui` to `0.30` (`default-features = false`, omitting `layout-cache`) and `crossterm` to `0.29` to remove `paste` and upgrade `lru` to patched `>= 0.18.2` (`0.18.5`) in `Cargo.lock` (`BUG-0073`), and replace `rustsec/audit-check` in `.github/workflows/ci.yml` with pinned `dtolnay/rust-toolchain` + `Swatinem/rust-cache` + `cargo install cargo-audit --locked` + `cargo audit --deny warnings` (`TASK-0150`, `BUG-0071`).
 - **Decisions (2026-12-01, Phase 27):** Keep `scripts/*` in `**Forbidden paths:**`. Schedule a 2-step Phase 27 (`STEP 27A`–`STEP 27B`) resolving all 3 remaining pending Phase 26 review follow-ups (`BUG-0074`, `BUG-0076`, `BUG-0075`): pin `cargo-audit` to exact version `0.23.0` and cache `~/.cargo/bin/cargo-audit` with 40-char SHA-pinned `actions/cache@d4323d4df104b026c6a166049fb557cb5d0bedfc # v4.2.0` (replacing ineffective `Swatinem/rust-cache` in `security-and-scripts`), replace raw substring checks in `tests/ci_parity.rs` security-audit tests with job-/comment-/order-scoped structural assertions, and enforce SemVer 2.0.0 pre-release precedence for `lru >= 0.18.2` in `tests/ci_parity.rs`.
 - **Decisions (2026-12-02, Phase 28):** Keep `scripts/*` in `**Forbidden paths:**`. Schedule a 2-step Phase 28 (`STEP 28A`–`STEP 28B`) resolving both remaining pending Phase 27 review test-parity follow-ups (`BUG-0077`, `BUG-0078`) in `tests/ci_parity.rs` before pushing to GitHub Actions for live CI + Release verification.
+- **Decisions (2026-12-02, Phase 29):** Keep `scripts/*` in `**Forbidden paths:**`. Schedule a 2-step Phase 29 (`STEP 29A`–`STEP 29B`) resolving all 3 remaining pending Phase 28 review test-parity follow-ups (`BUG-0079`, `BUG-0081`, `BUG-0080`) in `tests/ci_parity.rs` before pushing Phases 27–29 to GitHub Actions for live CI + Release verification.
 
 #### Phase 18: TUI, Canvas & Responsiveness Fixes (Done)
 - **Goal:** Fix Phase 17 follow-up bugs (`BUG-0054`–`BUG-0056`), fix all TUI, canvas, and terminal bugs (`BUG-0024`–`BUG-0032`, `BUG-0040`–`BUG-0043`), and eliminate UI-thread blocking and idle redraw/allocation overhead (`TASK-0074`, `TASK-0075`, `TASK-0077`).
@@ -211,11 +214,16 @@
 - **Done looks like:** `.github/workflows/ci.yml` `security-and-scripts` caches `~/.cargo/bin/cargo-audit` via 40-char SHA-pinned `actions/cache` (replacing ineffective `Swatinem/rust-cache`) and installs exact `cargo-audit --version 0.23.0 --locked` only on cache miss; `tests/ci_parity.rs` enforces comment-stripped, job-scoped, order-enforcing security-audit invariants with negative tests (commented, reordered, misplaced, unpinned, job-level `permissions:`, `rustsec/audit-check`) and enforces SemVer 2.0.0 pre-release precedence for `lru >= 0.18.2` with unit tests.
 - **Steps:** `STEP 27A`–`STEP 27B` (completed).
 
-#### Phase 28: CI Parity Security-Audit Test Hardening (Active)
+#### Phase 28: CI Parity Security-Audit Test Hardening (Done)
 - **Goal:** Resolve both Phase 27 review follow-up bugs (`BUG-0077`, `BUG-0078`) in `tests/ci_parity.rs` with `scripts/*` kept in `**Forbidden paths:**`.
 - **Done looks like:** `assert_security_audit_workflow_invariants` rejects job-level `permissions:` across all `ci.yml` jobs (not only `security-and-scripts`), enforces single-step `actions/cache` cohesion (`id:`, `uses:`, `with.path`, `with.key`), correlates the install `if:` guard to the exact cache step `id:`, restricts command matching to `run:` lines/blocks and actual `cargo` invocations, enforces an unguarded distinct `cargo audit --deny warnings` step strictly after install, and `assert_panics_with` uses a helper-agnostic failure message — all covered by negative and positive tests.
-- **Steps:** `STEP 28A`–`STEP 28B` (see `### Up Next` and `## Phase 28 Step Blocks`).
-- **Non-Neon `[USER]` post-phase actions:** Push Phase 27–28 to `TheInfoMoose/Rocket-Bench` and verify live GitHub Actions `CI` (all 3 OS runners including `windows-latest` + `Security Audit & Script Checks` + `Linux Git Build & Install`) and `Release` (`workflow_dispatch`) runs pass green.
+- **Steps:** `STEP 28A`–`STEP 28B` (completed).
+
+#### Phase 29: Security-Audit YAML Quoting, Column-4 Sequences & Failure-Suppression Hardening (Active)
+- **Goal:** Resolve all 3 Phase 28 review follow-up bugs (`BUG-0079`, `BUG-0081`, `BUG-0080`) in `tests/ci_parity.rs` with `scripts/*` kept in `**Forbidden paths:**`.
+- **Done looks like:** `assert_security_audit_workflow_invariants` accepts valid outer-YAML-quoted `if:` cache-hit guards while still rejecting nested-quote GitHub Actions string literals (`BUG-0079`), parses column-4-aligned YAML sequence items (`    - ...`) under `    steps:` without dropping steps or bypassing `Swatinem/rust-cache` / `permissions:` checks (`BUG-0081`), and rejects shell failure suppression/chaining (`|| true`, `; true`, `| ...`, `&`, etc.), extra/ignoring flags, multi-line `run:` error masking (`set +e`, trailing `exit 0`), `shell:` overrides, and job-/step-level `continue-on-error:` (`BUG-0080`) — all covered by positive and negative tests.
+- **Steps:** `STEP 29A`–`STEP 29B` (see `### Up Next` and `## Phase 29 Step Blocks`).
+- **Non-Neon `[USER]` post-phase actions:** Push Phases 27–29 to `TheInfoMoose/Rocket-Bench` and verify live GitHub Actions `CI` (all 3 OS runners including `windows-latest` + `Security Audit & Script Checks` + `Linux Git Build & Install`) and `Release` (`workflow_dispatch`) runs pass green.
 
 _Note (`TASK-0060`): the 117-column footer layout is accepted as-is because it keeps `? help` and `q quit` visible at 80 columns._
 
@@ -6615,6 +6623,113 @@ Tests:
 
 [POST_GATE]
 cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && grep -qE 'fn ci_parity_security_audit_rejects_broken_cache_id_guard_or_split_cache_steps\b' tests/ci_parity.rs && grep -qE 'fn ci_parity_security_audit_rejects_non_run_or_guarded_audit_step\b' tests/ci_parity.rs && grep -qE 'fn ci_parity_assert_panics_with_uses_generic_failure_message\b' tests/ci_parity.rs
+
+[HALT_INVARIANT]
+Halt immediately after POST_GATE exits 0 and report verification status.
+```
+
+## Phase 29 Step Blocks
+
+### STEP 29A: Accept YAML-Quoted Install `if:` Guards and Column-4 Step Sequences in `tests/ci_parity.rs` (`BUG-0079`, `BUG-0081`)
+
+* **Recommended Command:** `/goal`
+
+```text
+[STEP_ID]
+STEP 29A: Update `is_exact_cache_hit_guard` and the `security-and-scripts` YAML line loop in `tests/ci_parity.rs` so valid outer-YAML-quoted install `if:` guards (`BUG-0079`) and column-4 step sequence items under `steps:` (`BUG-0081`) are accepted and parsed without dropping steps or falsely accepting nested-quote string literals.
+
+[SCOPE_LOCK]
+ALLOWED_FILES:
+  - tests/ci_parity.rs
+READ_ONLY_REFS:
+  - .github/workflows/ci.yml:59-87 (security-and-scripts job)
+FORBIDDEN_SCOPE:
+  - Any file not listed in ALLOWED_FILES, including .github/workflows/ci.yml, .github/workflows/release.yml, scripts/*, and src/*.
+
+[PRE_GATE]
+true
+
+[MUTATION_SPEC]
+Goal: `assert_security_audit_workflow_invariants` accepts valid outer-YAML-quoted `if:` cache-hit guards on the `cargo install cargo-audit` step (`BUG-0079`) while still rejecting nested-quote GitHub Actions string-literal guards, and parses column-4 YAML sequence items (`    - ...`) under `    steps:` in `security-and-scripts:` without resetting `in_steps` or skipping step/cache assertions (`BUG-0081`).
+
+Contract & Behavior:
+  1. `tests/ci_parity.rs` (`is_exact_cache_hit_guard(if_expr: &str, cache_id: &str) -> bool` and `SecurityStepParser::apply_key`):
+     - Strip inline YAML comment (`#...`) and outer whitespace, then unwrap at most one outer YAML scalar quote layer before checking `${{ ... }}` and comparing against `steps.<cache_id>.outputs.cache-hit != 'true'` or `steps.<cache_id>.outputs.cache-hit != "true"`:
+       - If wrapped in outer double quotes `"..."`, strip that single outer pair and unescape YAML `\"` to `"`.
+       - If wrapped in outer single quotes `'...'`, strip that single outer pair and unescape YAML `''` to `'`.
+       - Do not strip a second layer of quotes (neither across `apply_key` + `is_exact_cache_hit_guard` nor after unwrapping `${{ ... }}`), so GitHub Actions string-literal expressions that are always truthy — such as `if: "'steps.cache-cargo-audit.outputs.cache-hit != \"true\"'"` or `if: "${{ 'steps.cache-cargo-audit.outputs.cache-hit != \"true\"' }}"` — return `false` and panic.
+     - Valid YAML-quoted guards such as `if: "${{ steps.cache-cargo-audit.outputs.cache-hit != 'true' }}"`, `if: '${{ steps.cache-cargo-audit.outputs.cache-hit != "true" }}'`, `if: "steps.cache-cargo-audit.outputs.cache-hit != 'true'"`, `if: 'steps.cache-cargo-audit.outputs.cache-hit != "true"'`, `if: "steps.cache-cargo-audit.outputs.cache-hit != \"true\""`, and `if: 'steps.cache-cargo-audit.outputs.cache-hit != ''true'''` return `true` for matching `cache_id` and pass `assert_security_audit_workflow_invariants`.
+  2. `tests/ci_parity.rs` (`assert_security_audit_workflow_invariants` job-key vs. sequence-item classification):
+     - A column-4 line (`4` leading ASCII spaces followed by a non-whitespace byte) whose comment-stripped trimmed text is a YAML block sequence item (`trimmed == "-"` or `trimmed.starts_with("- ")`) is not a job-level mapping key (`is_job_key` is `false`).
+     - Under `security-and-scripts:` -> `    steps:`, column-4 step items (`    - name: ...`, `    - uses: ...`, `    - run: ...`, with sibling step keys at column 6 and nested `with:` / `run: |` lines at column > 6) keep `in_steps == true`, populate `steps`, and still run the `Swatinem/rust-cache` prohibition check (`    - uses: Swatinem/rust-cache@...` at column 4 panics with `` `security-and-scripts` job must not use `Swatinem/rust-cache` ``).
+     - If a bare sequence dash (`    -` or `      -` with no inline `key: value` on the `-` line) is encountered under `steps:`, infer `step_key_col` from the first subsequent step mapping key line (`indent > step_list_indent`) so its keys are parsed onto that `SecurityStep`.
+     - Non-sequence column-4 mapping keys (`    runs-on:`, `    env:`, `    permissions:`, `    steps:`, etc.) remain `is_job_key == true`: job-level `permissions:` in any job (including immediately after column-4 steps or column-4 `runs-on:` sequence items) still panics with ``must not define job-level `permissions:` ``, and any non-`steps:` column-4 mapping key after `steps:` ends `in_steps` (`in_steps = false`).
+
+Must still work:
+  - `.github/workflows/ci.yml` (both LF and CRLF) continues to pass `ci_parity_security_audit_uses_cargo_audit_without_audit_check_action`.
+  - Existing negative security-audit parity tests (`ci_parity_security_audit_rejects_commented_or_reordered_or_misplaced_commands`, `ci_parity_security_audit_rejects_unpinned_version_or_job_permissions`, `ci_parity_security_audit_rejects_sibling_job_permissions`, `ci_parity_security_audit_rejects_broken_cache_id_guard_or_split_cache_steps`, `ci_parity_security_audit_rejects_non_run_or_guarded_audit_step`) continue to panic with their expected substrings.
+
+Drops: none
+
+Tests:
+  - `ci_parity_security_audit_accepts_yaml_quoted_if_guards_and_rejects_nested_string_literals`: runs `assert_security_audit_workflow_invariants` on synthetic `ci.yml` variants -> passes for `"${{ steps.cache-cargo-audit.outputs.cache-hit != 'true' }}"`, `'${{ steps.cache-cargo-audit.outputs.cache-hit != "true" }}'`, `"steps.cache-cargo-audit.outputs.cache-hit != 'true'"`, `'steps.cache-cargo-audit.outputs.cache-hit != "true"'`, `"steps.cache-cargo-audit.outputs.cache-hit != \"true\""`, and `'steps.cache-cargo-audit.outputs.cache-hit != ''true'''`, and panics via `assert_panics_with` (`"must match \`steps.cache-cargo-audit.outputs.cache-hit != 'true'\`"`) for nested string-literal guards `"'steps.cache-cargo-audit.outputs.cache-hit != \"true\"'"` and `"${{ 'steps.cache-cargo-audit.outputs.cache-hit != \"true\"' }}"`.
+  - `ci_parity_security_audit_parses_column_four_step_sequences`: runs `assert_security_audit_workflow_invariants` on column-4-aligned `steps:` (`    - name: ...` with 6-space step keys and 8-space `with:` / `run: |` lines) -> passes on a valid column-4 workflow, and panics via `assert_panics_with` when column-4 steps (a) use `    - uses: Swatinem/rust-cache@98c8021b550208e191a6a3145459bfc9fb29c4c0` (`"Swatinem/rust-cache"`), (b) omit `cargo audit --deny warnings` (`"must run \`cargo audit --deny warnings\`"`), (c) reorder audit before install (`"must appear strictly after \`cargo install cargo-audit\`"`), or (d) are followed by column-4 `    permissions: write-all` (`"must not define job-level \`permissions:\`"`).
+
+[POST_GATE]
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && grep -qE 'fn ci_parity_security_audit_accepts_yaml_quoted_if_guards_and_rejects_nested_string_literals\b' tests/ci_parity.rs && grep -qE 'fn ci_parity_security_audit_parses_column_four_step_sequences\b' tests/ci_parity.rs
+
+[HALT_INVARIANT]
+Halt immediately after POST_GATE exits 0 and report verification status.
+```
+
+### STEP 29B: Reject Security-Audit Failure Suppression and `continue-on-error` in `tests/ci_parity.rs` (`BUG-0080`)
+
+* **Recommended Command:** `/goal`
+
+```text
+[STEP_ID]
+STEP 29B: Harden `assert_security_audit_workflow_invariants` in `tests/ci_parity.rs` so shell failure suppression/chaining, multi-line error masking, custom `shell:`, and job- or step-level `continue-on-error` on security-audit steps are rejected (`BUG-0080`).
+
+[SCOPE_LOCK]
+ALLOWED_FILES:
+  - tests/ci_parity.rs
+READ_ONLY_REFS:
+  - .github/workflows/ci.yml:59-87 (security-and-scripts job)
+FORBIDDEN_SCOPE:
+  - Any file not listed in ALLOWED_FILES, including .github/workflows/ci.yml, .github/workflows/release.yml, scripts/*, and src/*.
+
+[PRE_GATE]
+grep -qE 'fn ci_parity_security_audit_accepts_yaml_quoted_if_guards_and_rejects_nested_string_literals\b' tests/ci_parity.rs && grep -qE 'fn ci_parity_security_audit_parses_column_four_step_sequences\b' tests/ci_parity.rs
+
+[MUTATION_SPEC]
+Goal: `assert_security_audit_workflow_invariants` rejects any workflow that suppresses or masks `cargo audit` or `cargo install cargo-audit` failures via shell operators (`|| true`, `; true`, `| ...`, `&`, etc.), extra/ignoring audit flags, multi-line `run:` commands (`set +e`, trailing `true`/`exit 0`), `shell:` overrides, or job-/step-level `continue-on-error:` (`BUG-0080`).
+
+Contract & Behavior:
+  1. `tests/ci_parity.rs` (`SecurityStep`, `SecurityStepParser::apply_key`, and job-level check in `assert_security_audit_workflow_invariants`):
+     - Record step-level `continue-on-error:` (`continue_on_error: Option<String>`) and `shell:` (`shell: Option<String>`) on `SecurityStep` whenever `key_text` starts with `"continue-on-error:"` or `"shell:"` (including empty values or block-scalar headers).
+     - Reject job-level `continue-on-error:` inside `security-and-scripts:` (`in_security_job && is_job_key && trimmed.starts_with("continue-on-error:")`), panicking with a diagnostic containing `"continue-on-error"`.
+  2. `tests/ci_parity.rs` (`run_lines` command validation in `assert_security_audit_workflow_invariants`):
+     - Identify `cargo install cargo-audit` and `cargo audit` lines using the leading command segment before any shell operator (`|`, `&`, `;`), e.g. `cmd.split(['|', '&', ';']).next()`, so unspaced operators such as `cargo audit --deny warnings||true` or `cargo audit --deny warnings;true` are caught as `cargo audit` / `cargo install cargo-audit` invocations rather than ignored.
+     - Reject any shell control, chaining, piping, backgrounding, redirection, subshell, expansion, or line-continuation character (`|`, `&`, `;`, `<`, `>`, `(`, `)`, `` ` ``, `$`, `\`) anywhere in the `cargo install cargo-audit` or `cargo audit` command line, panicking with a line-numbered diagnostic referencing `{workflow_path}` and `{raw_line}`.
+     - For `cargo audit`, require exact unquoted tokens `["cargo", "audit", "--deny", "warnings"]` (so extra flags such as `--ignore RUSTSEC-0000-0000` or missing `--deny warnings` panic rather than passing).
+  3. `tests/ci_parity.rs` (post-loop step-level invariants in `assert_security_audit_workflow_invariants`, evaluated after `install_step_idx > cache_step_idx`, `audit_step_idx > install_step_idx`, and `steps[audit_step_idx].if_expr.is_none()` so existing panic-message expectations for combined/reordered/guarded steps remain unchanged):
+     - Panic if `steps[install_step_idx]` or `steps[audit_step_idx]` sets `continue-on-error:` (any value, including `true`, `"true"`, or `${{ ... }}`), containing `"continue-on-error"` in the panic message.
+     - Panic if `steps[install_step_idx]` or `steps[audit_step_idx]` sets `shell:`, containing `"shell:"` in the panic message.
+     - Require `steps[install_step_idx].run_lines.len() == 1` and `steps[audit_step_idx].run_lines.len() == 1` (comment-only lines inside `run: |` are skipped before `run_lines.push`, so comment + single command still has `len() == 1`, whereas `set +e` / trailing `true` / `exit 0` / folded `run: >` trailing `|| true` has `len() > 1` and panics).
+
+Must still work:
+  - `.github/workflows/ci.yml` (including `Validate shell scripts` using `&&` in its own separate step) continues to pass `ci_parity_security_audit_uses_cargo_audit_without_audit_check_action`.
+  - `ci_parity_security_audit_rejects_non_run_or_guarded_audit_step` continues to pass: the combined guarded `run: |` install+audit case still panics with `"must appear strictly after \`cargo install cargo-audit\`"`, and the valid multi-line `run: |` step with `# Run security audit` + `cargo audit --deny warnings` still passes.
+  - All `STEP 29A` and Phase 26–28 security-audit parity tests continue to pass.
+
+Drops: none
+
+Tests:
+  - `ci_parity_security_audit_rejects_shell_failure_suppression_or_extra_audit_flags`: runs `assert_security_audit_workflow_invariants` via `assert_panics_with` on synthetic `ci.yml` variants -> panics for (a) `run: cargo audit --deny warnings || true`, (b) unspaced `run: cargo audit --deny warnings||true`, (c) `run: cargo audit --deny warnings; true`, (d) `run: cargo audit --deny warnings | cat`, (e) `run: cargo audit --deny warnings &`, (f) `run: cargo audit --deny warnings --ignore RUSTSEC-0000-0000`, (g) `run: cargo install cargo-audit --version 0.23.0 --locked || true`, and (h) multi-line `run: |` containing `set +e` / `cargo audit --deny warnings` / `exit 0`.
+  - `ci_parity_security_audit_rejects_continue_on_error_or_custom_shell`: runs `assert_security_audit_workflow_invariants` via `assert_panics_with` on synthetic `ci.yml` variants -> panics for (a) `continue-on-error: true` on the `Security audit` step (`"continue-on-error"`), (b) `continue-on-error: ${{ true }}` on the `Security audit` step (`"continue-on-error"`), (c) `continue-on-error: true` on the `Install cargo-audit` step (`"continue-on-error"`), (d) job-level `    continue-on-error: true` under `security-and-scripts:` (`"continue-on-error"`), and (e) `shell: sh {0}` on the `Security audit` step (`"shell:"`).
+
+[POST_GATE]
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && grep -qE 'fn ci_parity_security_audit_rejects_shell_failure_suppression_or_extra_audit_flags\b' tests/ci_parity.rs && grep -qE 'fn ci_parity_security_audit_rejects_continue_on_error_or_custom_shell\b' tests/ci_parity.rs
 
 [HALT_INVARIANT]
 Halt immediately after POST_GATE exits 0 and report verification status.

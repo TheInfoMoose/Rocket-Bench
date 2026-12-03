@@ -4,17 +4,22 @@ schema_version = 2
 id = "TASK-0159"
 type = "task"
 title = "tests"
-status = "open"
+status = "closed"
 severity = "medium"
 scope_ref = "rocket_bench"
 created_at = "2026-12-03T02:14:12Z"
-updated_at = "2026-12-03T02:14:12Z"
+updated_at = "2026-12-03T02:32:03Z"
 source_ref = "STEP 29A"
 
 [effort]
-logged_time_minutes = 0
+logged_time_minutes = 3
 iteration_count = 1
+last_timer_session = "TASK-0159@2026-12-03T02:28:21Z"
 
 [history]
 recurrence_count = 0
-previous_fixes = []
+
+[[history.previous_fixes]]
+date = "2026-12-03"
+commit = "e99320c"
+summary = "STEP 29A: Accept YAML-Quoted Install `if:` Guards and Column-4 Step Sequences in `tests/ci_parity.rs` (`BUG-0079`, `BUG-0081`) (phased check PASS)"

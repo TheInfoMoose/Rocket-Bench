@@ -105,7 +105,7 @@ fn parse_editor_command(editor_value: Option<&str>) -> (String, Vec<String>) {
     }
 
     let Some(raw) = editor_value else {
-        return ("vi".to_string(), Vec::new());
+        return ("nano".to_string(), Vec::new());
     };
 
     let mut tokens = Vec::new();
@@ -174,6 +174,10 @@ fn parse_editor_command(editor_value: Option<&str>) -> (String, Vec<String>) {
         }
     }
 
+    if state != QuoteState::None {
+        return ("nano".to_string(), Vec::new());
+    }
+
     if in_token {
         tokens.push(current);
     }
@@ -184,7 +188,7 @@ fn parse_editor_command(editor_value: Option<&str>) -> (String, Vec<String>) {
             return (program, iter.collect());
         }
     }
-    ("vi".to_string(), Vec::new())
+    ("nano".to_string(), Vec::new())
 }
 
 pub fn suspend_for_editor(terminal: &mut TuiTerminal, file_path: &Path) -> RbResult<()> {
@@ -618,7 +622,7 @@ mod tests {
     }
 
     #[test]
-    fn parse_editor_command_splits_args_and_falls_back_to_vi() {
+    fn parse_editor_command_splits_args_and_falls_back_to_nano() {
         assert_eq!(
             parse_editor_command(Some("code --wait")),
             ("code".to_string(), vec!["--wait".to_string()])
@@ -630,14 +634,14 @@ mod tests {
                 vec!["-u".to_string(), "NONE".to_string()]
             )
         );
-        assert_eq!(parse_editor_command(None), ("vi".to_string(), Vec::new()));
+        assert_eq!(parse_editor_command(None), ("nano".to_string(), Vec::new()));
         assert_eq!(
             parse_editor_command(Some("")),
-            ("vi".to_string(), Vec::new())
+            ("nano".to_string(), Vec::new())
         );
         assert_eq!(
             parse_editor_command(Some("   \t\n ")),
-            ("vi".to_string(), Vec::new())
+            ("nano".to_string(), Vec::new())
         );
     }
 
@@ -675,18 +679,18 @@ mod tests {
 
     #[test]
     fn parse_editor_command_handles_unclosed_quotes_and_defaults() {
-        assert_eq!(parse_editor_command(None), ("vi".to_string(), Vec::new()));
+        assert_eq!(parse_editor_command(None), ("nano".to_string(), Vec::new()));
         assert_eq!(
             parse_editor_command(Some("   ")),
-            ("vi".to_string(), Vec::new())
+            ("nano".to_string(), Vec::new())
         );
         assert_eq!(
             parse_editor_command(Some("\"/path/with spaces/code")),
-            ("/path/with spaces/code".to_string(), Vec::new())
+            ("nano".to_string(), Vec::new())
         );
         assert_eq!(
             parse_editor_command(Some("'/opt/unclosed editor")),
-            ("/opt/unclosed editor".to_string(), Vec::new())
+            ("nano".to_string(), Vec::new())
         );
     }
 

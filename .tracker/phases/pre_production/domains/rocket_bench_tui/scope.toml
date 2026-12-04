@@ -88,6 +88,13 @@ created_at = "2026-12-04T11:52:46Z"
 [[items.tasks]]
 id = "TASK-0167"
 title = "ui"
-status = "open"
+status = "pending"
 severity = "medium"
 created_at = "2026-12-04T11:52:46Z"
+
+[[items.tasks]]
+id = "TASK-0168"
+title = "Update tests/regression.rs for relocated '? help' hint in STEP 31F"
+status = "pending"
+severity = "high"
+created_at = "2026-12-04T12:44:01Z"

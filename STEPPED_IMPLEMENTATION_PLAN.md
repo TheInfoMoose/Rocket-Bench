@@ -7070,20 +7070,23 @@ Halt immediately after POST_GATE exits 0 and report verification status.
 ### STEP 31F: Reorganize TUI Keybind Bars Across Header, `Snap Grid` Border & Clustered Footer (`FEAT-0014`)
 
 * **Recommended Command:** `/boost`
+* **Restaged:** 1
 
 ```text
 [STEP_ID]
-STEP 31F: Reorganize TUI keybind hints across a new right-aligned top utility bar (`settings`, `? help`), right-aligned `ROCKET BENCH` header (`r/S sync`, `push`), `Snap Grid` border (`+/- zoom`, `filter`), and clustered bottom bar (`Tab focus` left, card/edge actions clustered center, `quit` right-aligned) in `src/tui/ui.rs` and `src/tui/canvas.rs` (`FEAT-0014`).
+STEP 31F: Reorganize TUI keybind hints across a new right-aligned top utility bar (`settings`, `? help`), right-aligned `ROCKET BENCH` header (`r/S sync`, `push`), `Snap Grid` border (`+/- zoom`, `filter`), and clustered bottom bar (`Tab focus` left, card/edge actions clustered center, `quit` right-aligned) in `src/tui/ui.rs` and `src/tui/canvas.rs`, updating `tests/regression.rs` for the relocated `? help` hint (`FEAT-0014`, `TASK-0168`).
 
 [SCOPE_LOCK]
 ALLOWED_FILES:
   - src/tui/ui.rs
   - src/tui/canvas.rs
+  - tests/regression.rs
 READ_ONLY_REFS:
   - src/tui/ui.rs:50-181 (render, render_header)
   - src/tui/ui.rs:553-612 (render_footer)
   - src/tui/ui.rs:1330-1385 (footer layout tests)
   - src/tui/canvas.rs:759-785 (Snap Grid Block title)
+  - tests/regression.rs:845-903 (regression_tui_narrow_terminal_renders_cleanly_with_help_and_footer)
 FORBIDDEN_SCOPE:
   - Any file not listed in ALLOWED_FILES, including src/tui/app/*, src/tui/modal.rs, scripts/*, and STEPPED_IMPLEMENTATION_PLAN.md.
 
@@ -7091,7 +7094,7 @@ FORBIDDEN_SCOPE:
 grep -qE 'fn render_help_modal_blocks_canvas_bleed_through_and_keeps_right_padding\b' src/tui/ui.rs && grep -qE 'fn render_settings_modal_displays_theme_entry_and_footer_hint\b' src/tui/ui.rs
 
 [MUTATION_SPEC]
-Advances: FEAT-0014
+Advances: FEAT-0014, TASK-0168
 Goal: The TUI displays a clean, domain-clustered keybind layout across four regions: top-right utility bar (`settings`, `? help`), `ROCKET BENCH` top bar (`r/S sync`, `push` right-aligned), `Snap Grid` panel border (`+/- zoom`, `filter`), and bottom bar (`Tab focus` left, component card + connection actions clustered in the middle, `quit` right-aligned).
 
 Contract & Behavior:
@@ -7104,6 +7107,8 @@ Contract & Behavior:
      - Include `+/- zoom` and `filter` hints on the `Snap Grid` panel border line (e.g., top-right title or bottom border title on the `Snap Grid` `Block`), keeping `Snap Grid (CxR) [Zoom]` clearly visible.
   3. `src/tui/ui.rs` (tests):
      - Update `render_footer_uses_real_case_underlined_mnemonics_and_fits_80_cols` (and add layout tests) to verify the relocated hints in their new regions at both `80x24` and `120x30` without `[` / `]` clutter on mnemonic items where applicable and with `quit` right-aligned on the bottom row.
+  4. `tests/regression.rs`:
+     - Update `regression_tui_narrow_terminal_renders_cleanly_with_help_and_footer` so the `80x24` check asserts `? help` in the top utility row (`Rect::new(0, 0, 80, 1)`) while keeping the `quit` assertion in the bottom footer row (`Rect::new(0, 23, 80, 1)`) and preserving all Help modal and `40x16` assertions.
 
 Must still work:
   - 3-column layout (`Component List`, `Snap Grid`, `Detail Panel`) proportions and minimum widths remain usable at `80x24`.

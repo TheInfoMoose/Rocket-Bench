@@ -839,6 +839,15 @@ impl App {
             return;
         }
 
+        if self.mode != InputMode::Modal
+            && ((key.modifiers.contains(KeyModifiers::CONTROL) && key.code == KeyCode::Char('l'))
+                || key.code == KeyCode::F(5))
+        {
+            self.pending_terminal_clear = true;
+            self.status_message = "View refreshed".to_string();
+            return;
+        }
+
         match key.code {
             KeyCode::Char('q') if self.mode != InputMode::Modal => {
                 self.should_quit = true;

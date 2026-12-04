@@ -476,6 +476,20 @@ where
     Ok(dirty)
 }
 
+fn process_pending_terminal_clear<B: ratatui::backend::Backend>(
+    terminal: &mut Terminal<B>,
+    app: &mut App,
+) -> RbResult<bool> {
+    if !app.pending_terminal_clear {
+        return Ok(false);
+    }
+    app.pending_terminal_clear = false;
+    terminal
+        .clear()
+        .map_err(|err| terminal_io_err(io::Error::other(err.to_string())))?;
+    Ok(true)
+}
+
 fn run_event_loop(
     terminal: &mut TuiTerminal,
     app: &mut App,
@@ -487,6 +501,10 @@ fn run_event_loop(
     let mut dirty = true;
 
     loop {
+        if process_pending_terminal_clear(terminal, app)? {
+            dirty = true;
+        }
+
         if dirty {
             terminal
                 .draw(|f| ui::render(f, app))
@@ -1519,5 +1537,82 @@ args = ["-c", 'printf "%s" "{\"components\":[{\"component_id\":\"comp_a\",\"task
         assert_eq!(f_new_disk.title, "Foreground new feature");
         assert!(!f_new_disk.pushed);
         assert_eq!(f_new_disk.external_id, None);
+    }
+
+    #[test]
+    fn refresh_view_keybind_sets_pending_clear_and_clears_terminal() {
+        use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+        use ratatui::backend::TestBackend;
+
+        let (_dir, mut app) = make_workspace_app(vec![make_component("comp_a", "Body")]);
+        let backend = TestBackend::new(80, 24);
+        let mut terminal = Terminal::new(backend).expect("test terminal");
+
+        assert!(!app.pending_terminal_clear);
+        assert!(!process_pending_terminal_clear(&mut terminal, &mut app).expect("noop clear"));
+
+        terminal
+            .draw(|f| ui::render(f, &mut app))
+            .expect("initial draw");
+        assert!(
+            terminal
+                .backend()
+                .buffer()
+                .content()
+                .iter()
+                .any(|cell| cell.symbol() != " "),
+            "initial render should draw non-blank cells"
+        );
+
+        app.handle_key(KeyEvent::new(KeyCode::Char('l'), KeyModifiers::CONTROL));
+        assert!(app.pending_terminal_clear);
+        assert_eq!(app.status_message, "View refreshed");
+
+        let cleared = process_pending_terminal_clear(&mut terminal, &mut app)
+            .expect("process Ctrl+L terminal clear");
+        assert!(cleared);
+        assert!(!app.pending_terminal_clear);
+        assert!(
+            terminal
+                .backend()
+                .buffer()
+                .content()
+                .iter()
+                .all(|cell| cell.symbol() == " "),
+            "terminal buffer should be blank after Ctrl+L clear"
+        );
+
+        terminal
+            .draw(|f| ui::render(f, &mut app))
+            .expect("redraw after Ctrl+L");
+        app.status_message = "Ready".to_string();
+
+        app.handle_key(KeyEvent::new(KeyCode::F(5), KeyModifiers::NONE));
+        assert!(app.pending_terminal_clear);
+        assert_eq!(app.status_message, "View refreshed");
+
+        let cleared = process_pending_terminal_clear(&mut terminal, &mut app)
+            .expect("process F5 terminal clear");
+        assert!(cleared);
+        assert!(!app.pending_terminal_clear);
+        assert!(
+            terminal
+                .backend()
+                .buffer()
+                .content()
+                .iter()
+                .all(|cell| cell.symbol() == " "),
+            "terminal buffer should be blank after F5 clear"
+        );
+
+        // Plain `l` without Ctrl must not trigger a terminal clear.
+        app.handle_key(KeyEvent::new(KeyCode::Char('l'), KeyModifiers::NONE));
+        assert!(!app.pending_terminal_clear);
+
+        // Modal input must not trigger a terminal clear.
+        app.handle_key(KeyEvent::new(KeyCode::Char('n'), KeyModifiers::NONE));
+        app.handle_key(KeyEvent::new(KeyCode::Char('l'), KeyModifiers::CONTROL));
+        app.handle_key(KeyEvent::new(KeyCode::F(5), KeyModifiers::NONE));
+        assert!(!app.pending_terminal_clear);
     }
 }

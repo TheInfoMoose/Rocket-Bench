@@ -2,11 +2,11 @@
 id = "BUG-0087"
 type = "bug"
 title = "Keyboard Help modal formatting misaligned and corrupted by underlying canvas bleed-through"
-status = "open"
+status = "closed"
 severity = "high"
 scope_ref = "rocket_bench_tui"
 created_at = "2026-12-03T19:19:35Z"
-updated_at = "2026-12-03T19:19:35Z"
+updated_at = "2026-12-04T13:36:36Z"
 
 [effort]
 logged_time_minutes = 0
@@ -14,4 +14,8 @@ iteration_count = 1
 
 [history]
 recurrence_count = 0
-previous_fixes = []
+
+[[history.previous_fixes]]
+date = "2026-12-04"
+commit = "c2b50e9"
+summary = "Fixed in STEP 31B: opaque modal backdrop, centered footer hint, and 80x24 right padding. Follow-up STEP 31F row-13 alignment regression tracked in BUG-0088."

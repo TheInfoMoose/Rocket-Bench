@@ -2,11 +2,11 @@
 id = "FEAT-0014"
 type = "feature"
 title = "Relocate and reorganize TUI keybind bar across header, Snap Grid border, and clustered bottom bar"
-status = "open"
+status = "closed"
 severity = "medium"
 scope_ref = "rocket_bench_tui"
 created_at = "2026-12-03T19:19:38Z"
-updated_at = "2026-12-03T19:19:38Z"
+updated_at = "2026-12-04T13:36:39Z"
 
 [effort]
 logged_time_minutes = 0
@@ -14,4 +14,8 @@ iteration_count = 1
 
 [history]
 recurrence_count = 0
-previous_fixes = []
+
+[[history.previous_fixes]]
+date = "2026-12-04"
+commit = "7111001"
+summary = "Implemented in STEP 31F: top utility bar, header sync/push hints, Snap Grid border hints, and clustered footer. Header MODE/GAPS truncation edge case tracked in BUG-0089."

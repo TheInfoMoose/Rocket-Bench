@@ -30,7 +30,6 @@ files = [
     "src/tui/app/sync.rs",
 ]
 flags = []
-external_tasks = []
 
 [position]
 col = 5
@@ -53,3 +52,53 @@ id = "directional_connect_mode"
 title = "Clear Connect Component Direction (<A> depends on <target>)"
 pushed = true
 external_id = "FEAT-0004"
+
+[[external_tasks]]
+external_id = "STEPS-rocket_bench_tui"
+title = "Completed 6 implementation steps"
+status = "complete"
+
+[[external_tasks]]
+external_id = "FEAT-0011"
+title = "Add ability to refresh TUI view and terminal buffer"
+status = "complete"
+
+[[external_tasks]]
+external_id = "FEAT-0012"
+title = 'Replace Vim in "view MD" action with alternate text editor (nano, micro, or scriptui)'
+status = "complete"
+
+[[external_tasks]]
+external_id = "FEAT-0013"
+title = "Add Settings menu option and modal, moving Theme selection inside Settings"
+status = "complete"
+
+[[external_tasks]]
+external_id = "FEAT-0014"
+title = "Relocate and reorganize TUI keybind bar across header, Snap Grid border, and clustered bottom bar"
+status = "complete"
+
+[[external_tasks]]
+external_id = "BUG-0086"
+title = "Connection routing and line intersections corrupt TUI canvas at all zoom scales"
+status = "complete"
+
+[[external_tasks]]
+external_id = "BUG-0087"
+title = "Keyboard Help modal formatting misaligned and corrupted by underlying canvas bleed-through"
+status = "complete"
+
+[[external_tasks]]
+external_id = "BUG-0088"
+title = "Help modal row 13 shifts 'q      Quit' 8 columns right across all widths"
+status = "pending"
+
+[[external_tasks]]
+external_id = "BUG-0089"
+title = "Header drops MODE early and truncates GAPS: N on narrow widths or medium/long project names"
+status = "pending"
+
+[[external_tasks]]
+external_id = "TASK-0169"
+title = "Add Help right-column alignment, <80 col layout, and long-project-name header tests in src/tui/ui.rs"
+status = "pending"

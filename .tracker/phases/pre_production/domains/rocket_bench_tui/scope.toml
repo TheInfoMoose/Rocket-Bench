@@ -11,42 +11,56 @@ description = "Interactive Amber-on-Black `ratatui` + `crossterm` TUI (`src/tui/
 [[items.bugs]]
 id = "BUG-0086"
 title = "Connection routing and line intersections corrupt TUI canvas at all zoom scales"
-status = "open"
+status = "closed"
 severity = "high"
 created_at = "2026-12-03T19:19:27Z"
 
 [[items.bugs]]
 id = "BUG-0087"
 title = "Keyboard Help modal formatting misaligned and corrupted by underlying canvas bleed-through"
-status = "open"
+status = "closed"
 severity = "high"
 created_at = "2026-12-03T19:19:35Z"
+
+[[items.bugs]]
+id = "BUG-0088"
+title = "Help modal row 13 shifts 'q      Quit' 8 columns right across all widths"
+status = "pending"
+severity = "medium"
+created_at = "2026-12-04T13:33:40Z"
+
+[[items.bugs]]
+id = "BUG-0089"
+title = "Header drops MODE early and truncates GAPS: N on narrow widths or medium/long project names"
+status = "pending"
+severity = "medium"
+created_at = "2026-12-04T13:33:41Z"
 
 [[items.features]]
 id = "FEAT-0011"
 title = "Add ability to refresh TUI view and terminal buffer"
-status = "open"
+status = "closed"
 severity = "medium"
 created_at = "2026-12-03T19:19:36Z"
 
 [[items.features]]
 id = "FEAT-0012"
 title = 'Replace Vim in "view MD" action with alternate text editor (nano, micro, or scriptui)'
-status = "open"
+status = "closed"
 severity = "medium"
 created_at = "2026-12-03T19:19:36Z"
 
 [[items.features]]
 id = "FEAT-0013"
 title = "Add Settings menu option and modal, moving Theme selection inside Settings"
-status = "open"
+status = "closed"
 severity = "medium"
 created_at = "2026-12-03T19:19:37Z"
 
 [[items.features]]
 id = "FEAT-0014"
 title = "Relocate and reorganize TUI keybind bar across header, Snap Grid border, and clustered bottom bar"
-status = "open"
+status = "closed"
 severity = "medium"
 created_at = "2026-12-03T19:19:38Z"
 
@@ -95,6 +109,13 @@ created_at = "2026-12-04T11:52:46Z"
 [[items.tasks]]
 id = "TASK-0168"
 title = "Update tests/regression.rs for relocated '? help' hint in STEP 31F"
-status = "pending"
+status = "closed"
 severity = "high"
 created_at = "2026-12-04T12:44:01Z"
+
+[[items.tasks]]
+id = "TASK-0169"
+title = "Add Help right-column alignment, <80 col layout, and long-project-name header tests in src/tui/ui.rs"
+status = "pending"
+severity = "low"
+created_at = "2026-12-04T13:33:42Z"

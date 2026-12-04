@@ -37,7 +37,7 @@ external_id = "FEAT-0006"
 
 [[external_tasks]]
 external_id = "STEPS-rocket_bench"
-title = "Completed 18 implementation steps"
+title = "Completed 19 implementation steps"
 status = "complete"
 
 [[external_tasks]]

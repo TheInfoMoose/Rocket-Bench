@@ -157,6 +157,24 @@ impl ThemeSwitcherForm {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SettingsItem {
+    Theme,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SettingsForm {
+    pub items: Vec<SettingsItem>,
+    pub selected_index: usize,
+    pub error: Option<String>,
+}
+
+impl SettingsForm {
+    pub fn selected_item(&self) -> Option<SettingsItem> {
+        self.items.get(self.selected_index).copied()
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ConfirmDeleteTarget {
     Component {
@@ -185,6 +203,7 @@ pub enum ModalState {
     EditComponent(EditComponentForm),
     EditConnection(EditConnectionForm),
     Help,
+    Settings(SettingsForm),
     ThemeSwitcher(ThemeSwitcherForm),
     ConfirmDelete(ConfirmDeleteForm),
 }
@@ -193,6 +212,7 @@ pub enum ModalState {
 pub enum ModalAction {
     None,
     Cancel,
+    OpenThemeSwitcher,
     CreateComponent {
         id: String,
         name: String,
@@ -341,6 +361,14 @@ impl ModalState {
         Self::Help
     }
 
+    pub fn settings() -> Self {
+        Self::Settings(SettingsForm {
+            items: vec![SettingsItem::Theme],
+            selected_index: 0,
+            error: None,
+        })
+    }
+
     pub fn theme_switcher(themes: Vec<String>, current_theme: &str) -> Self {
         let selected_index = themes.iter().position(|t| t == current_theme).unwrap_or(0);
         Self::ThemeSwitcher(ThemeSwitcherForm {
@@ -408,6 +436,7 @@ impl ModalState {
             Self::EditComponent(_) => "Edit Component",
             Self::EditConnection(_) => "Edit Connection",
             Self::Help => "Keyboard Help",
+            Self::Settings(_) => "Settings",
             Self::ThemeSwitcher(_) => "Switch Theme",
             Self::ConfirmDelete(form) => match form.target {
                 ConfirmDeleteTarget::Component { .. } => "Delete Component",
@@ -426,6 +455,7 @@ impl ModalState {
             Self::EditComponent(form) => handle_edit_component_key(form, key),
             Self::EditConnection(form) => handle_edit_connection_key(form, key),
             Self::Help => handle_help_key(key),
+            Self::Settings(form) => handle_settings_key(form, key),
             Self::ThemeSwitcher(form) => handle_theme_switcher_key(form, key),
             Self::ConfirmDelete(form) => handle_confirm_delete_key(form, key),
         }
@@ -670,6 +700,27 @@ fn handle_edit_connection_key(form: &mut EditConnectionForm, key: KeyEvent) -> M
 fn handle_help_key(key: KeyEvent) -> ModalAction {
     match key.code {
         KeyCode::Enter | KeyCode::Char('?') | KeyCode::Char('q') => ModalAction::Cancel,
+        _ => ModalAction::None,
+    }
+}
+
+fn handle_settings_key(form: &mut SettingsForm, key: KeyEvent) -> ModalAction {
+    match key.code {
+        KeyCode::Up | KeyCode::Char('k') => {
+            form.selected_index = cycle_prev(form.selected_index, form.items.len());
+            form.error = None;
+            ModalAction::None
+        }
+        KeyCode::Down | KeyCode::Char('j') => {
+            form.selected_index = cycle_next(form.selected_index, form.items.len());
+            form.error = None;
+            ModalAction::None
+        }
+        KeyCode::Enter => match form.selected_item() {
+            Some(SettingsItem::Theme) => ModalAction::OpenThemeSwitcher,
+            None => ModalAction::Cancel,
+        },
+        KeyCode::Char('q') => ModalAction::Cancel,
         _ => ModalAction::None,
     }
 }
@@ -1286,5 +1337,53 @@ mod tests {
                 add_sub_component: None,
             }
         );
+    }
+
+    #[test]
+    fn settings_modal_opens_with_s_and_transitions_to_theme_switcher() {
+        use std::path::PathBuf;
+
+        use crate::model::{GridConfig, Project, ProjectConfig};
+        use crate::theme::default_theme;
+        use crate::tui::app::{App, InputMode};
+
+        let mut modal = ModalState::settings();
+        assert_eq!(modal.title(), "Settings");
+        assert_eq!(modal.handle_key(key(KeyCode::Down)), ModalAction::None);
+        assert_eq!(modal.handle_key(key(KeyCode::Char('j'))), ModalAction::None);
+        assert_eq!(modal.handle_key(key(KeyCode::Up)), ModalAction::None);
+        assert_eq!(modal.handle_key(key(KeyCode::Char('k'))), ModalAction::None);
+        assert_eq!(
+            modal.handle_key(key(KeyCode::Enter)),
+            ModalAction::OpenThemeSwitcher
+        );
+        assert_eq!(
+            modal.handle_key(key(KeyCode::Char('q'))),
+            ModalAction::Cancel
+        );
+        assert_eq!(modal.handle_key(key(KeyCode::Esc)), ModalAction::Cancel);
+
+        let project = Project {
+            config: ProjectConfig {
+                name: "Example Project".to_string(),
+                description: "Settings modal test".to_string(),
+                theme: "crt_amber".to_string(),
+                active_adapters: Vec::new(),
+                grid: GridConfig::default(),
+                connections: Vec::new(),
+            },
+            components: Vec::new(),
+        };
+        let theme = default_theme().expect("default theme");
+        let mut app = App::new(PathBuf::from("/tmp/example-project"), project, theme);
+
+        assert_eq!(app.mode, InputMode::Navigate);
+        app.handle_key(key(KeyCode::Char('s')));
+        assert_eq!(app.mode, InputMode::Modal);
+        assert!(matches!(app.modal, Some(ModalState::Settings(_))));
+
+        app.handle_key(key(KeyCode::Enter));
+        assert_eq!(app.mode, InputMode::Modal);
+        assert!(matches!(app.modal, Some(ModalState::ThemeSwitcher(_))));
     }
 }

@@ -176,6 +176,15 @@ impl App {
                 self.mode = InputMode::Navigate;
                 self.status_message = "Mode: Navigate".to_string();
             }
+            ModalAction::OpenThemeSwitcher => {
+                let themes = crate::theme::list_available_themes(&self.theme_dirs);
+                self.modal = Some(ModalState::theme_switcher(
+                    themes,
+                    &self.project.config.theme,
+                ));
+                self.mode = InputMode::Modal;
+                self.status_message = "Switch Theme".to_string();
+            }
             ModalAction::CreateComponent {
                 id,
                 name,
@@ -1041,6 +1050,12 @@ impl App {
                 self.modal = Some(ModalState::help());
                 self.mode = InputMode::Modal;
                 self.status_message = "Keyboard Help".to_string();
+            }
+            KeyCode::Char('s') if self.mode == InputMode::Navigate => {
+                self.connect_source_id = None;
+                self.modal = Some(ModalState::settings());
+                self.mode = InputMode::Modal;
+                self.status_message = "Settings".to_string();
             }
             KeyCode::Char('t') if self.mode == InputMode::Navigate => {
                 self.connect_source_id = None;

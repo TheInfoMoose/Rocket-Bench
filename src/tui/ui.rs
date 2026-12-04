@@ -12,7 +12,7 @@ use crate::model::Project;
 use crate::theme::Theme;
 use crate::tui::app::{App, FocusColumn, ListFilter};
 use crate::tui::modal::{
-    edge_kind_label, edge_relationship_preview, ConfirmDeleteTarget, ModalState,
+    edge_kind_label, edge_relationship_preview, ConfirmDeleteTarget, ModalState, SettingsItem,
 };
 use crate::tui::style;
 
@@ -573,7 +573,6 @@ fn render_footer(frame: &mut Frame, area: Rect, app: &App) {
         &[("v", true), ("iew MD", false)],
         &[("r", true), ("/", false), ("S", true), (" sync", false)],
         &[("p", true), ("ush", false)],
-        &[("t", true), ("heme", false)],
     ];
 
     let max_width = usize::from(area.width);
@@ -948,6 +947,27 @@ fn render_modal(
             }
             None
         }
+        ModalState::Settings(form) => {
+            for (idx, item) in form.items.iter().enumerate() {
+                let is_selected = idx == form.selected_index;
+                let prefix = if is_selected { "  > " } else { "    " };
+                let label = match item {
+                    SettingsItem::Theme => {
+                        format!("Theme: {}", sanitize_display_text(current_theme))
+                    }
+                };
+                let row_style = if is_selected {
+                    style::selected_row_style(theme)
+                } else {
+                    base
+                };
+                lines.push(Line::from(Span::styled(
+                    format!("{prefix}{label}"),
+                    row_style,
+                )));
+            }
+            form.error.as_deref()
+        }
         ModalState::ThemeSwitcher(form) => {
             if form.themes.is_empty() {
                 lines.push(Line::from(Span::styled("  (no themes found)", muted)));
@@ -1043,6 +1063,7 @@ fn render_modal(
 
     let footer_hint = match modal {
         ModalState::Help => "[Esc/?/Enter/q] Close",
+        ModalState::Settings(_) => "  [↑/↓] Select  [Enter] Open  [Esc] Cancel",
         ModalState::ThemeSwitcher(_) => "  [↑/↓] Select  [Enter] Apply  [Esc] Cancel",
         ModalState::ConfirmDelete(form) => match &form.target {
             ConfirmDeleteTarget::Connection { candidates, .. } if candidates.len() > 1 => {
@@ -1303,7 +1324,7 @@ mod tests {
         assert!(base_text.contains("view MD"));
         assert!(base_text.contains("r/S sync"));
         assert!(base_text.contains("push"));
-        assert!(base_text.contains("theme"));
+        assert!(!base_text.contains("theme"));
         assert!(base_text.contains("? help"));
         assert!(!base_text.contains("[v] Edit MD"));
         assert!(!base_text.contains("[r/S] Sync"));
@@ -2258,5 +2279,45 @@ mod tests {
                 "underlying card {leaked_name} leaked into Help modal:\n{interior_text}"
             );
         }
+    }
+
+    #[test]
+    fn render_settings_modal_displays_theme_entry_and_footer_hint() {
+        let mut app = make_test_app();
+
+        // Base footer at 120x35 and 80x24 omits "theme"
+        let base_wide = render_to_string(&mut app);
+        assert!(!base_wide.contains("theme"));
+
+        let backend_base_80 = TestBackend::new(80, 24);
+        let mut terminal_base_80 = Terminal::new(backend_base_80).unwrap();
+        terminal_base_80
+            .draw(|frame| render(frame, &mut app))
+            .unwrap();
+        let buf_base_80 = terminal_base_80.backend().buffer();
+        let footer_y = buf_base_80.area.height - 1;
+        let base_footer_80: String = (0..buf_base_80.area.width)
+            .map(|x| buf_base_80[(x, footer_y)].symbol())
+            .collect();
+        assert!(!base_footer_80.contains("theme"));
+
+        // Settings modal at 80x24
+        app.modal = Some(ModalState::settings());
+        let backend = TestBackend::new(80, 24);
+        let mut terminal = Terminal::new(backend).unwrap();
+        terminal.draw(|frame| render(frame, &mut app)).unwrap();
+        let buffer = terminal.backend().buffer();
+        let mut text = String::new();
+        for y in 0..buffer.area.height {
+            for x in 0..buffer.area.width {
+                text.push_str(buffer[(x, y)].symbol());
+            }
+            text.push('\n');
+        }
+
+        assert!(text.contains("Settings"));
+        assert!(text.contains("Theme"));
+        assert!(text.contains("crt_amber"));
+        assert!(text.contains("[↑/↓] Select  [Enter] Open  [Esc] Cancel"));
     }
 }

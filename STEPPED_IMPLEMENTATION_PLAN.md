@@ -18,7 +18,7 @@
 - **Coder (`Neon Medium` for routine `/goal` steps, escalating to `Neon High` on `/boost` or Strike-1 retry; `Carbon` only when flagged complex/escalation)** executes one step inside `ALLOWED_FILES`. It never commits, never edits this plan or forbidden paths, and files bugs or scope lapses as **pending** Nebulous items.
 - **Two code-fault failures** on one step, or an unamendable scope lapse → the step is deferred (`phased:step_defer`: saves attempt patch, restores step files, parks the task). A step whose `PRE_GATE` fails is deferred without dispatching an agent. Deferrals exceeding `max(2, ⌈steps/3⌉)` stop the phase early.
 
-**Phase goal (Phase 30):** Replace the two unresolvable GitHub Actions commit SHAs in `.github/workflows/ci.yml` (`actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0`) and `.github/workflows/release.yml` (`actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0`) with GitHub-verified commit SHAs, and update `tests/ci_parity.rs` synthetic fixtures and workflow SHA parity assertions so live GitHub Actions `Security Audit & Script Checks` and `Release` (`publish`) resolve cleanly.
+**Phase goal (Phase 31):** Fix TUI canvas orthogonal connection routing (`BUG-0086`) and Keyboard Help modal layout/bleed-through (`BUG-0087`), add on-demand terminal buffer refresh (`FEAT-0011`), replace the default `vi` editor fallback with `nano` (`FEAT-0012`), add a `Settings` modal housing theme selection (`FEAT-0013`), and reorganize TUI keybind bars across the header, `Snap Grid` border, and clustered footer (`FEAT-0014`), while keeping `scripts/*` in `**Forbidden paths:**`.
 
 **Side findings, bugs and scope lapses** become **pending neb items**, reviewed once at phase end. Every Up Next row has a neb task (`source_ref` = `STEP <ID>`); commits start with `[<TASK-ID>](<scope>)`.
 
@@ -26,7 +26,12 @@
 
 | # | Step | Command | Scope | Target Files | Waits on |
 | :---: | :--- | :---: | :--- | :--- | :--- |
-| 1 | **STEP 30A** | `/goal` | ci | `.github/workflows/ci.yml`, `.github/workflows/release.yml`, `tests/ci_parity.rs` | — |
+| 1 | **STEP 31A** | `/boost` | canvas | `src/tui/canvas.rs` | — |
+| 2 | **STEP 31B** | `/goal` | ui | `src/tui/ui.rs` | — |
+| 3 | **STEP 31C** | `/goal` | tui | `src/tui/app/state.rs`, `src/tui/app/actions.rs`, `src/tui/terminal.rs` | — |
+| 4 | **STEP 31D** | `/goal` | editor | `src/tui/terminal.rs` | — |
+| 5 | **STEP 31E** | `/goal` | modal | `src/tui/modal.rs`, `src/tui/app/actions.rs`, `src/tui/ui.rs` | — |
+| 6 | **STEP 31F** | `/boost` | ui | `src/tui/ui.rs`, `src/tui/canvas.rs` | STEP 31B, STEP 31E |
 
 ### Completed
 
@@ -143,6 +148,7 @@
 | **STEP 28B** | Done (`32151b3`) | `/goal` | tests | `tests/ci_parity.rs` |
 | **STEP 29A** | Done (`e99320c`) | `/goal` | tests | `tests/ci_parity.rs` |
 | **STEP 29B** | Done (`dbb0ca3`) | `/goal` | tests | `tests/ci_parity.rs` |
+| **STEP 30A** | Done (`29849cf`) | `/goal` | ci | `.github/workflows/ci.yml`, `.github/workflows/release.yml`, `tests/ci_parity.rs` |
 
 ### Future phases
 
@@ -164,6 +170,7 @@
 - **Decisions (2026-12-02, Phase 28):** Keep `scripts/*` in `**Forbidden paths:**`. Schedule a 2-step Phase 28 (`STEP 28A`–`STEP 28B`) resolving both remaining pending Phase 27 review test-parity follow-ups (`BUG-0077`, `BUG-0078`) in `tests/ci_parity.rs` before pushing to GitHub Actions for live CI + Release verification.
 - **Decisions (2026-12-02, Phase 29):** Keep `scripts/*` in `**Forbidden paths:**`. Schedule a 2-step Phase 29 (`STEP 29A`–`STEP 29B`) resolving all 3 remaining pending Phase 28 review test-parity follow-ups (`BUG-0079`, `BUG-0081`, `BUG-0080`) in `tests/ci_parity.rs` before pushing Phases 27–29 to GitHub Actions for live CI + Release verification.
 - **Decisions (2026-12-03, Phase 30):** Keep `scripts/*` in `**Forbidden paths:**` and leave `BUG-0082`–`BUG-0085` parked in `backlog/docs`. Schedule a 1-step Phase 30 (`STEP 30A`) fixing the live GitHub Actions resolution failure in `Security Audit & Script Checks` (`actions/cache@d4323d4df104b026c6a166049fb557cb5d0bedfc` does not exist; pin GitHub-verified `v4.3.0` commit `0057852bfaa89a56745cba8c7296529d2fc39830`) and proactively fixing the same garbled-SHA defect found in `.github/workflows/release.yml` (`actions/download-artifact@fa0a91b85d4f404e4b4e05b3ab75d946bc9376a8` does not exist; pin GitHub-verified `v4.3.0` commit `d3f86a106a0bac45b974a628896c90dbdf5c8093`), plus updating `tests/ci_parity.rs` fixtures and SHA parity assertions.
+- **Decisions (2026-12-04, Phase 31):** Keep `scripts/*` in `**Forbidden paths:**` and leave `BUG-0082`–`BUG-0085` parked in `backlog/docs`. Schedule a 6-step Phase 31 (`STEP 31A`–`STEP 31F`) resolving all 6 `rocket_bench_tui` items (`BUG-0086`, `BUG-0087`, `FEAT-0011`–`FEAT-0014`): card-avoiding orthogonal canvas routing across all zoom scales, Help modal alignment and opaque bleed-through fix, `Ctrl+L`/`F5` terminal buffer refresh, `nano` default editor fallback replacing `vi`, `s` `Settings` modal housing Theme selection (keeping `t` as secondary shortcut), and header/`Snap Grid`-border/clustered-footer keybind reorganization.
 
 #### Phase 18: TUI, Canvas & Responsiveness Fixes (Done)
 - **Goal:** Fix Phase 17 follow-up bugs (`BUG-0054`–`BUG-0056`), fix all TUI, canvas, and terminal bugs (`BUG-0024`–`BUG-0032`, `BUG-0040`–`BUG-0043`), and eliminate UI-thread blocking and idle redraw/allocation overhead (`TASK-0074`, `TASK-0075`, `TASK-0077`).
@@ -226,11 +233,16 @@
 - **Done looks like:** `assert_security_audit_workflow_invariants` accepts valid outer-YAML-quoted `if:` cache-hit guards while still rejecting nested-quote GitHub Actions string literals (`BUG-0079`), parses column-4-aligned YAML sequence items (`    - ...`) under `    steps:` without dropping steps or bypassing `Swatinem/rust-cache` / `permissions:` checks (`BUG-0081`), and rejects shell failure suppression/chaining (`|| true`, `; true`, `| ...`, `&`, etc.), extra/ignoring flags, multi-line `run:` error masking (`set +e`, trailing `exit 0`), `shell:` overrides, and job-/step-level `continue-on-error:` (`BUG-0080`) — all covered by positive and negative tests.
 - **Steps:** `STEP 29A`–`STEP 29B` (completed).
 
-#### Phase 30: Verified GitHub Actions Commit SHAs for CI & Release Workflows (Active)
+#### Phase 30: Verified GitHub Actions Commit SHAs for CI & Release Workflows (Done)
 - **Goal:** Replace the unresolvable `actions/cache` SHA in `.github/workflows/ci.yml` and the unresolvable `actions/download-artifact` SHA in `.github/workflows/release.yml` with GitHub-verified `v4.3.0` commit SHAs, and update `tests/ci_parity.rs` synthetic fixtures and workflow SHA parity assertions with `scripts/*` kept in `**Forbidden paths:**` and `BUG-0082`–`BUG-0085` parked in `backlog/docs`.
 - **Done looks like:** `.github/workflows/ci.yml` pins `actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0`, `.github/workflows/release.yml` pins `actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0`, all synthetic `actions/cache` fixtures in `tests/ci_parity.rs` use the verified SHA, a dedicated parity test locks in both verified SHAs on non-comment `uses:` lines, and `cargo fmt`/`clippy`/`test` pass cleanly.
-- **Steps:** `STEP 30A` (see `### Up Next` and `## Phase 30 Step Blocks`).
+- **Steps:** `STEP 30A` (completed).
 - **Non-Neon `[USER]` post-phase actions:** Push Phase 30 to `TheInfoMoose/Rocket-Bench` and verify live GitHub Actions `CI` (all 3 OS runners + `Security Audit & Script Checks` + `Linux Git Build & Install`) and `Release` (`workflow_dispatch`) pass green.
+
+#### Phase 31: TUI Canvas Routing, Help Modal, Refresh, Editor Fallback, Settings & Keybind Layout (Active)
+- **Goal:** Resolve `BUG-0086`, `BUG-0087`, and `FEAT-0011`–`FEAT-0014` in `rocket_bench_tui` (`src/tui/`), with `scripts/*` kept in `**Forbidden paths:**` and `BUG-0082`–`BUG-0085` parked in `backlog/docs`.
+- **Done looks like:** Orthogonal connection lines and labels never cut through component cards or corrupt intersections across `Expanded`, `Normal`, and `Compact` zoom scales; the Keyboard Help modal is cleanly aligned with right-border breathing room and zero canvas bleed-through; `Ctrl+L`/`F5` forces a full terminal buffer clear and redraw; `view MD` defaults to `nano` when `$EDITOR` is unset; `s` opens a `Settings` modal housing Theme selection (with `t` retained as a secondary shortcut); and keybind hints are organized into a right-aligned top bar (`settings`, `? help`), right-aligned `ROCKET BENCH` bar (`r/S sync`, `push`), `Snap Grid` border (`+/- zoom`, `filter`), and clustered bottom bar (`Tab focus` on left, card/edge actions clustered in middle, `quit` right-aligned).
+- **Steps:** `STEP 31A`–`STEP 31F` (see `### Up Next` and `## Phase 31 Step Blocks`).
 
 _Note (`TASK-0060`): the 117-column footer layout is accepted as-is because it keeps `? help` and `q quit` visible at 80 columns._
 
@@ -6797,6 +6809,313 @@ Tests:
 
 [POST_GATE]
 cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && grep -qE 'uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4\.3\.0' .github/workflows/ci.yml && grep -qE 'uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4\.3\.0' .github/workflows/release.yml && grep -qE 'fn ci_parity_workflows_pin_verified_cache_and_download_artifact_shas\b' tests/ci_parity.rs
+
+[HALT_INVARIANT]
+Halt immediately after POST_GATE exits 0 and report verification status.
+```
+
+
+## Phase 31 Step Blocks
+
+### STEP 31A: Fix TUI Canvas Orthogonal Connection Routing & Card Avoidance (`BUG-0086`)
+
+* **Recommended Command:** `/boost`
+
+```text
+[STEP_ID]
+STEP 31A: Update `src/tui/canvas.rs` so orthogonal connection routing and intersection merging avoid all visible component cards across `Expanded`, `Normal`, and `Compact` zoom scales (`BUG-0086`).
+
+[SCOPE_LOCK]
+ALLOWED_FILES:
+  - src/tui/canvas.rs
+READ_ONLY_REFS:
+  - src/tui/canvas.rs:258-316 (corridor_mask, mask_to_corridor_glyph, merge_corridor_glyph)
+  - src/tui/canvas.rs:317-536 (route_orthogonal_edge)
+  - src/tui/canvas.rs:759-960 (render_canvas_with_cache)
+FORBIDDEN_SCOPE:
+  - Any file not listed in ALLOWED_FILES, including src/tui/ui.rs, src/tui/app/*, scripts/*, and STEPPED_IMPLEMENTATION_PLAN.md.
+
+[PRE_GATE]
+true
+
+[MUTATION_SPEC]
+Advances: BUG-0086
+Goal: Orthogonal connection lines, arrowheads, and line intersections route through inter-card corridors and never cut through intermediate component card borders or interiors across `Expanded`, `Normal`, and `Compact` zoom scales.
+
+Contract & Behavior:
+  1. `src/tui/canvas.rs` (`route_orthogonal_edge_avoiding` or obstacle-aware routing used by `render_canvas_with_cache`):
+     - Keep `pub fn route_orthogonal_edge(from_rect: Rect, to_rect: Rect, label: Option<&str>, bounds: Rect) -> RoutedEdge` intact with its existing signature for direct callers/tests.
+     - Add an obstacle-aware routing path used by `render_canvas_with_cache` that receives all `visible_cards` (`&[(usize, Rect)]`) as obstacles.
+     - Every routed segment cell `(x, y, ch)` must lie strictly within `bounds` (`inner`) and must NOT lie inside `from_rect`, `to_rect`, or any other visible card `Rect` (neither border nor interior).
+     - When a direct 1-bend/2-bend orthogonal path between `from_rect` and `to_rect` would cross another visible card, route around obstacle cards through open corridor rows/columns (e.g., orthogonal BFS/A* or corridor detour within `bounds`) while preserving clean box-drawing corner/junction glyphs (`─`, `│`, `┌`, `┐`, `└`, `┘`, `├`, `┤`, `┬`, `┴`, `┼`) and terminal arrowheads (`▶`, `◀`, `▼`, `▲`).
+     - In `render_canvas_with_cache`, never overwrite any card cell or card border cell with corridor segments or edge labels, and ensure `merge_corridor_glyph` preserves existing arrowheads when crossed by another segment.
+     - Works cleanly at all three `ZoomLevel`s (`Expanded`, `Normal`, `Compact`).
+
+Must still work:
+  - All existing `src/tui/canvas.rs` unit tests for `route_orthogonal_edge`, `merge_corridor_glyph`, and `render_canvas` continue to pass unchanged.
+  - Overlapping or touching cards still return empty segments without panicking or integer underflow/overflow.
+
+Drops: none
+
+Tests:
+  - `canvas_routing_avoids_intermediate_cards_across_all_zoom_levels`: renders/routes an edge between two non-adjacent cards with an intermediate obstacle card directly between them under `Expanded`, `Normal`, and `Compact` zoom -> asserts no routed segment cell or rendered edge glyph/label overlaps any card `Rect` (border or interior) and the target card receives its terminal arrowhead.
+
+[POST_GATE]
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && grep -qE 'fn canvas_routing_avoids_intermediate_cards_across_all_zoom_levels\b' src/tui/canvas.rs
+
+[HALT_INVARIANT]
+Halt immediately after POST_GATE exits 0 and report verification status.
+```
+
+### STEP 31B: Fix Keyboard Help Modal Layout, Padding & Canvas Bleed-Through (`BUG-0087`)
+
+* **Recommended Command:** `/goal`
+
+```text
+[STEP_ID]
+STEP 31B: Fix Keyboard Help modal column alignment, right-border padding, footer hint alignment, and opaque canvas bleed-through prevention in `src/tui/ui.rs` (`BUG-0087`).
+
+[SCOPE_LOCK]
+ALLOWED_FILES:
+  - src/tui/ui.rs
+READ_ONLY_REFS:
+  - src/tui/ui.rs:844-950 (ModalState::Help rendering)
+  - src/tui/ui.rs:1044-1098 (footer_hint, popup_area, Clear, render_widget)
+FORBIDDEN_SCOPE:
+  - Any file not listed in ALLOWED_FILES, including src/tui/canvas.rs, src/tui/modal.rs, scripts/*, and STEPPED_IMPLEMENTATION_PLAN.md.
+
+[PRE_GATE]
+true
+
+[MUTATION_SPEC]
+Advances: BUG-0087
+Goal: Opening `?` (`Keyboard Help`) displays cleanly aligned left/right columns with at least 1 cell of right-side inner padding before the right border, a cleanly aligned `[Esc/?/Enter/q] Close` footer, and zero underlying canvas card/connection bleed-through.
+
+Contract & Behavior:
+  1. `src/tui/ui.rs` (`render_modal` for `ModalState::Help` and modal overlay clearing):
+     - Pad/format `ModalState::Help` two-column rows so the widest right-column description (e.g. `r / S  Pull status from active adapters`) has at least 1 trailing space before the right modal border at `>= 80` columns, and remains non-wrapping at `< 80` columns (`68x24`, `79x24`).
+     - Align the `Help` footer hint (`[Esc/?/Enter/q] Close`) cleanly within the modal (matching modal left margin or centered cleanly without awkward raggedness).
+     - Before rendering `content`, explicitly fill/clear every cell in `popup_area` with `Clear` AND an opaque `Block::default().style(base)` (spaces with `base` fg/bg) so no underlying Snap Grid card borders, text, connection lines, or arrowheads can bleed through any cell of the modal interior or border.
+
+Must still work:
+  - All existing `src/tui/ui.rs` tests (`render_help_and_theme_switcher_modals_display_entries_and_footer_hints`, `render_help_modal_fits_80x24_without_wrapping_or_footer_clipping`, `render_help_modal_shows_close_hint_at_68_and_79_cols`, `render_help_modal_clarifies_connect_dependency_direction`) continue to pass.
+
+Drops: none
+
+Tests:
+  - `render_help_modal_blocks_canvas_bleed_through_and_keeps_right_padding`: renders a canvas containing cards and vertical/horizontal connections/arrowheads underneath `ModalState::Help` at `80x24` -> asserts every cell inside `popup_area` has the modal's `base` background/foreground without any box-drawing/arrowhead/card characters from the underlying canvas leaking through, and every help row leaves at least 1 blank space before the right border.
+
+[POST_GATE]
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && grep -qE 'fn render_help_modal_blocks_canvas_bleed_through_and_keeps_right_padding\b' src/tui/ui.rs
+
+[HALT_INVARIANT]
+Halt immediately after POST_GATE exits 0 and report verification status.
+```
+
+### STEP 31C: Add Full TUI View & Terminal Buffer Refresh (`FEAT-0011`)
+
+* **Recommended Command:** `/goal`
+
+```text
+[STEP_ID]
+STEP 31C: Add `pending_terminal_clear` state, `Ctrl+L` / `F5` keybindings, and full `terminal.clear()` + redraw handling across `src/tui/app/state.rs`, `src/tui/app/actions.rs`, and `src/tui/terminal.rs` (`FEAT-0011`).
+
+[SCOPE_LOCK]
+ALLOWED_FILES:
+  - src/tui/app/state.rs
+  - src/tui/app/actions.rs
+  - src/tui/terminal.rs
+READ_ONLY_REFS:
+  - src/tui/app/actions.rs:825-1060 (handle_key)
+  - src/tui/terminal.rs:479-525 (run_event_loop)
+FORBIDDEN_SCOPE:
+  - Any file not listed in ALLOWED_FILES, including src/tui/ui.rs, src/tui/canvas.rs, scripts/*, and STEPPED_IMPLEMENTATION_PLAN.md.
+
+[PRE_GATE]
+true
+
+[MUTATION_SPEC]
+Advances: FEAT-0011
+Goal: Pressing `Ctrl+L` or `F5` in `Navigate` mode clears the terminal buffer and forces a full TUI redraw so users can recover on demand from visual artifacts or resize residue.
+
+Contract & Behavior:
+  1. `src/tui/app/state.rs` (`App`):
+     - Add `pub pending_terminal_clear: bool` (initialized to `false` in `App::new`).
+  2. `src/tui/app/actions.rs` (`handle_key`):
+     - On `Ctrl+L` (`KeyCode::Char('l')` with `KeyModifiers::CONTROL`) or `KeyCode::F(5)` when `self.mode != InputMode::Modal`, set `self.pending_terminal_clear = true`, set `self.status_message = "View refreshed".to_string()`, and return `true` (dirty).
+  3. `src/tui/terminal.rs` (`run_event_loop` / helper):
+     - Extract or run a testable helper `process_pending_terminal_clear(terminal: &mut Terminal<B>, app: &mut App) -> RbResult<bool>` (generic over `ratatui::backend::Backend`) that, when `app.pending_terminal_clear` is `true`, resets `app.pending_terminal_clear = false`, calls `terminal.clear()`, and returns `Ok(true)` so `run_event_loop` performs a full `terminal.draw(...)`.
+
+Must still work:
+  - Normal `l` (without `Ctrl`) in `Navigate` mode still moves right (`handle_direction_key(Direction::Right)`).
+  - `Ctrl+C` still force-quits, and modal text input still receives keys when `self.mode == InputMode::Modal`.
+
+Drops: none
+
+Tests:
+  - `refresh_view_keybind_sets_pending_clear_and_clears_terminal`: sends `Ctrl+L` and `F5` to `App::handle_key` -> asserts `app.pending_terminal_clear == true` and `app.status_message == "View refreshed"`; runs `process_pending_terminal_clear` against a `TestBackend` terminal -> resets `app.pending_terminal_clear` to `false` and clears the terminal buffer cleanly.
+
+[POST_GATE]
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && grep -qE 'pending_terminal_clear' src/tui/app/state.rs && grep -qE 'fn refresh_view_keybind_sets_pending_clear_and_clears_terminal\b' src/tui/terminal.rs
+
+[HALT_INVARIANT]
+Halt immediately after POST_GATE exits 0 and report verification status.
+```
+
+### STEP 31D: Replace `vi` Default Editor Fallback with `nano` (`FEAT-0012`)
+
+* **Recommended Command:** `/goal`
+
+```text
+[STEP_ID]
+STEP 31D: Update `parse_editor_command` in `src/tui/terminal.rs` to fall back to `nano` instead of `vi` when `$EDITOR` is unset, blank, or has unclosed quotes (`FEAT-0012`).
+
+[SCOPE_LOCK]
+ALLOWED_FILES:
+  - src/tui/terminal.rs
+READ_ONLY_REFS:
+  - src/tui/terminal.rs:99-222 (parse_editor_command, suspend_for_editor)
+  - src/tui/terminal.rs:603-675 (parse_editor_command unit tests)
+FORBIDDEN_SCOPE:
+  - Any file not listed in ALLOWED_FILES, including src/tui/app/*, src/tui/ui.rs, scripts/*, and STEPPED_IMPLEMENTATION_PLAN.md.
+
+[PRE_GATE]
+true
+
+[MUTATION_SPEC]
+Advances: FEAT-0012
+Goal: The `view MD` (`v`) action launches `nano` instead of `vi` whenever `$EDITOR` is unset, empty, whitespace-only, or contains unclosed quotes.
+
+Contract & Behavior:
+  1. `src/tui/terminal.rs` (`parse_editor_command`):
+     - Change all fallback returns (`None`, empty/whitespace, unclosed quote) from `("vi".to_string(), Vec::new())` to `("nano".to_string(), Vec::new())`.
+     - Continue honoring explicit `$EDITOR` values (including quoted paths with spaces and extra flags).
+  2. `src/tui/terminal.rs` (unit tests):
+     - Update `parse_editor_command` unit tests to assert `"nano"` instead of `"vi"` for `None`, `""`, whitespace, and unclosed-quote inputs.
+
+Must still work:
+  - Explicit `$EDITOR` commands (`"code --wait"`, `"  nvim   -u  NONE  "`, quoted paths with spaces) parse identically.
+  - `suspend_for_editor` terminal restore/re-enter alternate screen sequence remains intact.
+
+Drops: "vi" is no longer used as the default fallback editor when $EDITOR is unset or invalid.
+
+Tests:
+  - `parse_editor_command_splits_args_and_falls_back_to_nano`: verifies `"code --wait"` and `"  nvim   -u  NONE  "` still parse as before, while `None`, `Some("")`, and `Some("   \t\n ")` return `("nano", [])`.
+  - `parse_editor_command_handles_unclosed_quotes_and_defaults`: verifies unclosed quote strings fall back to `("nano", [])`.
+
+[POST_GATE]
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && grep -qE 'fn parse_editor_command_splits_args_and_falls_back_to_nano\b' src/tui/terminal.rs
+
+[HALT_INVARIANT]
+Halt immediately after POST_GATE exits 0 and report verification status.
+```
+
+### STEP 31E: Add `Settings` Menu Option & Modal Housing Theme Selection (`FEAT-0013`)
+
+* **Recommended Command:** `/goal`
+
+```text
+[STEP_ID]
+STEP 31E: Add `ModalState::Settings` (`s` keybind) housing `Theme` selection and extensible settings rows across `src/tui/modal.rs`, `src/tui/app/actions.rs`, and `src/tui/ui.rs` (`FEAT-0013`).
+
+[SCOPE_LOCK]
+ALLOWED_FILES:
+  - src/tui/modal.rs
+  - src/tui/app/actions.rs
+  - src/tui/ui.rs
+READ_ONLY_REFS:
+  - src/tui/modal.rs:148-200 (ThemeSwitcherForm, ModalState)
+  - src/tui/app/actions.rs:580-630 (ThemeSwitcher action handling)
+  - src/tui/ui.rs:951-975 (ThemeSwitcher rendering)
+  - src/tui/app/mod.rs:930-960 (existing 't' ThemeSwitcher test)
+FORBIDDEN_SCOPE:
+  - Any file not listed in ALLOWED_FILES, including src/tui/canvas.rs, src/tui/app/state.rs, scripts/*, and STEPPED_IMPLEMENTATION_PLAN.md.
+
+[PRE_GATE]
+true
+
+[MUTATION_SPEC]
+Advances: FEAT-0013
+Goal: Users can press `s` in `Navigate` mode to open a `Settings` modal that lists configurable preferences starting with `Theme` (showing the active theme and opening `ThemeSwitcher` on `Enter`), while removing `t theme` from the bottom keybind bar.
+
+Contract & Behavior:
+  1. `src/tui/modal.rs`:
+     - Add `SettingsForm` (holding `pub selected_index: usize`, `pub error: Option<String>`, and extensible settings items starting with `SettingsItem::Theme`) and `ModalState::Settings(SettingsForm)` with `ModalState::settings()` constructor and `ModalAction::OpenThemeSwitcher` (or `ActivateSetting(SettingsItem)`).
+     - Handle `Up`/`Down`/`k`/`j` selection, `Enter` to activate the selected setting, and `Esc`/`q` to cancel in `ModalState::Settings`; `modal.title()` returns `"Settings"`.
+  2. `src/tui/app/actions.rs`:
+     - Bind `KeyCode::Char('s')` in `InputMode::Navigate` to open `ModalState::settings()` (`self.mode = InputMode::Modal`).
+     - Handle `ModalAction::OpenThemeSwitcher` by transitioning `self.modal` to `Some(ModalState::theme_switcher(themes, &self.project.config.theme))`.
+     - Retain `KeyCode::Char('t')` in `InputMode::Navigate` as a direct secondary shortcut to `ThemeSwitcher` so existing callers/tests remain compatible.
+  3. `src/tui/ui.rs`:
+     - Render `ModalState::Settings(form)` showing `"  > Theme: <current_theme>"` (or highlighted selected row) with footer hint `"  [↑/↓] Select  [Enter] Open  [Esc] Cancel"`.
+     - Remove `("t", true), ("heme", false)` from `render_footer` (and update `render_help_and_theme_switcher_modals_display_entries_and_footer_hints` if it asserted `"theme"` in the base footer).
+
+Must still work:
+  - `ModalState::ThemeSwitcher` selection, error handling on broken RON, and `.rocket/project.toml` persistence continue to work identically.
+  - Existing `'t'` keybind test in `src/tui/app/mod.rs` continues to pass.
+
+Drops: "theme" is removed from the bottom keybind bar (moved into Settings).
+
+Tests:
+  - `settings_modal_opens_with_s_and_transitions_to_theme_switcher`: presses `s` in `Navigate` mode -> opens `ModalState::Settings`, presses `Enter` -> transitions to `ModalState::ThemeSwitcher`.
+  - `render_settings_modal_displays_theme_entry_and_footer_hint`: renders `ModalState::settings()` at `80x24` -> asserts `"Settings"`, `"Theme"`, current theme name, and `"[↑/↓] Select  [Enter] Open  [Esc] Cancel"` appear and `"theme"` is absent from the base footer.
+
+[POST_GATE]
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && grep -qE 'fn settings_modal_opens_with_s_and_transitions_to_theme_switcher\b' src/tui/modal.rs && grep -qE 'fn render_settings_modal_displays_theme_entry_and_footer_hint\b' src/tui/ui.rs
+
+[HALT_INVARIANT]
+Halt immediately after POST_GATE exits 0 and report verification status.
+```
+
+### STEP 31F: Reorganize TUI Keybind Bars Across Header, `Snap Grid` Border & Clustered Footer (`FEAT-0014`)
+
+* **Recommended Command:** `/boost`
+
+```text
+[STEP_ID]
+STEP 31F: Reorganize TUI keybind hints across a new right-aligned top utility bar (`settings`, `? help`), right-aligned `ROCKET BENCH` header (`r/S sync`, `push`), `Snap Grid` border (`+/- zoom`, `filter`), and clustered bottom bar (`Tab focus` left, card/edge actions clustered center, `quit` right-aligned) in `src/tui/ui.rs` and `src/tui/canvas.rs` (`FEAT-0014`).
+
+[SCOPE_LOCK]
+ALLOWED_FILES:
+  - src/tui/ui.rs
+  - src/tui/canvas.rs
+READ_ONLY_REFS:
+  - src/tui/ui.rs:50-181 (render, render_header)
+  - src/tui/ui.rs:553-612 (render_footer)
+  - src/tui/ui.rs:1330-1385 (footer layout tests)
+  - src/tui/canvas.rs:759-785 (Snap Grid Block title)
+FORBIDDEN_SCOPE:
+  - Any file not listed in ALLOWED_FILES, including src/tui/app/*, src/tui/modal.rs, scripts/*, and STEPPED_IMPLEMENTATION_PLAN.md.
+
+[PRE_GATE]
+grep -qE 'fn render_help_modal_blocks_canvas_bleed_through_and_keeps_right_padding\b' src/tui/ui.rs && grep -qE 'fn render_settings_modal_displays_theme_entry_and_footer_hint\b' src/tui/ui.rs
+
+[MUTATION_SPEC]
+Advances: FEAT-0014
+Goal: The TUI displays a clean, domain-clustered keybind layout across four regions: top-right utility bar (`settings`, `? help`), `ROCKET BENCH` top bar (`r/S sync`, `push` right-aligned), `Snap Grid` panel border (`+/- zoom`, `filter`), and bottom bar (`Tab focus` left, component card + connection actions clustered in the middle, `quit` right-aligned).
+
+Contract & Behavior:
+  1. `src/tui/ui.rs` (`render`, `render_header`, `render_footer`):
+     - Split the top area to include a 1-row right-aligned utility line above the `ROCKET BENCH :: ...` header bar displaying `settings` (`s` mnemonic) and `? help` (`?` mnemonic).
+     - In `render_header`, right-align `r/S sync` and `push` on the right side of the `ROCKET BENCH :: <name> | MODE: ... | GAPS: ... | <status>` bar (without truncating `ROCKET BENCH :: <name>` or `GAPS: <n>` at `>= 80` columns).
+     - In `render_footer`, keep `Tab focus` on the left, cluster component card actions (`new`, `edit`, `view MD`, `move`) followed by connection/hierarchy actions (`conn`, `add sub`, `Edit edge`) in the middle (`new   edit   view MD   move  conn   add sub   Edit edge`, fitting gracefully at 80+ cols), and right-align `quit` (`[q] quit` or bold underlined `quit`) at the far right edge of the bottom bar.
+     - Update `ModalState::Help` (`STEP 31B`) if needed so `s` (`Settings`) and `Ctrl+L / F5` (`Refresh view`) are documented in the Help modal.
+  2. `src/tui/canvas.rs` (`render_canvas_with_cache`):
+     - Include `+/- zoom` and `filter` hints on the `Snap Grid` panel border line (e.g., top-right title or bottom border title on the `Snap Grid` `Block`), keeping `Snap Grid (CxR) [Zoom]` clearly visible.
+  3. `src/tui/ui.rs` (tests):
+     - Update `render_footer_uses_real_case_underlined_mnemonics_and_fits_80_cols` (and add layout tests) to verify the relocated hints in their new regions at both `80x24` and `120x30` without `[` / `]` clutter on mnemonic items where applicable and with `quit` right-aligned on the bottom row.
+
+Must still work:
+  - 3-column layout (`Component List`, `Snap Grid`, `Detail Panel`) proportions and minimum widths remain usable at `80x24`.
+  - All existing `src/tui/ui.rs` and `src/tui/canvas.rs` tests continue to pass.
+
+Drops: "settings", "? help", "r/S sync", "push", "+/- zoom", and "filter" are removed from the bottom keybind bar (relocated to the top header field, top bar, and Snap Grid border).
+
+Tests:
+  - `render_reorganized_keybind_bars_across_header_canvas_and_footer`: renders `App` at `80x24` and `120x30` -> asserts `settings` and `? help` appear right-aligned in the top utility row, `r/S sync` and `push` appear right-aligned in the `ROCKET BENCH` header row, `+/- zoom` and `filter` appear on the `Snap Grid` border, and the bottom bar has `Tab focus` on the left, clustered card/edge actions in the middle, and `quit` at the far right.
+
+[POST_GATE]
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && grep -qE 'fn render_reorganized_keybind_bars_across_header_canvas_and_footer\b' src/tui/ui.rs
 
 [HALT_INVARIANT]
 Halt immediately after POST_GATE exits 0 and report verification status.

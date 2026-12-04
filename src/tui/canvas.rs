@@ -1,4 +1,5 @@
-use std::collections::{HashMap, HashSet};
+use std::cmp::Reverse;
+use std::collections::{BinaryHeap, HashMap, HashSet};
 
 use ratatui::layout::Rect;
 use ratatui::style::{Modifier, Style};
@@ -314,20 +315,83 @@ fn merge_corridor_glyph(existing: char, incoming: char) -> char {
     incoming
 }
 
-pub fn route_orthogonal_edge(
-    from_rect: Rect,
-    to_rect: Rect,
-    label: Option<&str>,
-    bounds: Rect,
-) -> RoutedEdge {
-    if from_rect.width == 0 || from_rect.height == 0 || to_rect.width == 0 || to_rect.height == 0 {
-        return RoutedEdge {
-            segments: Vec::new(),
-            label_pos: None,
-            label: None,
-        };
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum RouteDir {
+    Up = 0,
+    Down = 1,
+    Left = 2,
+    Right = 3,
+}
+
+impl RouteDir {
+    const ALL: [Self; 4] = [Self::Up, Self::Down, Self::Left, Self::Right];
+
+    fn idx(self) -> usize {
+        self as usize
     }
 
+    fn from_idx(idx: usize) -> Option<Self> {
+        match idx {
+            0 => Some(Self::Up),
+            1 => Some(Self::Down),
+            2 => Some(Self::Left),
+            3 => Some(Self::Right),
+            _ => None,
+        }
+    }
+
+    fn opposite(self) -> Self {
+        match self {
+            Self::Up => Self::Down,
+            Self::Down => Self::Up,
+            Self::Left => Self::Right,
+            Self::Right => Self::Left,
+        }
+    }
+
+    fn mask(self) -> u8 {
+        match self {
+            Self::Up => 0b0001,
+            Self::Down => 0b0010,
+            Self::Left => 0b0100,
+            Self::Right => 0b1000,
+        }
+    }
+
+    fn step(self, x: u16, y: u16) -> Option<(u16, u16)> {
+        match self {
+            Self::Up => y.checked_sub(1).map(|ny| (x, ny)),
+            Self::Down => y.checked_add(1).map(|ny| (x, ny)),
+            Self::Left => x.checked_sub(1).map(|nx| (nx, y)),
+            Self::Right => x.checked_add(1).map(|nx| (nx, y)),
+        }
+    }
+}
+
+fn direction_between(from: (u16, u16), to: (u16, u16)) -> Option<RouteDir> {
+    if to.0 == from.0 && to.1 < from.1 {
+        Some(RouteDir::Up)
+    } else if to.0 == from.0 && to.1 > from.1 {
+        Some(RouteDir::Down)
+    } else if to.1 == from.1 && to.0 < from.0 {
+        Some(RouteDir::Left)
+    } else if to.1 == from.1 && to.0 > from.0 {
+        Some(RouteDir::Right)
+    } else {
+        None
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+struct EdgeEndpoints {
+    start: (u16, u16),
+    end: (u16, u16),
+    primary_dir: RouteDir,
+    arrow: char,
+    horizontal_first: bool,
+}
+
+fn primary_edge_endpoints(from_rect: Rect, to_rect: Rect) -> Option<EdgeEndpoints> {
     let from_a = card_anchor_points(from_rect);
     let to_a = card_anchor_points(to_rect);
 
@@ -336,54 +400,49 @@ pub fn route_orthogonal_edge(
     let from_bottom = from_rect.y.saturating_add(from_rect.height);
     let to_bottom = to_rect.y.saturating_add(to_rect.height);
 
-    let (start, end, arrow, horizontal_first) = if to_rect.x > from_right {
-        (
-            (from_a.right.0.saturating_add(1), from_a.right.1),
-            (to_a.left.0.saturating_sub(1), to_a.left.1),
-            '▶',
-            true,
-        )
+    if to_rect.x > from_right {
+        Some(EdgeEndpoints {
+            start: (from_a.right.0.saturating_add(1), from_a.right.1),
+            end: (to_a.left.0.saturating_sub(1), to_a.left.1),
+            primary_dir: RouteDir::Right,
+            arrow: '▶',
+            horizontal_first: true,
+        })
     } else if from_rect.x > to_right {
-        (
-            (from_a.left.0.saturating_sub(1), from_a.left.1),
-            (to_a.right.0.saturating_add(1), to_a.right.1),
-            '◀',
-            true,
-        )
+        Some(EdgeEndpoints {
+            start: (from_a.left.0.saturating_sub(1), from_a.left.1),
+            end: (to_a.right.0.saturating_add(1), to_a.right.1),
+            primary_dir: RouteDir::Left,
+            arrow: '◀',
+            horizontal_first: true,
+        })
     } else if to_rect.y > from_bottom {
-        (
-            (from_a.bottom.0, from_a.bottom.1.saturating_add(1)),
-            (to_a.top.0, to_a.top.1.saturating_sub(1)),
-            '▼',
-            false,
-        )
+        Some(EdgeEndpoints {
+            start: (from_a.bottom.0, from_a.bottom.1.saturating_add(1)),
+            end: (to_a.top.0, to_a.top.1.saturating_sub(1)),
+            primary_dir: RouteDir::Down,
+            arrow: '▼',
+            horizontal_first: false,
+        })
     } else if from_rect.y > to_bottom {
-        (
-            (from_a.top.0, from_a.top.1.saturating_sub(1)),
-            (to_a.bottom.0, to_a.bottom.1.saturating_add(1)),
-            '▲',
-            false,
-        )
+        Some(EdgeEndpoints {
+            start: (from_a.top.0, from_a.top.1.saturating_sub(1)),
+            end: (to_a.bottom.0, to_a.bottom.1.saturating_add(1)),
+            primary_dir: RouteDir::Up,
+            arrow: '▲',
+            horizontal_first: false,
+        })
     } else {
-        return RoutedEdge {
-            segments: Vec::new(),
-            label_pos: None,
-            label: None,
-        };
-    };
-
-    if in_bounds(start.0, start.1, from_rect)
-        || in_bounds(start.0, start.1, to_rect)
-        || in_bounds(end.0, end.1, from_rect)
-        || in_bounds(end.0, end.1, to_rect)
-    {
-        return RoutedEdge {
-            segments: Vec::new(),
-            label_pos: None,
-            label: None,
-        };
+        None
     }
+}
 
+fn build_direct_orthogonal_raw(
+    start: (u16, u16),
+    end: (u16, u16),
+    arrow: char,
+    horizontal_first: bool,
+) -> Vec<(u16, u16, char)> {
     let (sx, sy) = start;
     let (ex, ey) = end;
     let mut raw: Vec<(u16, u16, char)> = Vec::new();
@@ -512,6 +571,323 @@ pub fn route_orthogonal_edge(
         raw.push((ex, ey, arrow));
     }
 
+    raw
+}
+
+fn compute_search_bounds(
+    from_rect: Rect,
+    to_rect: Rect,
+    obstacles: &[(usize, Rect)],
+    bounds: Rect,
+) -> Option<Rect> {
+    const MAX_ROUTING_CELLS: usize = 100_000;
+
+    if bounds.width == 0 || bounds.height == 0 {
+        return None;
+    }
+
+    let full_cells = usize::from(bounds.width).saturating_mul(usize::from(bounds.height));
+    if full_cells <= MAX_ROUTING_CELLS {
+        return Some(bounds);
+    }
+
+    let bounds_right = bounds.x.saturating_add(bounds.width);
+    let bounds_bottom = bounds.y.saturating_add(bounds.height);
+    let mut min_x = from_rect.x.min(to_rect.x);
+    let mut min_y = from_rect.y.min(to_rect.y);
+    let mut max_x = from_rect
+        .x
+        .saturating_add(from_rect.width)
+        .max(to_rect.x.saturating_add(to_rect.width));
+    let mut max_y = from_rect
+        .y
+        .saturating_add(from_rect.height)
+        .max(to_rect.y.saturating_add(to_rect.height));
+
+    for &(_, obs) in obstacles {
+        let obs_right = obs.x.saturating_add(obs.width);
+        let obs_bottom = obs.y.saturating_add(obs.height);
+        if obs.x < bounds_right
+            && obs_right > bounds.x
+            && obs.y < bounds_bottom
+            && obs_bottom > bounds.y
+        {
+            min_x = min_x.min(obs.x);
+            min_y = min_y.min(obs.y);
+            max_x = max_x.max(obs_right);
+            max_y = max_y.max(obs_bottom);
+        }
+    }
+
+    let x0 = min_x.saturating_sub(4).max(bounds.x);
+    let y0 = min_y.saturating_sub(4).max(bounds.y);
+    let x1 = max_x.saturating_add(4).min(bounds_right);
+    let y1 = max_y.saturating_add(4).min(bounds_bottom);
+    let width = x1.saturating_sub(x0);
+    let height = y1.saturating_sub(y0);
+    let cells = usize::from(width).saturating_mul(usize::from(height));
+    if width == 0 || height == 0 || cells > MAX_ROUTING_CELLS {
+        return None;
+    }
+    Some(Rect::new(x0, y0, width, height))
+}
+
+fn mark_rect_blocked(rect: Rect, search_bounds: Rect, blocked: &mut [bool]) {
+    let sb_right = search_bounds.x.saturating_add(search_bounds.width);
+    let sb_bottom = search_bounds.y.saturating_add(search_bounds.height);
+    let r_right = rect.x.saturating_add(rect.width);
+    let r_bottom = rect.y.saturating_add(rect.height);
+
+    let x0 = rect.x.max(search_bounds.x);
+    let y0 = rect.y.max(search_bounds.y);
+    let x1 = r_right.min(sb_right);
+    let y1 = r_bottom.min(sb_bottom);
+
+    let w = usize::from(search_bounds.width);
+    for y in y0..y1 {
+        let row_offset = usize::from(y - search_bounds.y) * w;
+        for x in x0..x1 {
+            let idx = row_offset + usize::from(x - search_bounds.x);
+            if let Some(cell) = blocked.get_mut(idx) {
+                *cell = true;
+            }
+        }
+    }
+}
+
+fn find_orthogonal_path(
+    start: (u16, u16),
+    init_dir: RouteDir,
+    end: (u16, u16),
+    target_dir: RouteDir,
+    search_bounds: Rect,
+    blocked: &[bool],
+) -> Option<Vec<(u16, u16)>> {
+    if !in_bounds(start.0, start.1, search_bounds) || !in_bounds(end.0, end.1, search_bounds) {
+        return None;
+    }
+
+    let w = usize::from(search_bounds.width);
+    let h = usize::from(search_bounds.height);
+    let cell_index = |x: u16, y: u16| -> usize {
+        usize::from(y - search_bounds.y) * w + usize::from(x - search_bounds.x)
+    };
+    let start_cell = cell_index(start.0, start.1);
+    let end_cell = cell_index(end.0, end.1);
+
+    if blocked.get(start_cell).copied().unwrap_or(true)
+        || blocked.get(end_cell).copied().unwrap_or(true)
+    {
+        return None;
+    }
+    if start == end {
+        return Some(vec![start]);
+    }
+
+    let heuristic = |a: (u16, u16), b: (u16, u16)| -> u32 {
+        (u32::from(a.0.abs_diff(b.0)) + u32::from(a.1.abs_diff(b.1))).saturating_mul(10)
+    };
+
+    let total_states = w.saturating_mul(h).saturating_mul(4);
+    let mut dist = vec![u32::MAX; total_states];
+    let mut prev = vec![u32::MAX; total_states];
+    let mut heap: BinaryHeap<Reverse<(u32, u32, usize)>> = BinaryHeap::new();
+
+    let start_state = start_cell * 4 + init_dir.idx();
+    dist[start_state] = 0;
+    heap.push(Reverse((heuristic(start, end), 0, start_state)));
+
+    let mut goal_state: Option<usize> = None;
+    while let Some(Reverse((_, g, state))) = heap.pop() {
+        if g > dist[state] {
+            continue;
+        }
+        let cell = state / 4;
+        if cell == end_cell {
+            goal_state = Some(state);
+            break;
+        }
+        let Some(dir) = RouteDir::from_idx(state % 4) else {
+            continue;
+        };
+        let Ok(rel_x) = u16::try_from(cell % w) else {
+            continue;
+        };
+        let Ok(rel_y) = u16::try_from(cell / w) else {
+            continue;
+        };
+        let cx = search_bounds.x.saturating_add(rel_x);
+        let cy = search_bounds.y.saturating_add(rel_y);
+
+        for next_dir in RouteDir::ALL {
+            if next_dir == dir.opposite() {
+                continue;
+            }
+            let Some((nx, ny)) = next_dir.step(cx, cy) else {
+                continue;
+            };
+            if !in_bounds(nx, ny, search_bounds) {
+                continue;
+            }
+            let next_cell = cell_index(nx, ny);
+            if blocked.get(next_cell).copied().unwrap_or(true) {
+                continue;
+            }
+            let step_cost: u32 = if next_dir == dir { 10 } else { 25 };
+            let end_penalty: u32 = if next_cell == end_cell && next_dir != target_dir {
+                5
+            } else {
+                0
+            };
+            let next_g = g.saturating_add(step_cost).saturating_add(end_penalty);
+            let next_state = next_cell * 4 + next_dir.idx();
+            if next_g < dist[next_state] {
+                dist[next_state] = next_g;
+                if let Ok(state_u32) = u32::try_from(state) {
+                    prev[next_state] = state_u32;
+                }
+                let f = next_g.saturating_add(heuristic((nx, ny), end));
+                heap.push(Reverse((f, next_g, next_state)));
+            }
+        }
+    }
+
+    let mut cur = goal_state?;
+    let mut pts: Vec<(u16, u16)> = Vec::new();
+    loop {
+        let cell = cur / 4;
+        let rel_x = u16::try_from(cell % w).ok()?;
+        let rel_y = u16::try_from(cell / w).ok()?;
+        pts.push((
+            search_bounds.x.saturating_add(rel_x),
+            search_bounds.y.saturating_add(rel_y),
+        ));
+        let p = prev[cur];
+        if p == u32::MAX {
+            break;
+        }
+        cur = usize::try_from(p).ok()?;
+    }
+    pts.reverse();
+    Some(pts)
+}
+
+fn path_to_segments(pts: &[(u16, u16)], init_dir: RouteDir, arrow: char) -> Vec<(u16, u16, char)> {
+    let mut segments = Vec::with_capacity(pts.len());
+    for (i, &(x, y)) in pts.iter().enumerate() {
+        if i + 1 == pts.len() {
+            segments.push((x, y, arrow));
+            continue;
+        }
+        let in_mask = if i == 0 {
+            init_dir.opposite().mask()
+        } else {
+            direction_between((x, y), pts[i - 1]).map_or(0, RouteDir::mask)
+        };
+        let out_mask = direction_between((x, y), pts[i + 1]).map_or(0, RouteDir::mask);
+        let ch = mask_to_corridor_glyph(in_mask | out_mask).unwrap_or('─');
+        segments.push((x, y, ch));
+    }
+    segments
+}
+
+fn candidate_start_anchors(from_rect: Rect, primary_dir: RouteDir) -> Vec<((u16, u16), RouteDir)> {
+    let a = card_anchor_points(from_rect);
+    let all = [
+        ((a.right.0.saturating_add(1), a.right.1), RouteDir::Right),
+        ((a.left.0.saturating_sub(1), a.left.1), RouteDir::Left),
+        ((a.bottom.0, a.bottom.1.saturating_add(1)), RouteDir::Down),
+        ((a.top.0, a.top.1.saturating_sub(1)), RouteDir::Up),
+    ];
+    let mut out = Vec::with_capacity(4);
+    for item in all {
+        if item.1 == primary_dir {
+            out.push(item);
+        }
+    }
+    for item in all {
+        if item.1 != primary_dir {
+            out.push(item);
+        }
+    }
+    out
+}
+
+fn candidate_end_anchors(
+    to_rect: Rect,
+    primary_dir: RouteDir,
+) -> Vec<((u16, u16), RouteDir, char)> {
+    let a = card_anchor_points(to_rect);
+    let all = [
+        ((a.left.0.saturating_sub(1), a.left.1), RouteDir::Right, '▶'),
+        (
+            (a.right.0.saturating_add(1), a.right.1),
+            RouteDir::Left,
+            '◀',
+        ),
+        ((a.top.0, a.top.1.saturating_sub(1)), RouteDir::Down, '▼'),
+        (
+            (a.bottom.0, a.bottom.1.saturating_add(1)),
+            RouteDir::Up,
+            '▲',
+        ),
+    ];
+    let mut out = Vec::with_capacity(4);
+    for item in all {
+        if item.1 == primary_dir {
+            out.push(item);
+        }
+    }
+    for item in all {
+        if item.1 != primary_dir {
+            out.push(item);
+        }
+    }
+    out
+}
+
+pub fn route_orthogonal_edge(
+    from_rect: Rect,
+    to_rect: Rect,
+    label: Option<&str>,
+    bounds: Rect,
+) -> RoutedEdge {
+    if from_rect.width == 0 || from_rect.height == 0 || to_rect.width == 0 || to_rect.height == 0 {
+        return RoutedEdge {
+            segments: Vec::new(),
+            label_pos: None,
+            label: None,
+        };
+    }
+
+    let Some(EdgeEndpoints {
+        start,
+        end,
+        arrow,
+        horizontal_first,
+        ..
+    }) = primary_edge_endpoints(from_rect, to_rect)
+    else {
+        return RoutedEdge {
+            segments: Vec::new(),
+            label_pos: None,
+            label: None,
+        };
+    };
+
+    if in_bounds(start.0, start.1, from_rect)
+        || in_bounds(start.0, start.1, to_rect)
+        || in_bounds(end.0, end.1, from_rect)
+        || in_bounds(end.0, end.1, to_rect)
+    {
+        return RoutedEdge {
+            segments: Vec::new(),
+            label_pos: None,
+            label: None,
+        };
+    }
+
+    let raw = build_direct_orthogonal_raw(start, end, arrow, horizontal_first);
     let segments: Vec<(u16, u16, char)> = raw
         .into_iter()
         .filter(|&(x, y, _)| {
@@ -534,10 +910,136 @@ pub fn route_orthogonal_edge(
     }
 }
 
+pub fn route_orthogonal_edge_avoiding(
+    from_rect: Rect,
+    to_rect: Rect,
+    obstacles: &[(usize, Rect)],
+    label: Option<&str>,
+    bounds: Rect,
+) -> RoutedEdge {
+    if from_rect.width == 0
+        || from_rect.height == 0
+        || to_rect.width == 0
+        || to_rect.height == 0
+        || bounds.width == 0
+        || bounds.height == 0
+    {
+        return RoutedEdge {
+            segments: Vec::new(),
+            label_pos: None,
+            label: None,
+        };
+    }
+
+    let Some(EdgeEndpoints {
+        start,
+        end,
+        primary_dir,
+        arrow,
+        horizontal_first,
+    }) = primary_edge_endpoints(from_rect, to_rect)
+    else {
+        return RoutedEdge {
+            segments: Vec::new(),
+            label_pos: None,
+            label: None,
+        };
+    };
+
+    let cell_is_clear = |x: u16, y: u16| -> bool {
+        in_bounds(x, y, bounds)
+            && !in_bounds(x, y, from_rect)
+            && !in_bounds(x, y, to_rect)
+            && !obstacles.iter().any(|&(_, rect)| in_bounds(x, y, rect))
+    };
+
+    let direct_raw = build_direct_orthogonal_raw(start, end, arrow, horizontal_first);
+    let segments = if !direct_raw.is_empty()
+        && direct_raw.iter().all(|&(x, y, _)| cell_is_clear(x, y))
+    {
+        direct_raw
+    } else if let Some(search_bounds) = compute_search_bounds(from_rect, to_rect, obstacles, bounds)
+    {
+        let grid_len =
+            usize::from(search_bounds.width).saturating_mul(usize::from(search_bounds.height));
+        let mut blocked = vec![false; grid_len];
+        mark_rect_blocked(from_rect, search_bounds, &mut blocked);
+        mark_rect_blocked(to_rect, search_bounds, &mut blocked);
+        for &(_, obs) in obstacles {
+            mark_rect_blocked(obs, search_bounds, &mut blocked);
+        }
+
+        let start_candidates = candidate_start_anchors(from_rect, primary_dir);
+        let end_candidates = candidate_end_anchors(to_rect, primary_dir);
+        let mut found: Vec<(u16, u16, char)> = Vec::new();
+        'search: for &(cand_start, init_dir) in &start_candidates {
+            if !cell_is_clear(cand_start.0, cand_start.1) {
+                continue;
+            }
+            for &(cand_end, target_dir, cand_arrow) in &end_candidates {
+                if !cell_is_clear(cand_end.0, cand_end.1) {
+                    continue;
+                }
+                if let Some(pts) = find_orthogonal_path(
+                    cand_start,
+                    init_dir,
+                    cand_end,
+                    target_dir,
+                    search_bounds,
+                    &blocked,
+                ) {
+                    found = path_to_segments(&pts, init_dir, cand_arrow)
+                        .into_iter()
+                        .filter(|&(x, y, _)| cell_is_clear(x, y))
+                        .collect();
+                    if !found.is_empty() {
+                        break 'search;
+                    }
+                }
+            }
+        }
+        found
+    } else {
+        Vec::new()
+    };
+
+    let (label_pos, label) = match label {
+        Some(text) if !text.is_empty() && !segments.is_empty() => (
+            compute_label_pos_avoiding(&segments, text, bounds, from_rect, to_rect, obstacles),
+            Some(text.to_string()),
+        ),
+        _ => (None, None),
+    };
+
+    RoutedEdge {
+        segments,
+        label_pos,
+        label,
+    }
+}
+
 fn compute_label_pos(
     segments: &[(u16, u16, char)],
     text: &str,
     bounds: Rect,
+) -> Option<(u16, u16)> {
+    compute_label_pos_avoiding(
+        segments,
+        text,
+        bounds,
+        Rect::default(),
+        Rect::default(),
+        &[],
+    )
+}
+
+fn compute_label_pos_avoiding(
+    segments: &[(u16, u16, char)],
+    text: &str,
+    bounds: Rect,
+    from_rect: Rect,
+    to_rect: Rect,
+    obstacles: &[(usize, Rect)],
 ) -> Option<(u16, u16)> {
     if text.is_empty() || segments.is_empty() {
         return None;
@@ -547,13 +1049,18 @@ fn compute_label_pos(
     let max_y = bounds.y.saturating_add(bounds.height);
     let text_width = display_width(text);
     let text_len = u16::try_from(text_width).unwrap_or(u16::MAX);
-    let is_segment = |x: u16, y: u16| segments.iter().any(|&(sx, sy, _)| sx == x && sy == y);
+    let is_blocked = |x: u16, y: u16| {
+        segments.iter().any(|&(sx, sy, _)| sx == x && sy == y)
+            || in_bounds(x, y, from_rect)
+            || in_bounds(x, y, to_rect)
+            || obstacles.iter().any(|&(_, rect)| in_bounds(x, y, rect))
+    };
     let span_clear = |cx: u16, cy: u16| -> bool {
         if !in_bounds(cx, cy, bounds) {
             return false;
         }
         let end_x = cx.saturating_add(text_len).min(max_x);
-        (cx..end_x).all(|x| !is_segment(x, cy))
+        (cx..end_x).all(|x| !is_blocked(x, cy))
     };
     let pick_clear = |candidates: &[(u16, u16)]| -> Option<(u16, u16)> {
         candidates
@@ -564,7 +1071,7 @@ fn compute_label_pos(
                 candidates
                     .iter()
                     .copied()
-                    .find(|&(cx, cy)| in_bounds(cx, cy, bounds) && !is_segment(cx, cy))
+                    .find(|&(cx, cy)| in_bounds(cx, cy, bounds) && !is_blocked(cx, cy))
             })
     };
 
@@ -823,7 +1330,13 @@ pub(crate) fn render_canvas_with_cache(
                 .filter(|s| !s.is_empty())
                 .or_else(|| Some(edge_kind_tag(conn.kind).to_string()))
         };
-        let routed = route_orthogonal_edge(from_rect, to_rect, edge_label.as_deref(), inner);
+        let routed = route_orthogonal_edge_avoiding(
+            from_rect,
+            to_rect,
+            &visible_cards,
+            edge_label.as_deref(),
+            inner,
+        );
 
         let is_highlighted =
             selected_id == Some(conn.from.as_str()) || selected_id == Some(conn.to.as_str());
@@ -834,6 +1347,11 @@ pub(crate) fn render_canvas_with_cache(
         };
 
         for &(x, y, ch) in &routed.segments {
+            if !in_bounds(x, y, inner)
+                || visible_cards.iter().any(|&(_, rect)| in_bounds(x, y, rect))
+            {
+                continue;
+            }
             segment_cells.insert((x, y));
             corridor_cells
                 .entry((x, y))
@@ -1874,5 +2392,226 @@ mod tests {
             full_text.contains("ack"),
             "expected second parallel edge label 'ack' in canvas:\n{full_text}"
         );
+    }
+
+    #[test]
+    fn canvas_routing_avoids_intermediate_cards_across_all_zoom_levels() {
+        use std::path::PathBuf;
+
+        use crate::model::{
+            Component, ComponentKind, Connection, GridConfig, Project, ProjectConfig,
+        };
+        use crate::theme::default_theme;
+
+        let make_comp = |id: &str, name: &str, pos: GridPos| Component {
+            id: id.to_string(),
+            name: name.to_string(),
+            kind: ComponentKind::Logic,
+            parent_id: None,
+            description: format!("{name} node"),
+            relative_path: Some(format!("src/{id}.rs")),
+            position: pos,
+            tags: Vec::new(),
+            tech_stack: Vec::new(),
+            files: Vec::new(),
+            flags: Vec::new(),
+            features: Vec::new(),
+            external_tasks: Vec::new(),
+            markdown_body: String::new(),
+        };
+
+        // Verify merge_corridor_glyph preserves existing arrowheads when crossed by another segment.
+        assert_eq!(merge_corridor_glyph('▶', '│'), '▶');
+        assert_eq!(merge_corridor_glyph('◀', '│'), '◀');
+        assert_eq!(merge_corridor_glyph('▼', '─'), '▼');
+        assert_eq!(merge_corridor_glyph('▲', '─'), '▲');
+
+        let zoom_cases = [
+            (ZoomLevel::Expanded, 120u16, 36u16),
+            (ZoomLevel::Normal, 95u16, 28u16),
+            (ZoomLevel::Compact, 64u16, 22u16),
+        ];
+
+        for (zoom, width, height) in zoom_cases {
+            // Horizontal case: alpha (0,0) -> beta (2,0) with blocker (1,0) directly between them.
+            let horiz_project = Project {
+                config: ProjectConfig {
+                    name: "Obstacle Horiz".to_string(),
+                    description: "Horizontal obstacle avoidance".to_string(),
+                    theme: "crt_amber".to_string(),
+                    active_adapters: Vec::new(),
+                    grid: GridConfig::default(),
+                    connections: vec![Connection {
+                        from: "alpha".to_string(),
+                        to: "beta".to_string(),
+                        kind: EdgeKind::DataFlow,
+                        label: Some("flow".to_string()),
+                    }],
+                },
+                components: vec![
+                    make_comp("alpha", "Alpha", GridPos { col: 0, row: 0 }),
+                    make_comp("blocker", "Blocker", GridPos { col: 1, row: 0 }),
+                    make_comp("beta", "Beta", GridPos { col: 2, row: 0 }),
+                ],
+            };
+            let theme = default_theme().unwrap();
+            let app = App::new(PathBuf::from("/tmp/example-project"), horiz_project, theme);
+            let buf = render_canvas_buffer_with_zoom(&app, width, height, zoom);
+
+            let inner = Rect::new(1, 1, width - 2, height - 2);
+            let vp = CanvasViewport {
+                zoom,
+                ..Default::default()
+            };
+            let alpha_rect = card_rect(inner, vp, GridPos { col: 0, row: 0 }).unwrap();
+            let blocker_rect = card_rect(inner, vp, GridPos { col: 1, row: 0 }).unwrap();
+            let beta_rect = card_rect(inner, vp, GridPos { col: 2, row: 0 }).unwrap();
+            let visible_cards = vec![(0, alpha_rect), (1, blocker_rect), (2, beta_rect)];
+
+            let routed = route_orthogonal_edge_avoiding(
+                alpha_rect,
+                beta_rect,
+                &visible_cards,
+                Some("flow"),
+                inner,
+            );
+            assert!(
+                !routed.segments.is_empty(),
+                "expected non-empty routed segments for {zoom:?} horizontal detour"
+            );
+
+            for &(x, y, ch) in &routed.segments {
+                assert!(
+                    in_bounds(x, y, inner),
+                    "{zoom:?}: segment ({x}, {y}, {ch:?}) out of inner bounds {inner:?}"
+                );
+                for &(_, rect) in &visible_cards {
+                    assert!(
+                        !in_bounds(x, y, rect),
+                        "{zoom:?}: segment ({x}, {y}, {ch:?}) overlapped card rect {rect:?}"
+                    );
+                }
+                let mut ch_buf = [0u8; 4];
+                assert_eq!(
+                    buf[(x, y)].symbol(),
+                    ch.encode_utf8(&mut ch_buf),
+                    "{zoom:?}: rendered segment mismatch at ({x}, {y})"
+                );
+            }
+
+            if let Some((lx, ly)) = routed.label_pos {
+                for &(_, rect) in &visible_cards {
+                    assert!(
+                        !in_bounds(lx, ly, rect),
+                        "{zoom:?}: label_pos ({lx}, {ly}) overlapped card rect {rect:?}"
+                    );
+                }
+            }
+
+            let target_arrow_pos = (beta_rect.x - 1, beta_rect.y + beta_rect.height / 2);
+            assert_eq!(
+                routed.segments.last().copied(),
+                Some((target_arrow_pos.0, target_arrow_pos.1, '▶')),
+                "{zoom:?}: expected terminal arrowhead '▶' entering beta card"
+            );
+            assert_eq!(
+                buf[target_arrow_pos].symbol(),
+                "▶",
+                "{zoom:?}: expected rendered arrowhead '▶' at {target_arrow_pos:?}"
+            );
+
+            // Blocker card border and interior must remain intact without edge/label bleed.
+            let blocker_text = rect_text(&buf, blocker_rect);
+            assert!(
+                blocker_text.contains("Blocker"),
+                "{zoom:?}: blocker card text corrupted:\n{blocker_text}"
+            );
+            assert!(
+                !blocker_text.contains("flow"),
+                "{zoom:?}: edge label bled into blocker card:\n{blocker_text}"
+            );
+            assert_eq!(buf[(blocker_rect.x, blocker_rect.y)].symbol(), "┌");
+            assert_eq!(
+                buf[(blocker_rect.x + blocker_rect.width - 1, blocker_rect.y)].symbol(),
+                "┐"
+            );
+            assert_eq!(
+                buf[(blocker_rect.x, blocker_rect.y + blocker_rect.height / 2)].symbol(),
+                "│"
+            );
+            assert_eq!(
+                buf[(
+                    blocker_rect.x + blocker_rect.width - 1,
+                    blocker_rect.y + blocker_rect.height / 2
+                )]
+                    .symbol(),
+                "│"
+            );
+
+            // Vertical case: top (0,0) -> bottom (0,2) with blocker (0,1) directly between them.
+            let vert_project = Project {
+                config: ProjectConfig {
+                    name: "Obstacle Vert".to_string(),
+                    description: "Vertical obstacle avoidance".to_string(),
+                    theme: "crt_amber".to_string(),
+                    active_adapters: Vec::new(),
+                    grid: GridConfig::default(),
+                    connections: vec![Connection {
+                        from: "top".to_string(),
+                        to: "bottom".to_string(),
+                        kind: EdgeKind::DependsOn,
+                        label: Some("dep".to_string()),
+                    }],
+                },
+                components: vec![
+                    make_comp("top", "Top", GridPos { col: 0, row: 0 }),
+                    make_comp("mid", "Mid", GridPos { col: 0, row: 1 }),
+                    make_comp("bottom", "Bottom", GridPos { col: 0, row: 2 }),
+                ],
+            };
+            let theme = default_theme().unwrap();
+            let vert_app = App::new(PathBuf::from("/tmp/example-project"), vert_project, theme);
+            let vert_buf = render_canvas_buffer_with_zoom(&vert_app, width, height, zoom);
+
+            let top_rect = card_rect(inner, vp, GridPos { col: 0, row: 0 }).unwrap();
+            let mid_rect = card_rect(inner, vp, GridPos { col: 0, row: 1 }).unwrap();
+            let bottom_rect = card_rect(inner, vp, GridPos { col: 0, row: 2 }).unwrap();
+            let vert_cards = vec![(0, top_rect), (1, mid_rect), (2, bottom_rect)];
+
+            let vert_routed = route_orthogonal_edge_avoiding(
+                top_rect,
+                bottom_rect,
+                &vert_cards,
+                Some("dep"),
+                inner,
+            );
+            assert!(
+                !vert_routed.segments.is_empty(),
+                "expected non-empty routed segments for {zoom:?} vertical detour"
+            );
+            for &(x, y, ch) in &vert_routed.segments {
+                assert!(
+                    in_bounds(x, y, inner),
+                    "{zoom:?}: vertical segment ({x}, {y}, {ch:?}) out of bounds"
+                );
+                for &(_, rect) in &vert_cards {
+                    assert!(
+                        !in_bounds(x, y, rect),
+                        "{zoom:?}: vertical segment ({x}, {y}, {ch:?}) overlapped card rect {rect:?}"
+                    );
+                }
+            }
+            let vert_arrow_pos = (bottom_rect.x + bottom_rect.width / 2, bottom_rect.y - 1);
+            assert_eq!(
+                vert_routed.segments.last().copied(),
+                Some((vert_arrow_pos.0, vert_arrow_pos.1, '▼')),
+                "{zoom:?}: expected terminal arrowhead '▼' entering bottom card"
+            );
+            assert_eq!(
+                vert_buf[vert_arrow_pos].symbol(),
+                "▼",
+                "{zoom:?}: expected rendered arrowhead '▼' at {vert_arrow_pos:?}"
+            );
+        }
     }
 }

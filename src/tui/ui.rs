@@ -865,19 +865,19 @@ fn render_modal(
                             (" v          Edit Markdown", false),
                         ],
                         &[
-                            (" Zoom", true),
-                            (" + / =  Zoom in", false),
-                            (" -      Zoom out", false),
-                            (" Sync & Display", true),
-                            (" r / S  Pull adapter status", false),
-                            (" p      Push selected", false),
-                            (" t      Switch RON theme", false),
-                            (" General", true),
-                            (" ?      Toggle help", false),
-                            (" Esc    Cancel mode", false),
-                            (" Enter  Confirm connect", false),
-                            (" q      Quit", false),
-                            (" Ctrl+C Force quit", false),
+                            ("Zoom", true),
+                            ("+ / =  Zoom in", false),
+                            ("-      Zoom out", false),
+                            ("Sync & Display", true),
+                            ("r / S  Pull adapter status", false),
+                            ("p      Push selected", false),
+                            ("t      Switch RON theme", false),
+                            ("General", true),
+                            ("?      Toggle help", false),
+                            ("Esc    Cancel mode", false),
+                            ("Enter  Confirm connect", false),
+                            ("q      Quit", false),
+                            ("Ctrl+C Force quit", false),
                         ],
                     )
                 } else {
@@ -901,19 +901,19 @@ fn render_modal(
                             (" v                Edit Markdown", false),
                         ],
                         &[
-                            (" Zoom", true),
-                            (" + / =  Zoom in", false),
-                            (" -      Zoom out", false),
-                            (" Sync & Display", true),
-                            (" r / S  Pull status from active adapters", false),
-                            (" p      Push selected component", false),
-                            (" t      Switch RON theme", false),
-                            (" General", true),
-                            (" ?      Toggle this keyboard help", false),
-                            (" Esc    Cancel current mode", false),
-                            (" Enter  Confirm connect target", false),
-                            (" q      Quit", false),
-                            (" Ctrl+C Force quit", false),
+                            ("Zoom", true),
+                            ("+ / =  Zoom in", false),
+                            ("-      Zoom out", false),
+                            ("Sync & Display", true),
+                            ("r / S  Pull status from active adapters", false),
+                            ("p      Push selected component", false),
+                            ("t      Switch RON theme", false),
+                            ("General", true),
+                            ("?      Toggle this keyboard help", false),
+                            ("Esc    Cancel current mode", false),
+                            ("Enter  Confirm connect target", false),
+                            ("q      Quit", false),
+                            ("Ctrl+C Force quit", false),
                         ],
                     )
                 };
@@ -1042,7 +1042,7 @@ fn render_modal(
     }
 
     let footer_hint = match modal {
-        ModalState::Help => "  [Esc/?/Enter/q] Close",
+        ModalState::Help => "[Esc/?/Enter/q] Close",
         ModalState::ThemeSwitcher(_) => "  [↑/↓] Select  [Enter] Apply  [Esc] Cancel",
         ModalState::ConfirmDelete(form) => match &form.target {
             ConfirmDeleteTarget::Connection { candidates, .. } if candidates.len() > 1 => {
@@ -1063,7 +1063,11 @@ fn render_modal(
     };
 
     lines.push(Line::from(""));
-    lines.push(Line::from(Span::styled(footer_hint, muted)));
+    let footer_line = match modal {
+        ModalState::Help => Line::from(Span::styled(footer_hint, muted)).centered(),
+        _ => Line::from(Span::styled(footer_hint, muted)),
+    };
+    lines.push(footer_line);
 
     let max_line_width = lines.iter().map(Line::width).max().unwrap_or(0);
     let content_width = u16::try_from(max_line_width.saturating_add(4)).unwrap_or(u16::MAX);
@@ -1094,6 +1098,7 @@ fn render_modal(
         .block(block);
 
     frame.render_widget(Clear, popup_area);
+    frame.render_widget(Block::default().style(base), popup_area);
     frame.render_widget(content, popup_area);
 }
 
@@ -2058,5 +2063,200 @@ mod tests {
             !label_text.contains("[[/]] Edge"),
             "Label-field footer hint must not advertise [[/]] Edge:\n{label_text}"
         );
+    }
+
+    #[test]
+    fn render_help_modal_blocks_canvas_bleed_through_and_keeps_right_padding() {
+        use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+
+        use crate::model::{Connection, EdgeKind};
+
+        let mut app = make_test_app();
+        app.project.components = vec![
+            Component {
+                id: "card_alpha".to_string(),
+                name: "CARD_ALPHA".to_string(),
+                kind: ComponentKind::UiView,
+                parent_id: None,
+                description: "Top-left card".to_string(),
+                relative_path: Some("src/alpha.rs".to_string()),
+                position: GridPos { col: 0, row: 0 },
+                tags: Vec::new(),
+                tech_stack: Vec::new(),
+                files: Vec::new(),
+                flags: Vec::new(),
+                features: Vec::new(),
+                external_tasks: Vec::new(),
+                markdown_body: String::new(),
+            },
+            Component {
+                id: "card_beta".to_string(),
+                name: "CARD_BETA".to_string(),
+                kind: ComponentKind::ServiceCore,
+                parent_id: None,
+                description: "Top-right card".to_string(),
+                relative_path: Some("src/beta.rs".to_string()),
+                position: GridPos { col: 1, row: 0 },
+                tags: Vec::new(),
+                tech_stack: Vec::new(),
+                files: Vec::new(),
+                flags: Vec::new(),
+                features: Vec::new(),
+                external_tasks: Vec::new(),
+                markdown_body: String::new(),
+            },
+            Component {
+                id: "card_gamma".to_string(),
+                name: "CARD_GAMMA".to_string(),
+                kind: ComponentKind::Data,
+                parent_id: None,
+                description: "Bottom-left card".to_string(),
+                relative_path: Some("src/gamma.rs".to_string()),
+                position: GridPos { col: 0, row: 1 },
+                tags: Vec::new(),
+                tech_stack: Vec::new(),
+                files: Vec::new(),
+                flags: Vec::new(),
+                features: Vec::new(),
+                external_tasks: Vec::new(),
+                markdown_body: String::new(),
+            },
+            Component {
+                id: "card_delta".to_string(),
+                name: "CARD_DELTA".to_string(),
+                kind: ComponentKind::Logic,
+                parent_id: None,
+                description: "Bottom-right card".to_string(),
+                relative_path: Some("src/delta.rs".to_string()),
+                position: GridPos { col: 1, row: 1 },
+                tags: Vec::new(),
+                tech_stack: Vec::new(),
+                files: Vec::new(),
+                flags: Vec::new(),
+                features: Vec::new(),
+                external_tasks: Vec::new(),
+                markdown_body: String::new(),
+            },
+        ];
+        app.project.config.connections = vec![
+            Connection {
+                from: "card_alpha".to_string(),
+                to: "card_beta".to_string(),
+                kind: EdgeKind::DependsOn,
+                label: Some("horiz".to_string()),
+            },
+            Connection {
+                from: "card_alpha".to_string(),
+                to: "card_gamma".to_string(),
+                kind: EdgeKind::DataFlow,
+                label: Some("vert".to_string()),
+            },
+            Connection {
+                from: "card_beta".to_string(),
+                to: "card_delta".to_string(),
+                kind: EdgeKind::Invokes,
+                label: None,
+            },
+        ];
+
+        app.handle_key(KeyEvent::new(KeyCode::Char('?'), KeyModifiers::NONE));
+
+        let area = Rect::new(0, 0, 80, 24);
+        let backend = TestBackend::new(area.width, area.height);
+        let mut terminal = Terminal::new(backend).unwrap();
+        terminal.draw(|frame| render(frame, &mut app)).unwrap();
+        let buffer = terminal.backend().buffer();
+
+        let popup_area = centered_rect(78, 19, area);
+        assert_eq!(buffer[(popup_area.x, popup_area.y)].symbol(), "┌");
+        assert_eq!(buffer[(popup_area.right() - 1, popup_area.y)].symbol(), "┐");
+        assert_eq!(
+            buffer[(popup_area.x, popup_area.bottom() - 1)].symbol(),
+            "└"
+        );
+        assert_eq!(
+            buffer[(popup_area.right() - 1, popup_area.bottom() - 1)].symbol(),
+            "┘"
+        );
+
+        let base = style::base_style(&app.theme);
+        let base_bg = base.bg.expect("base_style sets bg");
+        let base_fg = base.fg.expect("base_style sets fg");
+        let accent_fg = style::to_color(app.theme.palette.accent);
+        let muted_fg = style::to_color(app.theme.palette.muted);
+        let border_fg = style::to_color(app.theme.palette.border_focused);
+
+        let forbidden_canvas_chars = [
+            "┌", "┐", "└", "┘", "─", "│", "├", "┤", "┬", "┴", "┼", "▲", "▼", "◀", "▶", "►", "◄",
+            "↑", "↓", "←", "→",
+        ];
+
+        for y in popup_area.y..popup_area.bottom() {
+            for x in popup_area.x..popup_area.right() {
+                let cell = &buffer[(x, y)];
+                assert_eq!(
+                    cell.bg, base_bg,
+                    "expected modal base bg at ({x}, {y}), got {:?}",
+                    cell.bg
+                );
+                let is_border = x == popup_area.x
+                    || x == popup_area.right() - 1
+                    || y == popup_area.y
+                    || y == popup_area.bottom() - 1;
+                if is_border {
+                    assert!(
+                        cell.fg == border_fg || cell.fg == base_fg,
+                        "unexpected border fg at ({x}, {y}): {:?}",
+                        cell.fg
+                    );
+                } else {
+                    assert!(
+                        cell.fg == base_fg || cell.fg == accent_fg || cell.fg == muted_fg,
+                        "unexpected interior fg at ({x}, {y}): {:?}",
+                        cell.fg
+                    );
+                    assert!(
+                        !forbidden_canvas_chars.contains(&cell.symbol()),
+                        "canvas glyph {:?} leaked into modal interior at ({x}, {y})",
+                        cell.symbol()
+                    );
+                }
+            }
+        }
+
+        let mut interior_text = String::new();
+        for y in (popup_area.y + 1)..(popup_area.bottom() - 1) {
+            let right_border_x = popup_area.right() - 1;
+            let last_inner_x = popup_area.right() - 2;
+            assert_eq!(
+                buffer[(right_border_x, y)].symbol(),
+                "│",
+                "expected right border at ({right_border_x}, {y})"
+            );
+            assert_eq!(
+                buffer[(last_inner_x, y)].symbol(),
+                " ",
+                "expected at least 1 blank space before right border on row {y}"
+            );
+            for x in (popup_area.x + 1)..right_border_x {
+                interior_text.push_str(buffer[(x, y)].symbol());
+            }
+            interior_text.push('\n');
+        }
+
+        assert!(
+            interior_text.contains("r / S  Pull status from active adapters"),
+            "expected widest right-column description without wrapping:\n{interior_text}"
+        );
+        assert!(
+            interior_text.contains("[Esc/?/Enter/q] Close"),
+            "expected aligned close footer hint:\n{interior_text}"
+        );
+        for leaked_name in ["CARD_ALPHA", "CARD_BETA", "CARD_GAMMA", "CARD_DELTA"] {
+            assert!(
+                !interior_text.contains(leaked_name),
+                "underlying card {leaked_name} leaked into Help modal:\n{interior_text}"
+            );
+        }
     }
 }

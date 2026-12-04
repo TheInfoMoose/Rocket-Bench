@@ -1278,8 +1278,21 @@ pub(crate) fn render_canvas_with_cache(
         grid.rows,
         viewport.zoom.label()
     );
+    let hint_label_style = style::muted_style(&app.theme);
+    let hint_key_style = Style::default()
+        .fg(style::to_color(app.theme.palette.accent))
+        .add_modifier(Modifier::UNDERLINED);
+    let canvas_hints = Line::from(vec![
+        Span::styled(" ", hint_label_style),
+        Span::styled("+/-", hint_key_style),
+        Span::styled(" zoom  ", hint_label_style),
+        Span::styled("f", hint_key_style),
+        Span::styled("ilter ", hint_label_style),
+    ])
+    .right_aligned();
     let block = Block::bordered()
-        .title(title)
+        .title_top(title)
+        .title_bottom(canvas_hints)
         .border_style(style::panel_border_style(
             &app.theme,
             app.focus == FocusColumn::Canvas,

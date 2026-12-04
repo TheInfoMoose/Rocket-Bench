@@ -52,15 +52,17 @@ pub fn render(frame: &mut Frame, app: &mut App) {
     frame.render_widget(Block::default().style(style::base_style(&app.theme)), area);
 
     let chunks = Layout::vertical([
-        Constraint::Length(3),
+        Constraint::Length(1),
+        Constraint::Length(2),
         Constraint::Min(0),
         Constraint::Length(1),
     ])
     .split(area);
 
-    render_header(frame, chunks[0], app);
+    render_top_utility_bar(frame, chunks[0], app);
+    render_header(frame, chunks[1], app);
 
-    let cols = column_layout(chunks[1]);
+    let cols = column_layout(chunks[2]);
 
     let canvas_inner = Block::default().borders(Borders::ALL).inner(cols[1]);
     let (vis_cols, vis_rows) =
@@ -134,48 +136,158 @@ pub fn render(frame: &mut Frame, app: &mut App) {
     app.detail_scroll = detail_scroll;
     app.last_detail_max_scroll = last_detail_max_scroll;
 
-    render_footer(frame, chunks[2], app);
+    render_footer(frame, chunks[3], app);
 
     if let Some(modal) = &app.modal {
         render_modal(frame, area, modal, &app.theme, &app.project.config.theme);
     }
 }
 
+fn mnemonic_key_style(theme: &Theme) -> Style {
+    Style::default()
+        .fg(style::to_color(theme.palette.accent))
+        .add_modifier(Modifier::UNDERLINED)
+}
+
+fn push_mnemonic_item(
+    spans: &mut Vec<Span<'static>>,
+    item: &[(&'static str, bool)],
+    key_style: Style,
+    label_style: Style,
+) {
+    for &(text, is_key) in item {
+        let st = if is_key { key_style } else { label_style };
+        spans.push(Span::styled(text, st));
+    }
+}
+
+fn render_top_utility_bar(frame: &mut Frame, area: Rect, app: &App) {
+    let label_style = style::muted_style(&app.theme);
+    let key_style = mnemonic_key_style(&app.theme);
+    let mut spans: Vec<Span<'static>> = Vec::new();
+    push_mnemonic_item(
+        &mut spans,
+        &[("s", true), ("ettings", false)],
+        key_style,
+        label_style,
+    );
+    spans.push(Span::styled("  ", label_style));
+    push_mnemonic_item(
+        &mut spans,
+        &[("?", true), (" help", false)],
+        key_style,
+        label_style,
+    );
+    spans.push(Span::styled(" ", label_style));
+
+    let bar = Paragraph::new(Line::from(spans).right_aligned()).style(label_style);
+    frame.render_widget(bar, area);
+}
+
 fn render_header(frame: &mut Frame, area: Rect, app: &App) {
+    let base = style::base_style(&app.theme);
+    let label_style = style::muted_style(&app.theme);
+    let key_style = mnemonic_key_style(&app.theme);
     let gap_count = app.gap_count();
     let gap_style = if gap_count > 0 {
         Style::default()
             .fg(style::to_color(app.theme.palette.alert_error))
             .add_modifier(Modifier::BOLD)
     } else {
-        style::base_style(&app.theme)
+        base
     };
 
-    let line = Line::from(vec![
-        Span::styled(
-            format!(
-                " ROCKET BENCH :: {}",
-                sanitize_display_text(&app.project.config.name)
-            ),
-            style::header_style(&app.theme),
-        ),
-        Span::styled(
-            format!(" | MODE: {:?} | ", app.mode),
-            style::base_style(&app.theme),
-        ),
-        Span::styled(format!("GAPS: {gap_count}"), gap_style),
-        Span::styled(
-            format!(" | {}", sanitize_display_text(&app.status_message)),
-            style::base_style(&app.theme),
-        ),
-    ]);
+    if area.width == 0 || area.height == 0 {
+        return;
+    }
 
-    let block = Block::default()
-        .borders(Borders::ALL)
+    let title_text = format!(
+        " ROCKET BENCH :: {}",
+        sanitize_display_text(&app.project.config.name)
+    );
+    let mode_text = format!(" | MODE: {:?} | ", app.mode);
+    let gaps_text = format!("GAPS: {gap_count}");
+    let status_text = sanitize_display_text(&app.status_message);
+
+    let mut right_spans: Vec<Span<'static>> = Vec::new();
+    push_mnemonic_item(
+        &mut right_spans,
+        &[("r", true), ("/", false), ("S", true), (" sync", false)],
+        key_style,
+        label_style,
+    );
+    right_spans.push(Span::styled("  ", label_style));
+    push_mnemonic_item(
+        &mut right_spans,
+        &[("p", true), ("ush", false)],
+        key_style,
+        label_style,
+    );
+    right_spans.push(Span::styled(" ", label_style));
+
+    let inner_w = usize::from(area.width);
+    let right_w: usize = right_spans.iter().map(Span::width).sum();
+    let mut overflow_status: Option<String> = None;
+
+    let mut spans: Vec<Span<'static>> = Vec::new();
+    if inner_w > right_w + 1 {
+        let left_budget = inner_w - right_w - 1;
+        let title_w = Line::from(title_text.as_str()).width();
+        let mode_w = Line::from(mode_text.as_str()).width();
+        let gaps_w = Line::from(gaps_text.as_str()).width();
+        let status_w = Line::from(status_text.as_str()).width();
+
+        if title_w + mode_w + gaps_w <= left_budget {
+            spans.push(Span::styled(title_text, style::header_style(&app.theme)));
+            spans.push(Span::styled(mode_text, base));
+            spans.push(Span::styled(gaps_text, gap_style));
+            let rem = left_budget - (title_w + mode_w + gaps_w);
+            if !status_text.is_empty() {
+                if 3 + status_w <= rem {
+                    spans.push(Span::styled(format!(" | {status_text}"), base));
+                } else {
+                    overflow_status = Some(status_text);
+                }
+            }
+        } else if title_w + 3 + gaps_w <= left_budget {
+            spans.push(Span::styled(title_text, style::header_style(&app.theme)));
+            spans.push(Span::styled(" | ", base));
+            spans.push(Span::styled(gaps_text, gap_style));
+            if !status_text.is_empty() {
+                overflow_status = Some(status_text);
+            }
+        } else {
+            let compact = truncate_text(&format!("{title_text} | {gaps_text}"), left_budget);
+            spans.push(Span::styled(compact, style::header_style(&app.theme)));
+            if !status_text.is_empty() {
+                overflow_status = Some(status_text);
+            }
+        }
+
+        let left_w: usize = spans.iter().map(Span::width).sum();
+        let pad = inner_w.saturating_sub(left_w + right_w);
+        if pad > 0 {
+            spans.push(Span::styled(" ".repeat(pad), base));
+        }
+        spans.extend(right_spans);
+    } else {
+        let compact = truncate_text(&format!("{title_text} | {gaps_text}"), inner_w);
+        spans.push(Span::styled(compact, style::header_style(&app.theme)));
+        if !status_text.is_empty() {
+            overflow_status = Some(status_text);
+        }
+    }
+
+    let mut block = Block::default()
+        .borders(Borders::BOTTOM)
         .border_style(style::panel_border_style(&app.theme, false))
-        .style(style::base_style(&app.theme));
+        .style(base);
+    if let Some(status) = overflow_status {
+        let clipped = truncate_text(&status, inner_w.saturating_sub(2));
+        block = block.title_bottom(Line::from(Span::styled(format!(" {clipped} "), base)));
+    }
 
-    let header = Paragraph::new(line).block(block);
+    let header = Paragraph::new(Line::from(spans)).style(base).block(block);
     frame.render_widget(header, area);
 }
 
@@ -552,57 +664,74 @@ fn render_detail_panel(
 
 fn render_footer(frame: &mut Frame, area: Rect, app: &App) {
     let label_style = style::muted_style(&app.theme);
-    let key_style = Style::default()
-        .fg(style::to_color(app.theme.palette.accent))
-        .add_modifier(Modifier::UNDERLINED);
+    let key_style = mnemonic_key_style(&app.theme);
+    let quit_key_style = key_style.add_modifier(Modifier::BOLD);
+    let quit_label_style = label_style.add_modifier(Modifier::BOLD);
 
-    let core_items: &[&[(&str, bool)]] = &[
-        &[("Tab", true), (" focus", false)],
+    let left_item: &[(&str, bool)] = &[(" ", false), ("Tab", true), (" focus", false)];
+    let card_items: &[&[(&str, bool)]] = &[
         &[("n", true), ("ew", false)],
         &[("e", true), ("dit", false)],
+        &[("v", true), ("iew MD", false)],
         &[("m", true), ("ove", false)],
-        &[("c", true), ("onn", false)],
-        &[("f", true), ("ilter", false)],
-        &[("+/-", true), (" zoom", false)],
-        &[("?", true), (" help", false)],
-        &[("q", true), ("uit", false)],
     ];
-    let extended_items: &[&[(&str, bool)]] = &[
+    let edge_items: &[&[(&str, bool)]] = &[
+        &[("c", true), ("onn", false)],
         &[("a", true), ("dd sub", false)],
         &[("E", true), ("dit edge", false)],
-        &[("v", true), ("iew MD", false)],
-        &[("r", true), ("/", false), ("S", true), (" sync", false)],
-        &[("p", true), ("ush", false)],
     ];
 
     let max_width = usize::from(area.width);
-    let mut spans: Vec<Span<'static>> = vec![Span::styled(" ", label_style)];
-    let mut used_width: usize = 1;
+    let left_w: usize = left_item.iter().map(|(t, _)| t.chars().count()).sum();
+    let right_w: usize = 5; // "quit "
 
-    for (idx, item) in core_items.iter().enumerate() {
-        if idx > 0 {
-            spans.push(Span::styled("  ", label_style));
-            used_width += 2;
-        }
-        for &(text, is_key) in *item {
-            let st = if is_key { key_style } else { label_style };
-            spans.push(Span::styled(text, st));
-            used_width += text.chars().count();
-        }
-    }
+    let mut spans: Vec<Span<'static>> = Vec::new();
+    push_mnemonic_item(&mut spans, left_item, key_style, label_style);
 
-    for item in extended_items {
-        let item_width: usize = item.iter().map(|(text, _)| text.chars().count()).sum();
-        if used_width + 2 + item_width > max_width {
-            break;
+    if max_width >= left_w + right_w {
+        let avail = max_width - left_w - right_w;
+        let middle_budget = avail.saturating_sub(2);
+        let mut middle_spans: Vec<Span<'static>> = Vec::new();
+        let mut middle_w: usize = 0;
+
+        let mut all_middle: Vec<(&[(&str, bool)], usize)> = Vec::new();
+        for (idx, item) in card_items.iter().enumerate() {
+            let sep = if idx == 0 { 0 } else { 2 };
+            all_middle.push((*item, sep));
         }
-        spans.push(Span::styled("  ", label_style));
-        used_width += 2;
-        for &(text, is_key) in *item {
-            let st = if is_key { key_style } else { label_style };
-            spans.push(Span::styled(text, st));
+        for (idx, item) in edge_items.iter().enumerate() {
+            let sep = if idx == 0 { 3 } else { 2 };
+            all_middle.push((*item, sep));
         }
-        used_width += item_width;
+
+        for (item, sep_w) in all_middle {
+            let item_w: usize = item.iter().map(|(t, _)| t.chars().count()).sum();
+            let actual_sep = if middle_w == 0 { 0 } else { sep_w };
+            if middle_w + actual_sep + item_w > middle_budget {
+                break;
+            }
+            if actual_sep > 0 {
+                middle_spans.push(Span::styled(" ".repeat(actual_sep), label_style));
+                middle_w += actual_sep;
+            }
+            push_mnemonic_item(&mut middle_spans, item, key_style, label_style);
+            middle_w += item_w;
+        }
+
+        let pad_total = avail.saturating_sub(middle_w);
+        let pad_left = pad_total / 2;
+        let pad_right = pad_total - pad_left;
+
+        if pad_left > 0 {
+            spans.push(Span::styled(" ".repeat(pad_left), label_style));
+        }
+        spans.extend(middle_spans);
+        if pad_right > 0 {
+            spans.push(Span::styled(" ".repeat(pad_right), label_style));
+        }
+        spans.push(Span::styled("q", quit_key_style));
+        spans.push(Span::styled("uit", quit_label_style));
+        spans.push(Span::styled(" ", label_style));
     }
 
     let footer = Paragraph::new(Line::from(spans)).style(label_style);
@@ -871,6 +1000,8 @@ fn render_modal(
                             ("r / S  Pull adapter status", false),
                             ("p      Push selected", false),
                             ("t      Switch RON theme", false),
+                            ("s      Settings", false),
+                            ("Ctrl+L/F5 Refresh view", false),
                             ("General", true),
                             ("?      Toggle help", false),
                             ("Esc    Cancel mode", false),
@@ -907,6 +1038,8 @@ fn render_modal(
                             ("r / S  Pull status from active adapters", false),
                             ("p      Push selected component", false),
                             ("t      Switch RON theme", false),
+                            ("s      Settings", false),
+                            ("Ctrl+L / F5  Refresh view", false),
                             ("General", true),
                             ("?      Toggle this keyboard help", false),
                             ("Esc    Cancel current mode", false),
@@ -1356,51 +1489,182 @@ mod tests {
     fn render_footer_uses_real_case_underlined_mnemonics_and_fits_80_cols() {
         let mut app = make_test_app();
 
-        // 120x35: verify all core + extended hotkeys are underlined in their real case
-        let backend_wide = TestBackend::new(120, 35);
-        let mut terminal_wide = Terminal::new(backend_wide).unwrap();
-        terminal_wide.draw(|frame| render(frame, &mut app)).unwrap();
-        let buf_wide = terminal_wide.backend().buffer();
-        let footer_y = buf_wide.area.height - 1;
-        let footer_row: String = (0..buf_wide.area.width)
-            .map(|x| buf_wide[(x, footer_y)].symbol())
-            .collect();
-        let underlined_chars: String = (0..buf_wide.area.width)
-            .filter(|&x| {
-                buf_wide[(x, footer_y)]
-                    .modifier
-                    .contains(Modifier::UNDERLINED)
-            })
-            .map(|x| buf_wide[(x, footer_y)].symbol())
-            .collect();
+        for (w, h) in [(120u16, 30u16), (80u16, 24u16)] {
+            let backend = TestBackend::new(w, h);
+            let mut terminal = Terminal::new(backend).unwrap();
+            terminal.draw(|frame| render(frame, &mut app)).unwrap();
+            let buf = terminal.backend().buffer();
 
-        assert!(!footer_row.contains('['));
-        assert!(!footer_row.contains(']'));
-        assert!(footer_row.contains("Tab focus"));
-        assert!(footer_row.contains("Edit edge"));
-        assert!(footer_row.contains("r/S sync"));
-        assert!(underlined_chars.contains("Tab"));
-        assert!(underlined_chars.contains('n'));
-        assert!(underlined_chars.contains('e'));
-        assert!(underlined_chars.contains('E'));
-        assert!(underlined_chars.contains('r'));
-        assert!(underlined_chars.contains('S'));
-        assert!(underlined_chars.contains('q'));
+            let row_text = |y: u16| -> String { (0..w).map(|x| buf[(x, y)].symbol()).collect() };
+            let row_underlined = |y: u16| -> String {
+                (0..w)
+                    .filter(|&x| buf[(x, y)].modifier.contains(Modifier::UNDERLINED))
+                    .map(|x| buf[(x, y)].symbol())
+                    .collect()
+            };
 
-        // 80x24: verify core hints fit without clipping
-        let backend_80 = TestBackend::new(80, 24);
-        let mut terminal_80 = Terminal::new(backend_80).unwrap();
-        terminal_80.draw(|frame| render(frame, &mut app)).unwrap();
-        let buf_80 = terminal_80.backend().buffer();
-        let footer_y_80 = buf_80.area.height - 1;
-        let footer_row_80: String = (0..buf_80.area.width)
-            .map(|x| buf_80[(x, footer_y_80)].symbol())
-            .collect();
-        assert!(footer_row_80.contains("Tab focus"));
-        assert!(footer_row_80.contains("new"));
-        assert!(footer_row_80.contains("edit"));
-        assert!(footer_row_80.contains("? help"));
-        assert!(footer_row_80.contains("quit"));
+            let utility_row = row_text(0);
+            let utility_u = row_underlined(0);
+            assert!(!utility_row.contains('['));
+            assert!(!utility_row.contains(']'));
+            assert!(utility_row.contains("settings"));
+            assert!(utility_row.contains("? help"));
+            assert!(utility_u.contains('s'));
+            assert!(utility_u.contains('?'));
+
+            let header_row = row_text(1);
+            let header_u = row_underlined(1);
+            assert!(header_row.contains("r/S sync"));
+            assert!(header_row.contains("push"));
+            assert!(header_u.contains('r'));
+            assert!(header_u.contains('S'));
+            assert!(header_u.contains('p'));
+
+            let footer_y = h - 1;
+            let footer_row = row_text(footer_y);
+            let footer_u = row_underlined(footer_y);
+            assert!(!footer_row.contains('['));
+            assert!(!footer_row.contains(']'));
+            assert!(footer_row.contains("Tab focus"));
+            assert!(footer_row.contains("new"));
+            assert!(footer_row.contains("edit"));
+            assert!(footer_row.contains("view MD"));
+            assert!(footer_row.contains("move"));
+            assert!(footer_row.contains("conn"));
+            assert!(footer_row.contains("add sub"));
+            assert!(footer_row.contains("Edit edge"));
+            assert!(footer_row.trim_end().ends_with("quit"));
+            assert!(footer_u.contains("Tab"));
+            assert!(footer_u.contains('n'));
+            assert!(footer_u.contains('e'));
+            assert!(footer_u.contains('v'));
+            assert!(footer_u.contains('m'));
+            assert!(footer_u.contains('c'));
+            assert!(footer_u.contains('a'));
+            assert!(footer_u.contains('E'));
+            assert!(footer_u.contains('q'));
+        }
+    }
+
+    #[test]
+    fn render_reorganized_keybind_bars_across_header_canvas_and_footer() {
+        let mut app = make_test_app();
+
+        for (w, h) in [(80u16, 24u16), (120u16, 30u16)] {
+            let backend = TestBackend::new(w, h);
+            let mut terminal = Terminal::new(backend).unwrap();
+            terminal.draw(|frame| render(frame, &mut app)).unwrap();
+            let buf = terminal.backend().buffer();
+
+            let row_text = |y: u16| -> String { (0..w).map(|x| buf[(x, y)].symbol()).collect() };
+
+            // 1. Top utility row (y = 0): settings + ? help right-aligned
+            let utility_row = row_text(0);
+            let settings_pos = utility_row
+                .find("settings")
+                .expect("expected 'settings' in top utility row");
+            let help_pos = utility_row
+                .find("? help")
+                .expect("expected '? help' in top utility row");
+            assert!(
+                settings_pos > usize::from(w) / 2,
+                "expected 'settings' right-aligned at {w}x{h}, got: {utility_row:?}"
+            );
+            assert!(help_pos > settings_pos);
+
+            // 2. ROCKET BENCH header row (y = 1): title & GAPS intact, r/S sync & push right-aligned
+            let header_row = row_text(1);
+            assert!(
+                header_row.contains("ROCKET BENCH :: Example Project"),
+                "expected project title intact at {w}x{h}, got: {header_row:?}"
+            );
+            assert!(
+                header_row.contains("GAPS: 1"),
+                "expected GAPS count intact at {w}x{h}, got: {header_row:?}"
+            );
+            let sync_pos = header_row
+                .find("r/S sync")
+                .expect("expected 'r/S sync' in header row");
+            let push_pos = header_row
+                .find("push")
+                .expect("expected 'push' in header row");
+            assert!(
+                sync_pos > usize::from(w) / 2,
+                "expected 'r/S sync' right-aligned at {w}x{h}, got: {header_row:?}"
+            );
+            assert!(push_pos > sync_pos);
+
+            // 3. Snap Grid border: top title visible, +/- zoom and filter on Snap Grid border
+            let cols = column_layout(Rect::new(0, 3, w, h - 4));
+            let canvas_rect = cols[1];
+            let canvas_top: String = (canvas_rect.x..canvas_rect.x + canvas_rect.width)
+                .map(|x| buf[(x, canvas_rect.y)].symbol())
+                .collect();
+            let canvas_bottom_y = canvas_rect.y + canvas_rect.height - 1;
+            let canvas_bottom: String = (canvas_rect.x..canvas_rect.x + canvas_rect.width)
+                .map(|x| buf[(x, canvas_bottom_y)].symbol())
+                .collect();
+            assert!(
+                canvas_top.contains("Snap Grid (") && canvas_top.contains("[Compact]"),
+                "expected Snap Grid title intact at {w}x{h}, got: {canvas_top:?}"
+            );
+            let canvas_border = format!("{canvas_top}\n{canvas_bottom}");
+            assert!(
+                canvas_border.contains("+/- zoom"),
+                "expected '+/- zoom' on Snap Grid border at {w}x{h}, got: {canvas_border:?}"
+            );
+            assert!(
+                canvas_border.contains("filter"),
+                "expected 'filter' on Snap Grid border at {w}x{h}, got: {canvas_border:?}"
+            );
+
+            // 4. Bottom footer row: Tab focus left, clustered card/edge actions center, quit far right
+            let footer_row = row_text(h - 1);
+            let tab_pos = footer_row
+                .find("Tab focus")
+                .expect("expected 'Tab focus' in footer");
+            let new_pos = footer_row.find("new").expect("expected 'new' in footer");
+            let edit_pos = footer_row.find("edit").expect("expected 'edit' in footer");
+            let view_pos = footer_row
+                .find("view MD")
+                .expect("expected 'view MD' in footer");
+            let move_pos = footer_row.find("move").expect("expected 'move' in footer");
+            let conn_pos = footer_row.find("conn").expect("expected 'conn' in footer");
+            let sub_pos = footer_row
+                .find("add sub")
+                .expect("expected 'add sub' in footer");
+            let edge_pos = footer_row
+                .find("Edit edge")
+                .expect("expected 'Edit edge' in footer");
+            let quit_pos = footer_row.find("quit").expect("expected 'quit' in footer");
+
+            assert!(tab_pos <= 2, "expected 'Tab focus' on left: {footer_row:?}");
+            assert!(
+                tab_pos < new_pos
+                    && new_pos < edit_pos
+                    && edit_pos < view_pos
+                    && view_pos < move_pos
+                    && move_pos < conn_pos
+                    && conn_pos < sub_pos
+                    && sub_pos < edge_pos
+                    && edge_pos < quit_pos,
+                "expected clustered order in footer at {w}x{h}: {footer_row:?}"
+            );
+            assert!(
+                footer_row.trim_end().ends_with("quit"),
+                "expected 'quit' right-aligned at {w}x{h}: {footer_row:?}"
+            );
+
+            // Relocated hints must not remain in the bottom bar
+            for dropped in [
+                "settings", "? help", "r/S sync", "push", "+/- zoom", "filter",
+            ] {
+                assert!(
+                    !footer_row.contains(dropped),
+                    "expected '{dropped}' removed from bottom footer at {w}x{h}, got: {footer_row:?}"
+                );
+            }
+        }
     }
 
     #[test]

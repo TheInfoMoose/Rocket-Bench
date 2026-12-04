@@ -868,11 +868,12 @@ fn regression_tui_narrow_terminal_renders_cleanly_with_help_and_footer() {
     );
 
     let buf_80x24 = render_tui_app(&mut app, 80, 24);
-    let footer_row = rect_to_string(&buf_80x24, Rect::new(0, 23, 80, 1));
+    let utility_row = rect_to_string(&buf_80x24, Rect::new(0, 0, 80, 1));
     assert!(
-        footer_row.contains("? help"),
-        "expected '? help' in 80x24 footer row, got: {footer_row:?}"
+        utility_row.contains("? help"),
+        "expected '? help' in 80x24 top utility row, got: {utility_row:?}"
     );
+    let footer_row = rect_to_string(&buf_80x24, Rect::new(0, 23, 80, 1));
     assert!(
         footer_row.contains("quit"),
         "expected 'quit' in 80x24 footer row, got: {footer_row:?}"

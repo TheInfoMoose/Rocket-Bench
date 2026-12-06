@@ -7475,7 +7475,7 @@ Halt immediately after POST_GATE exits 0 and report verification status.
 ### STEP 33D: Wire Focus-Aware `+/-` Key Dispatch & Update/Add Zoom and Column-Scaling Tests (`FEAT-0015`)
 
 * **Recommended Command:** `/boost`
-* **Restaged:** 1
+* **Restaged:** 2
 
 ```text
 [STEP_ID]
@@ -7544,7 +7544,7 @@ Halt immediately after POST_GATE exits 0 and report verification status.
 ### STEP 33E: Add Column Width Border Hints, Update Keyboard Help Modal & Add Rendered UI Tests (`FEAT-0015`)
 
 * **Recommended Command:** `/goal`
-* **Restaged:** 1
+* **Restaged:** 2
 
 ```text
 [STEP_ID]

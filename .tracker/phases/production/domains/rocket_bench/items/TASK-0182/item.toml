@@ -4,17 +4,22 @@ schema_version = 2
 id = "TASK-0182"
 type = "task"
 title = "cli"
-status = "open"
+status = "closed"
 severity = "medium"
 scope_ref = "rocket_bench"
 created_at = "2026-12-06T22:06:12Z"
-updated_at = "2026-12-06T22:06:12Z"
+updated_at = "2026-12-06T22:23:49Z"
 source_ref = "STEP 34D"
 
 [effort]
-logged_time_minutes = 0
+logged_time_minutes = 5
 iteration_count = 1
+last_timer_session = "TASK-0182@2026-12-06T22:18:24Z"
 
 [history]
 recurrence_count = 0
-previous_fixes = []
+
+[[history.previous_fixes]]
+date = "2026-12-06"
+commit = "b3efa2e"
+summary = "STEP 34D: Add `rktb connect add|remove` CLI Subcommands with `Contains` Sync (`FEAT-0016`) (phased check PASS)"

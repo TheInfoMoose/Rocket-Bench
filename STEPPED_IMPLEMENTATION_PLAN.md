@@ -20,7 +20,7 @@
 - **Coder (`Neon Medium` for routine `/goal` steps, escalating to `Neon High` on `/boost` or Strike-1 retry; `Carbon` only when flagged complex/escalation)** executes one step inside `ALLOWED_FILES`. It never commits, never edits this plan or forbidden paths, and files bugs or scope lapses as **pending** Nebulous items.
 - **Two code-fault failures** on one step, or an unamendable scope lapse → the step is deferred (`phased:step_defer`: saves attempt patch, restores step files, parks the task). A step whose `PRE_GATE` fails is deferred without dispatching an agent. Deferrals exceeding `max(2, ⌈steps/3⌉)` stop the phase early.
 
-**Phase goal (Phase 34):** Clear all 4 active-phase (`production`) pending items (`BUG-0094`, `TASK-0178`, `FEAT-0017`, `FEAT-0016`): fix `scale_list_by`/`scale_detail_by` double-trimming and `status_message` width desync under `side_budget` contention and post-shrink resizing (`BUG-0094`, `TASK-0178`); escalate `FindingKind::HierarchyDrift` to `FindingSeverity::Error` and add `--fail-on-warnings` to `rktb audit` (`FEAT-0017`); add scriptable `rktb component add|edit|remove` and `rktb connect add|remove` CLI subcommands keeping `parent_id`, `EdgeKind::Contains`, and globally unique grid coordinates synchronized with atomic rollback (`FEAT-0016`); and lock in end-to-end TUI/CLI binary coverage and updated `README.md` CLI documentation, keeping `scripts/*` in `**Forbidden paths:**` and `BUG-0082`–`BUG-0085` + `BUG-0090` parked in `backlog`.
+**Phase goal (Phase 35):** Clear the sole active-phase (`production`) pending item (`BUG-0095`): fix `ModalAction::UpdateConnection` in `src/tui/app/actions.rs` so editing a connection to `EdgeKind::Contains` prunes competing prior-parent and duplicate `Contains` edges targeting `to` while preserving non-`Contains` edges, transactional rollback, and clean `audit_project` (zero `HierarchyDrift` errors), with unit tests in `src/tui/app/mod.rs` — keeping `scripts/*` in `**Forbidden paths:**`, `Nebulous stage` on `production`, and all 8 `backlog` low-severity items (`BUG-0082`–`BUG-0085`, `BUG-0090`, `BUG-0096`–`BUG-0098`) parked.
 
 **Side findings, bugs and scope lapses** become **pending neb items**, reviewed once at phase end. Every Up Next row has a neb task (`source_ref` = `STEP <ID>`); commits start with `[<TASK-ID>](<scope>)`.
 
@@ -28,11 +28,7 @@
 
 | # | Step | Command | Scope | Target Files | Waits on |
 | :---: | :--- | :---: | :--- | :--- | :--- |
-| 1 | **STEP 34A** | `/goal` | tui | `src/tui/app/state.rs`, `src/tui/app/mod.rs`, `src/tui/ui.rs` | — |
-| 2 | **STEP 34B** | `/goal` | audit | `src/audit.rs`, `src/cli.rs`, `tests/e2e.rs` | — |
-| 3 | **STEP 34C** | `/boost` | cli | `src/cli.rs` | STEP 34B |
-| 4 | **STEP 34D** | `/goal` | cli | `src/cli.rs` | STEP 34C |
-| 5 | **STEP 34E** | `/goal` | tests | `tests/e2e.rs`, `README.md` | STEP 34A, STEP 34D |
+| 1 | **STEP 35A** | `/goal` | tui | `src/tui/app/actions.rs`, `src/tui/app/mod.rs` | — |
 
 ### Completed
 
@@ -163,6 +159,11 @@
 | **STEP 33C** | Done (`59efa13`) | `/goal` | tui | `src/tui/ui.rs`, `src/tui/app/state.rs` |
 | **STEP 33D** | Done (`77dee8f`) | `/boost` | tui | `src/tui/app/actions.rs`, `src/tui/app/mod.rs`, `src/tui/canvas.rs`, `src/tui/ui.rs`, `tests/e2e.rs` |
 | **STEP 33E** | Done (`3914435`) | `/goal` | ui | `src/tui/ui.rs` |
+| **STEP 34A** | Done (`056797e`) | `/goal` | tui | `src/tui/app/state.rs`, `src/tui/app/mod.rs`, `src/tui/ui.rs` |
+| **STEP 34B** | Done (`191e673`) | `/goal` | audit | `src/audit.rs`, `src/cli.rs`, `tests/e2e.rs` |
+| **STEP 34C** | Done (`65aa304`) | `/boost` | cli | `src/cli.rs` |
+| **STEP 34D** | Done (`b3efa2e`) | `/goal` | cli | `src/cli.rs` |
+| **STEP 34E** | Done (`69f1565`) | `/goal` | tests | `tests/e2e.rs`, `README.md` |
 
 ### Future phases
 
@@ -188,6 +189,7 @@
 - **Decisions (2026-12-05, Phase 32):** Keep `scripts/*` in `**Forbidden paths:**` and leave `BUG-0082`–`BUG-0085` (`backlog/docs`) and `BUG-0090` (`backlog/rocket_bench_tui`) parked in `backlog`. Schedule a 2-step Phase 32 fix pass (`STEP 32A`–`STEP 32B`, both in `src/tui/ui.rs`) resolving all 3 active-phase (`pre_production/rocket_bench_tui`) Phase 31 review follow-ups (`BUG-0088`, `BUG-0089`, `TASK-0169`) as two focused single-concern `/goal` steps (Help modal column/padding alignment, then Header `MODE`/`GAPS` width budgeting and style preservation). Under the sub-phase drift guardrail, this is the single fix sub-phase for Phase 31.
 - **Decisions (2026-12-06, Phase 33):** Keep `scripts/*` in `**Forbidden paths:**` and leave `BUG-0082`–`BUG-0085` (`backlog/docs`) and `BUG-0090` (`backlog/rocket_bench_tui`) parked in `backlog`. Schedule a 5-step Phase 33 (`STEP 33A`–`STEP 33E`) resolving all 3 active-phase (`pre_production/rocket_bench_tui`) items (`BUG-0092`, `BUG-0093`, `FEAT-0015`): use strictly 1-cell ASCII arrowheads (`>`, `<`, `v`, `^`) in `src/tui/canvas.rs` to eliminate terminal border shifts across all zoom scales (`BUG-0092`); move `r/S sync` and `push` inline onto `render_top_utility_bar` (`y = 0`) left of `settings  ? help` with a 3-space cluster gap and unify `render_header` (`y = 1..=2`) width budgeting on `inner_w` (`BUG-0093`, naturally subsuming backlog `BUG-0091`); and add focus-aware `+/-` stepped column width scaling (`COLUMN_WIDTH_STEP = 4`, canvas-protected bounds, dead-keypress-free clamping) for `FocusColumn::List` and `FocusColumn::Detail` while gating `Snap Grid` zoom to `FocusColumn::Canvas`, with border hints and updated Help modal (`FEAT-0015`).
 - **Decisions (2026-12-06, Phase 34):** Record `**Nebulous stage:** \`production\`` in the plan header following the approved `pre_production -> production` transition at Phase 33 review; keep `scripts/*` in `**Forbidden paths:**` and leave `BUG-0082`–`BUG-0085` (`backlog/docs`) and `BUG-0090` (`backlog/rocket_bench_tui`) parked in `backlog`. Schedule a 5-step Phase 34 (`STEP 34A`–`STEP 34E`) clearing all 4 pending `production` items (`BUG-0094`, `TASK-0178`, `FEAT-0017`, `FEAT-0016`): normalize both side-column deltas with focused-column priority in `scale_list_by`/`scale_detail_by` so `+` never shrinks the focused pane and `status_message` matches rendered width (`BUG-0094`, `TASK-0178`); escalate `FindingKind::HierarchyDrift` to `FindingSeverity::Error` (making `rktb audit --strict` automatically catch half-wired sub-components) and add `--fail-on-warnings` to `rktb audit` (`FEAT-0017`); add `rktb component add|edit|remove` and `rktb connect add|remove` CLI subcommands preserving `parent_id` <-> `EdgeKind::Contains` parity, global grid uniqueness, and atomic rollback (`FEAT-0016`); and add end-to-end TUI/CLI tests plus `README.md` CLI documentation.
+- **Decisions (2026-12-06, Phase 35):** Keep `scripts/*` in `**Forbidden paths:**`, keep `**Nebulous stage:** \`production\``, and leave all 8 `backlog` low-severity items (`BUG-0082`–`BUG-0085`, `BUG-0090`, `BUG-0096`–`BUG-0098`) parked in `backlog`. Schedule a 1-step Phase 35 fix pass (`STEP 35A`) resolving the sole active-phase (`production/rocket_bench_tui`) pending item `BUG-0095` (`ModalAction::UpdateConnection` reparenting and duplicate `Contains` edge pruning with rollback preservation and unit tests). Under the sub-phase drift guardrail, this is the single fix sub-phase for Phase 34.
 
 #### Phase 18: TUI, Canvas & Responsiveness Fixes (Done)
 - **Goal:** Fix Phase 17 follow-up bugs (`BUG-0054`–`BUG-0056`), fix all TUI, canvas, and terminal bugs (`BUG-0024`–`BUG-0032`, `BUG-0040`–`BUG-0043`), and eliminate UI-thread blocking and idle redraw/allocation overhead (`TASK-0074`, `TASK-0075`, `TASK-0077`).
@@ -271,10 +273,15 @@
 - **Done looks like:** Canvas connection arrowheads use strictly 1-cell ASCII glyphs (`>`, `<`, `v`, `^`) so horizontal arrows never shift component card or `Component Details` borders on any terminal across `Compact`, `Normal`, and `Expanded` zoom scales; `r/S sync` and `push` sit inline on the top utility row (`y = 0`) left of right-aligned `settings  ? help`, giving `render_header` the full `inner_w` width with a single unified width-tier ladder (preserving `GAPS: N` across `16..=22` cols as well); and `+`/`=`/`-` scales the focused `Components` (`List`) or `Component Details` (`Detail`) column width within canvas-protected min/max bounds while `Snap Grid` zoom requires `FocusColumn::Canvas`, with updated panel border hints, Keyboard Help modal, and unit/E2E tests.
 - **Steps:** `STEP 33A`–`STEP 33E` (completed).
 
-#### Phase 34: TUI Scaling Contention Fix, Audit Warning/Drift Gates & CLI Blueprint CRUD (Active)
+#### Phase 34: TUI Scaling Contention Fix, Audit Warning/Drift Gates & CLI Blueprint CRUD (Done)
 - **Goal:** Resolve all 4 active-phase (`production`) pending items (`BUG-0094`, `TASK-0178`, `FEAT-0017`, `FEAT-0016`), keeping `scripts/*` in `**Forbidden paths:**` and `BUG-0082`–`BUG-0085` + `BUG-0090` parked in `backlog`.
 - **Done looks like:** `scale_list_by` and `scale_detail_by` normalize both side-column deltas from resolved `column_layout_for` widths with focused-column priority over opposing above-base slack so `+` never shrinks the focused pane, `-` never widens the unfocused pane, and `status_message` matches actual rendered column width even under `side_budget` contention (`80x24`) and post-shrink resizing (`140x36 -> 60x24`); `FindingKind::HierarchyDrift` is `FindingSeverity::Error` (failing `rktb audit --strict`) and `rktb audit --fail-on-warnings` fails on any `[ERROR]` or `[WARN]` (including `UnpushedFeatures`); `rktb component add|edit|remove` and `rktb connect add|remove` keep `parent_id`, `EdgeKind::Contains`, and globally unique grid coordinates synchronized with cycle/overlap/argument validation and atomic rollback; and unit + E2E tests plus `README.md` lock in all new behaviors.
-- **Steps:** `STEP 34A`–`STEP 34E` (see `### Up Next` and `## Phase 34 Step Blocks`).
+- **Steps:** `STEP 34A`–`STEP 34E` (completed).
+
+#### Phase 35: TUI `UpdateConnection` `Contains` Reparenting Fix (Active)
+- **Goal:** Resolve the sole active-phase (`production`) pending item (`BUG-0095`) in `rocket_bench_tui`, keeping `scripts/*` in `**Forbidden paths:**` and all 8 `backlog` items parked.
+- **Done looks like:** `ModalAction::UpdateConnection` (`src/tui/app/actions.rs`) prunes any other `EdgeKind::Contains` edge targeting `to` (both competing prior-parent edges and duplicate same-parent `Contains` edges) before saving when `kind == EdgeKind::Contains`, preserves non-`Contains` edges and transactional rollback on `save_component` failure, yields zero `FindingKind::HierarchyDrift` errors in `audit_project` (in memory and reloaded from disk), and is covered by unit tests in `src/tui/app/mod.rs`.
+- **Steps:** `STEP 35A` (see `### Up Next` and `## Phase 35 Step Blocks`).
 
 _Note (`TASK-0060`): the 117-column footer layout is accepted as-is because it keeps `? help` and `q quit` visible at 80 columns._
 
@@ -8015,6 +8022,84 @@ Tests:
 
 [POST_GATE]
 cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && grep -qE 'fn e2e_column_scaling_contention_post_shrink_and_status_parity\b' tests/e2e.rs && grep -qE 'fn e2e_cli_component_connect_crud_and_audit_fail_on_warnings\b' tests/e2e.rs && grep -q -- '--fail-on-warnings' README.md && grep -q 'rktb component' README.md && grep -q 'rktb connect' README.md
+
+[HALT_INVARIANT]
+Halt immediately after POST_GATE exits 0 and report verification status.
+```
+
+
+---
+
+## Phase 35 Step Blocks
+
+### STEP 35A: Prune Competing & Duplicate `Contains` Edges in TUI `UpdateConnection` (`BUG-0095`)
+
+* **Recommended Command:** `/goal`
+
+```text
+[STEP_ID]
+STEP 35A: Fix `ModalAction::UpdateConnection` in `src/tui/app/actions.rs` to prune competing and duplicate `EdgeKind::Contains` edges targeting `to` when reparenting in the TUI, and add reparenting, deduplication, and rollback unit tests in `src/tui/app/mod.rs`.
+
+[SCOPE_LOCK]
+ALLOWED_FILES:
+  - src/tui/app/actions.rs
+  - src/tui/app/mod.rs
+READ_ONLY_REFS:
+  - src/tui/app/actions.rs:491-603 (ModalAction::UpdateConnection)
+  - src/tui/app/mod.rs:1480-1563 (edit_connection_contains_ingests_and_detaches_sub_component)
+  - src/tui/app/mod.rs:2630-2666 (blocking-directory cross-platform rollback test pattern)
+  - src/cli.rs:848-890 (ConnectCommand::Add Contains edge pruning parity)
+  - src/audit.rs:140-230 (FindingKind::HierarchyDrift [ERROR] validation)
+FORBIDDEN_SCOPE:
+  - Any file not listed in ALLOWED_FILES, including src/cli.rs, src/audit.rs, src/tui/ui.rs, src/tui/modal.rs, tests/*, scripts/*, .rocket/*, and STEPPED_IMPLEMENTATION_PLAN.md.
+  - Do not alter or weaken any existing tests in `src/tui/app/mod.rs`.
+
+[PRE_GATE]
+true
+
+[MUTATION_SPEC]
+Advances: BUG-0095
+Goal: Editing an existing connection to `EdgeKind::Contains` in the TUI cleanly reparents `to` under `from` with exactly one `Contains` edge targeting `to` on disk and in memory, preserving non-`Contains` edges, cycle rejection, and atomic rollback, and producing zero `FindingKind::HierarchyDrift` errors in `audit_project`.
+
+Contract & Behavior:
+  1. `src/tui/app/actions.rs` (`ModalAction::UpdateConnection`):
+     - Keep existing connection lookup (`pos`), cycle guard (`kind == EdgeKind::Contains && self.is_descendant_of(&from, &to)`), and `conn.kind = kind; conn.label = label;`.
+     - When `kind == EdgeKind::Contains`, before calling `save_project_config(&self.root, &candidate_config)`, remove every other connection in `candidate_config.connections` at index `idx != pos` where `c.kind == EdgeKind::Contains && c.to == to`:
+       - Any competing `other_parent -> to (Contains)` edge is pruned.
+       - Any pre-existing duplicate `from -> to (Contains)` edge at `idx != pos` (e.g., when a parent has both `Contains` and a functional edge to `to` and the user edits the functional edge to `Contains`) is also pruned, keeping the edited connection at `pos` with its updated `label`.
+       - Non-`Contains` edges targeting `to` (e.g., `DependsOn`, `Invokes`, `DataFlow`, `Renders`, `Custom`) and `Contains` edges targeting components other than `to` are preserved untouched.
+     - Keep existing `updated_to_comp` behavior (`parent_id = Some(from)` when `kind == EdgeKind::Contains`; `parent_id = None` when `prev_kind == EdgeKind::Contains && kind != EdgeKind::Contains && c.parent_id.as_deref() == Some(from.as_str())`).
+     - Keep transactional persistence & rollback unchanged: `save_project_config(&self.root, &candidate_config)` runs first; if `save_component(&self.root, updated_comp)` subsequently fails, `save_project_config(&self.root, &self.project.config)` restores the original `project.toml` (including any prior `Contains` edge and original `prev_kind`), keeps the modal open with `form.error`, sets `self.status_message`, and leaves `self.project` unchanged in memory.
+     - Keep post-commit `resolve_visible_collisions_for(&to)` (when `kind == EdgeKind::Contains && self.expanded_components.contains(&from)`), `self.clamp_selection()`, `self.status_message`, `self.refresh_audit()`, and `self.mode = InputMode::Navigate`.
+  2. `src/tui/app/mod.rs`:
+     - Add `edit_connection_contains_reparents_without_hierarchy_drift_or_duplicates`:
+       - Initializes a tempdir workspace (`init_workspace`) with 3 tracked components (each with at least one `FeatureItem` so `audit_project` has zero `UntrackedComponent` errors): `parent_a` at `(0, 0)`, `parent_b` at `(1, 0)`, and `child` at `(2, 0)` with `child.parent_id = Some("parent_a")`.
+       - Saves `project.toml` containing `parent_a -> child (Contains)`, `parent_a -> child (DependsOn, label: Some("dep"))`, and `parent_b -> child (Invokes, label: Some("calls"))`.
+       - Loads `App` and drives real key events (`App::handle_key`): select `parent_b`, press `E`, cycle edge kind to `EdgeKind::Contains`, and submit with `Enter`.
+       - Verifies both in-memory `app` and freshly reloaded `load_project(dir.path())`:
+         - `child.parent_id.as_deref() == Some("parent_b")`.
+         - Exactly one `EdgeKind::Contains` edge targets `"child"`, and its `from == "parent_b"`.
+         - `parent_a -> child (DependsOn, label: Some("dep"))` is still present.
+         - `app.audit_findings` and `audit_project(&reloaded)` contain zero `FindingKind::HierarchyDrift` findings and zero `FindingSeverity::Error` findings.
+       - Adds a second functional edge `parent_b -> child (Invokes)` to disk and reloads `App`, selects `parent_b`, opens `E`, cycles to the `Invokes` edge (`]`), switches kind to `EdgeKind::Contains`, sets label `"owned"`, and submits with `Enter` -> verifies exactly one `parent_b -> child (Contains)` edge remains on disk with `label.as_deref() == Some("owned")` and zero `FindingKind::HierarchyDrift` findings.
+     - Add `edit_connection_contains_reparent_rolls_back_on_component_save_failure`:
+       - Initializes a tempdir workspace with `parent_a`, `parent_b`, and `child` (`parent_id = Some("parent_a")`), with `parent_a -> child (Contains)` and `parent_b -> child (DependsOn)`.
+       - Loads `App`, saves the raw bytes of `.rocket/components/child.toml`, removes `child.toml`, and creates a directory at `.rocket/components/child.toml` (cross-platform `save_component` failure without OS permission quirks).
+       - Selects `parent_b`, presses `E`, cycles edge kind to `EdgeKind::Contains`, and submits with `Enter`.
+       - Verifies `app.mode == InputMode::Modal`, `ModalState::EditConnection(form)` has `form.error.is_some()`, `app.status_message.contains("Failed to save component child")`, in-memory `child.parent_id == Some("parent_a")`, and in-memory connections still have `parent_a -> child (Contains)` and `parent_b -> child (DependsOn)`.
+       - Removes the blocking directory and restores `child.toml` bytes, then reloads with `load_project` and verifies on-disk `project.toml` rolled back completely (`parent_a -> child (Contains)` restored, `parent_b -> child` remains `DependsOn`, `child.parent_id == Some("parent_a")`, zero `FindingKind::HierarchyDrift` findings).
+
+Must still work:
+  - `edit_connection_contains_ingests_and_detaches_sub_component`, `app_mutations_rollback_in_memory_state_on_disk_save_failure`, `multi_edge_edit_and_delete_select_non_first_edge`, and all other existing `src/tui/app/mod.rs` and workspace tests pass unchanged.
+
+Drops: none
+
+Tests:
+  - `edit_connection_contains_reparents_without_hierarchy_drift_or_duplicates` (`src/tui/app/mod.rs`): real `App::handle_key` reparenting `child` from `parent_a` to `parent_b` and same-parent duplicate `Contains` conversion -> exactly one `Contains` edge targeting `child`, non-`Contains` edge preserved, `parent_id == Some("parent_b")`, and zero `HierarchyDrift` / `Error` audit findings in memory and on disk.
+  - `edit_connection_contains_reparent_rolls_back_on_component_save_failure` (`src/tui/app/mod.rs`): real `App::handle_key` reparenting when `save_component("child")` fails -> modal stays open with error and both in-memory and on-disk `project.toml` roll back to `parent_a -> child (Contains)` + `parent_b -> child (DependsOn)`.
+
+[POST_GATE]
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && grep -qE 'fn edit_connection_contains_reparents_without_hierarchy_drift_or_duplicates\b' src/tui/app/mod.rs && grep -qE 'fn edit_connection_contains_reparent_rolls_back_on_component_save_failure\b' src/tui/app/mod.rs
 
 [HALT_INVARIANT]
 Halt immediately after POST_GATE exits 0 and report verification status.

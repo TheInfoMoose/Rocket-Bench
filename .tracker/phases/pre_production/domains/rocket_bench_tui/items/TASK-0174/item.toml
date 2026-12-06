@@ -4,17 +4,22 @@ schema_version = 2
 id = "TASK-0174"
 type = "task"
 title = "tui"
-status = "open"
+status = "closed"
 severity = "medium"
 scope_ref = "rocket_bench_tui"
 created_at = "2026-12-06T17:49:10Z"
-updated_at = "2026-12-06T17:49:10Z"
+updated_at = "2026-12-06T18:02:19Z"
 source_ref = "STEP 33C"
 
 [effort]
-logged_time_minutes = 0
+logged_time_minutes = 3
 iteration_count = 1
+last_timer_session = "TASK-0174@2026-12-06T17:58:44Z"
 
 [history]
 recurrence_count = 0
-previous_fixes = []
+
+[[history.previous_fixes]]
+date = "2026-12-06"
+commit = "59efa13"
+summary = "STEP 33C: Add Canvas-Protected Column Width Scaling Layout & `App` State Methods (`FEAT-0015`) (phased check PASS)"

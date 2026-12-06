@@ -90,10 +90,12 @@ Running `rktb` without a subcommand opens the interactive TUI.
 | Command | Description |
 | :--- | :--- |
 | `rktb init --name <NAME> [--description <DESC>]` | Initializes `.rocket/project.toml` and `.rocket/components/` in the workspace root. Fails if `.rocket/project.toml` already exists. `--description` defaults to `""`. |
-| `rktb audit [--strict]` | Audits the workspace and prints `[ERROR]` and `[WARN]` findings (or `No audit findings.`). With `--strict`, exits with status `1` if any `[ERROR]` finding is present. |
+| `rktb audit [--strict] [--fail-on-warnings]` | Audits the workspace and prints `[ERROR]` and `[WARN]` findings (or `No audit findings.`). With `--strict`, exits with status `1` if any `[ERROR]` finding (including `HierarchyDrift`) is present. With `--fail-on-warnings`, exits with status `1` if any `[ERROR]` or `[WARN]` finding is present. |
 | `rktb export --format <manifest\|roadmap\|json> [--component <ID>]` | Exports workspace data to stdout: `manifest` exports a single component's TOML manifest (requires `--component <ID>`), `roadmap` exports a Markdown roadmap, and `json` exports the full project as JSON. |
 | `rktb push [--component <ID>] [--adapter <NAME>]` | Pushes component(s) via `push_component_cmd` and unpushed features via `push_feature_cmd`. Targets a single component if `--component` is given, otherwise all components. Uses `--adapter` if given, otherwise `active_adapters` from `.rocket/project.toml`. Persists updated `pushed` and `external_id` fields on features. |
 | `rktb pull [--adapter <NAME>]` | Pulls external task status via `pull_status_cmd` from `--adapter` or all `active_adapters`, reconciles `external_tasks` and feature links, and saves updated component files. |
+| `rktb component add\|edit\|remove ...` | Manages workspace components non-interactively: `add` (`--id`, `--name`, `--kind`, `--parent`, `--description`, `--relative-path`, `--col`, `--row`, `--tag`, `--tech`, `--file`, `--feature`), `edit <ID>` (`--name`, `--kind`, `--parent`/`--clear-parent`, `--description`, `--relative-path`/`--clear-relative-path`, `--col`, `--row`, `--add-feature`), and `remove <ID>`. Automatically keeps `parent_id` and `Contains` edges in sync and detaches children on removal. |
+| `rktb connect add\|remove ...` | Manages component connections non-interactively: `add --from <ID> --to <ID> [--kind <KIND>] [--label <LABEL>]` and `remove --from <ID> --to <ID> [--kind <KIND>]`. Automatically keeps `Contains` edges and `parent_id` in sync. |
 
 ### Environment Variables
 

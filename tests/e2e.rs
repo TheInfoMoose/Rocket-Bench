@@ -2455,3 +2455,410 @@ fn e2e_focus_aware_column_width_scaling_and_canvas_zoom() {
     assert_eq!(shrunk_buf[(shrunk_cols[1].x, 3)].symbol(), "┌");
     assert_eq!(shrunk_buf[(shrunk_cols[2].x, 3)].symbol(), "┌");
 }
+
+#[test]
+fn e2e_column_scaling_contention_post_shrink_and_status_parity() {
+    let dir = tempfile::tempdir().expect("create workspace tempdir");
+    storage::init_workspace(
+        dir.path(),
+        "rktb-contention-e2e",
+        "Column scaling contention and post-shrink E2E for testuser@example.com",
+    )
+    .expect("init workspace");
+
+    let core = scaffold_component(
+        "nav_core",
+        "Nav Core",
+        ComponentKind::Logic,
+        GridPos { col: 0, row: 0 },
+    );
+    storage::save_component(dir.path(), &core).expect("save nav_core");
+
+    let key = |code: KeyCode| KeyEvent::new(code, KeyModifiers::NONE);
+    let render_and_verify = |app: &mut App, w: u16, h: u16, expected_prefix: Option<&str>| {
+        let buf = render_app(app, w, h);
+        let body = Rect::new(0, 3, w, h - 4);
+        let top_y = body.y;
+        let side_y = body.y + 1;
+        let cols = column_layout_for(body, app.list_width_delta, app.detail_width_delta);
+
+        assert_eq!(cols[0].width + cols[1].width + cols[2].width, w);
+        assert!(
+            cols[1].width >= 20,
+            "expected Snap Grid width >= 20 at {w}x{h}, got {}",
+            cols[1].width
+        );
+        assert_eq!(buf[(cols[0].x, top_y)].symbol(), "┌");
+        assert_eq!(buf[(cols[0].right() - 1, top_y)].symbol(), "┐");
+        assert_eq!(buf[(cols[1].x, top_y)].symbol(), "┌");
+        assert_eq!(buf[(cols[1].right() - 1, top_y)].symbol(), "┐");
+        assert_eq!(buf[(cols[2].x, top_y)].symbol(), "┌");
+        assert_eq!(buf[(cols[2].right() - 1, top_y)].symbol(), "┐");
+        assert_eq!(buf[(cols[0].right() - 1, side_y)].symbol(), "│");
+        assert_eq!(buf[(cols[2].x, side_y)].symbol(), "│");
+
+        if let Some(prefix) = expected_prefix {
+            let expected_w = if prefix == "Components" {
+                cols[0].width
+            } else {
+                cols[2].width
+            };
+            assert_eq!(
+                app.status_message,
+                format!("{prefix} width: {expected_w} cols"),
+                "status_message mismatch at {w}x{h}"
+            );
+        }
+        cols
+    };
+
+    // 1. 80x24 contention: widen Components (List) to max, Tab to Detail, press '+' repeatedly
+    let project = storage::load_project(dir.path()).expect("load project");
+    let theme = default_theme().expect("load default theme");
+    let mut app = App::new(dir.path().to_path_buf(), project, theme);
+
+    render_and_verify(&mut app, 80, 24, None);
+    assert_eq!(app.focus, FocusColumn::List);
+
+    for _ in 0..8 {
+        app.handle_key(key(KeyCode::Char('+')));
+        render_and_verify(&mut app, 80, 24, Some("Components"));
+    }
+    let max_list_cols = render_and_verify(&mut app, 80, 24, Some("Components"));
+    assert_eq!(
+        [
+            max_list_cols[0].width,
+            max_list_cols[1].width,
+            max_list_cols[2].width
+        ],
+        [40, 20, 20]
+    );
+
+    app.handle_key(key(KeyCode::Tab));
+    app.handle_key(key(KeyCode::Tab));
+    assert_eq!(app.focus, FocusColumn::Detail);
+
+    let mut prev_detail = max_list_cols[2].width;
+    for _ in 0..6 {
+        app.handle_key(key(KeyCode::Char('+')));
+        let cols = render_and_verify(&mut app, 80, 24, Some("Details"));
+        assert!(
+            cols[2].width >= prev_detail,
+            "expected Detail width {} >= previous {}",
+            cols[2].width,
+            prev_detail
+        );
+        prev_detail = cols[2].width;
+    }
+    assert_eq!(prev_detail, 40);
+
+    // 2. 140x36 -> 60x24 post-shrink: widen both List and Detail to max, shrink, then '+' and '-' on List
+    let project2 = storage::load_project(dir.path()).expect("load project");
+    let theme2 = default_theme().expect("load default theme");
+    let mut resize_app = App::new(dir.path().to_path_buf(), project2, theme2);
+
+    render_and_verify(&mut resize_app, 140, 36, None);
+    for _ in 0..12 {
+        resize_app.handle_key(key(KeyCode::Char('+')));
+        render_and_verify(&mut resize_app, 140, 36, Some("Components"));
+    }
+    resize_app.handle_key(key(KeyCode::Tab));
+    resize_app.handle_key(key(KeyCode::Tab));
+    assert_eq!(resize_app.focus, FocusColumn::Detail);
+    for _ in 0..12 {
+        resize_app.handle_key(key(KeyCode::Char('+')));
+        render_and_verify(&mut resize_app, 140, 36, Some("Details"));
+    }
+    resize_app.handle_key(key(KeyCode::Tab));
+    assert_eq!(resize_app.focus, FocusColumn::List);
+
+    let pre_shrink_cols = render_and_verify(&mut resize_app, 60, 24, None);
+    assert_eq!(resize_app.last_body_width, Some(60));
+
+    resize_app.handle_key(key(KeyCode::Char('+')));
+    let after_plus_cols = render_and_verify(&mut resize_app, 60, 24, Some("Components"));
+    assert!(
+        after_plus_cols[0].width >= pre_shrink_cols[0].width,
+        "expected post-shrink '+' List width {} >= {}",
+        after_plus_cols[0].width,
+        pre_shrink_cols[0].width
+    );
+
+    resize_app.handle_key(key(KeyCode::Char('-')));
+    let after_minus_cols = render_and_verify(&mut resize_app, 60, 24, Some("Components"));
+    assert_eq!(
+        after_minus_cols[0].width,
+        after_plus_cols[0].width - 4,
+        "expected List width to shrink by 4 from {}, got {}",
+        after_plus_cols[0].width,
+        after_minus_cols[0].width
+    );
+    assert_eq!(
+        after_minus_cols[2].width, after_plus_cols[2].width,
+        "expected Detail width to remain unchanged at {}, got {}",
+        after_plus_cols[2].width, after_minus_cols[2].width
+    );
+    assert!(
+        after_minus_cols[1].width > after_plus_cols[1].width,
+        "expected Snap Grid width to expand from {}, got {}",
+        after_plus_cols[1].width,
+        after_minus_cols[1].width
+    );
+}
+
+#[test]
+fn e2e_cli_component_connect_crud_and_audit_fail_on_warnings() {
+    let bin = env!("CARGO_BIN_EXE_rktb");
+    let dir = tempfile::tempdir().expect("create workspace tempdir");
+
+    let run_rktb = |args: &[&str]| {
+        std::process::Command::new(bin)
+            .arg("--path")
+            .arg(dir.path())
+            .args(args)
+            .output()
+            .expect("run rktb command")
+    };
+
+    // 1. Initialize workspace
+    let init_out = run_rktb(&[
+        "init",
+        "--name",
+        "rktb-crud-e2e",
+        "--description",
+        "CLI CRUD E2E",
+    ]);
+    assert!(
+        init_out.status.success(),
+        "expected init exit 0, stderr: {}",
+        String::from_utf8_lossy(&init_out.stderr)
+    );
+
+    // 2. Add core and worker (omitting --col/--row to verify automatic non-overlapping coordinates)
+    let add_core = run_rktb(&[
+        "component",
+        "add",
+        "--id",
+        "core",
+        "--name",
+        "Core Service",
+        "--kind",
+        "logic",
+        "--feature",
+        "Core logic",
+    ]);
+    assert!(
+        add_core.status.success(),
+        "expected component add core exit 0, stderr: {}",
+        String::from_utf8_lossy(&add_core.stderr)
+    );
+
+    let add_worker = run_rktb(&[
+        "component",
+        "add",
+        "--id",
+        "worker",
+        "--name",
+        "Worker",
+        "--kind",
+        "logic",
+        "--parent",
+        "core",
+        "--feature",
+        "Run jobs",
+    ]);
+    assert!(
+        add_worker.status.success(),
+        "expected component add worker exit 0, stderr: {}",
+        String::from_utf8_lossy(&add_worker.stderr)
+    );
+
+    let proj_after_add = storage::load_project(dir.path()).expect("load project after add");
+    let core_comp = proj_after_add
+        .components
+        .iter()
+        .find(|c| c.id == "core")
+        .expect("core component");
+    let worker_comp = proj_after_add
+        .components
+        .iter()
+        .find(|c| c.id == "worker")
+        .expect("worker component");
+    assert_ne!(
+        core_comp.position, worker_comp.position,
+        "expected automatic non-overlapping grid coordinates for core and worker"
+    );
+    assert_eq!(worker_comp.parent_id.as_deref(), Some("core"));
+
+    // 3. audit --strict passes (only UnpushedFeatures [WARN]); audit --fail-on-warnings exits 1
+    let audit_strict = run_rktb(&["audit", "--strict"]);
+    assert!(
+        audit_strict.status.success(),
+        "expected audit --strict exit 0 with only warnings, stdout: {}, stderr: {}",
+        String::from_utf8_lossy(&audit_strict.stdout),
+        String::from_utf8_lossy(&audit_strict.stderr)
+    );
+
+    let audit_warn = run_rktb(&["audit", "--fail-on-warnings"]);
+    assert_eq!(
+        audit_warn.status.code(),
+        Some(1),
+        "expected audit --fail-on-warnings exit 1, stdout: {}, stderr: {}",
+        String::from_utf8_lossy(&audit_warn.stdout),
+        String::from_utf8_lossy(&audit_warn.stderr)
+    );
+    let audit_warn_stdout = String::from_utf8_lossy(&audit_warn.stdout);
+    assert!(
+        audit_warn_stdout.contains("[WARN]"),
+        "expected [WARN] in audit --fail-on-warnings stdout:\n{audit_warn_stdout}"
+    );
+
+    // 4. Add ui, reparent worker to ui, connect ui->core (invokes) and core->worker (contains)
+    let add_ui = run_rktb(&[
+        "component",
+        "add",
+        "--id",
+        "ui",
+        "--name",
+        "UI",
+        "--kind",
+        "interface",
+        "--feature",
+        "Render",
+    ]);
+    assert!(
+        add_ui.status.success(),
+        "expected component add ui exit 0, stderr: {}",
+        String::from_utf8_lossy(&add_ui.stderr)
+    );
+
+    let edit_worker = run_rktb(&["component", "edit", "worker", "--parent", "ui"]);
+    assert!(
+        edit_worker.status.success(),
+        "expected component edit worker exit 0, stderr: {}",
+        String::from_utf8_lossy(&edit_worker.stderr)
+    );
+
+    let connect_invokes = run_rktb(&[
+        "connect", "add", "--from", "ui", "--to", "core", "--kind", "invokes", "--label", "calls",
+    ]);
+    assert!(
+        connect_invokes.status.success(),
+        "expected connect add invokes exit 0, stderr: {}",
+        String::from_utf8_lossy(&connect_invokes.stderr)
+    );
+
+    let connect_contains = run_rktb(&[
+        "connect", "add", "--from", "core", "--to", "worker", "--kind", "contains",
+    ]);
+    assert!(
+        connect_contains.status.success(),
+        "expected connect add contains exit 0, stderr: {}",
+        String::from_utf8_lossy(&connect_contains.stderr)
+    );
+
+    let proj_after_connect =
+        storage::load_project(dir.path()).expect("load project after connect add");
+    let worker_reparented = proj_after_connect
+        .components
+        .iter()
+        .find(|c| c.id == "worker")
+        .expect("worker component");
+    assert_eq!(worker_reparented.parent_id.as_deref(), Some("core"));
+
+    let audit_after_connect = run_rktb(&["audit", "--strict"]);
+    assert!(
+        audit_after_connect.status.success(),
+        "expected audit --strict exit 0 after connect sync, stdout: {}, stderr: {}",
+        String::from_utf8_lossy(&audit_after_connect.stdout),
+        String::from_utf8_lossy(&audit_after_connect.stderr)
+    );
+
+    // 5. Corrupt hierarchy on disk (parent_id = Some("ui") without Contains edge) -> audit --strict fails; repair via connect add
+    let mut drifted = scaffold_component(
+        "drifted",
+        "Drifted Child",
+        ComponentKind::Logic,
+        GridPos { col: 3, row: 0 },
+    );
+    drifted.parent_id = Some("ui".to_string());
+    drifted.features.push(FeatureItem {
+        id: "drifted_f1".to_string(),
+        title: "Handle drifted work".to_string(),
+        pushed: false,
+        external_id: None,
+    });
+    storage::save_component(dir.path(), &drifted).expect("save drifted component");
+
+    let audit_drift = run_rktb(&["audit", "--strict"]);
+    assert_eq!(
+        audit_drift.status.code(),
+        Some(1),
+        "expected audit --strict exit 1 on HierarchyDrift, stdout: {}",
+        String::from_utf8_lossy(&audit_drift.stdout)
+    );
+    let audit_drift_stdout = String::from_utf8_lossy(&audit_drift.stdout);
+    assert!(
+        audit_drift_stdout.contains("[ERROR]"),
+        "expected [ERROR] in audit --strict stdout on HierarchyDrift:\n{audit_drift_stdout}"
+    );
+
+    let repair_connect = run_rktb(&[
+        "connect", "add", "--from", "ui", "--to", "drifted", "--kind", "contains",
+    ]);
+    assert!(
+        repair_connect.status.success(),
+        "expected repair connect add exit 0, stderr: {}",
+        String::from_utf8_lossy(&repair_connect.stderr)
+    );
+
+    let audit_repaired = run_rktb(&["audit", "--strict"]);
+    assert!(
+        audit_repaired.status.success(),
+        "expected audit --strict exit 0 after repair, stdout: {}, stderr: {}",
+        String::from_utf8_lossy(&audit_repaired.stdout),
+        String::from_utf8_lossy(&audit_repaired.stderr)
+    );
+
+    // 6. Remove invokes connection and remove core component -> worker detached, core files removed, audit --strict passes
+    let remove_invokes = run_rktb(&[
+        "connect", "remove", "--from", "ui", "--to", "core", "--kind", "invokes",
+    ]);
+    assert!(
+        remove_invokes.status.success(),
+        "expected connect remove exit 0, stderr: {}",
+        String::from_utf8_lossy(&remove_invokes.stderr)
+    );
+
+    let remove_core = run_rktb(&["component", "remove", "core"]);
+    assert!(
+        remove_core.status.success(),
+        "expected component remove core exit 0, stderr: {}",
+        String::from_utf8_lossy(&remove_core.stderr)
+    );
+
+    assert!(
+        !dir.path().join(".rocket/components/core.toml").exists(),
+        "expected core.toml to be removed"
+    );
+    assert!(
+        !dir.path().join(".rocket/components/core.md").exists(),
+        "expected core.md to be removed"
+    );
+
+    let proj_final = storage::load_project(dir.path()).expect("load final project");
+    let worker_final = proj_final
+        .components
+        .iter()
+        .find(|c| c.id == "worker")
+        .expect("worker component");
+    assert_eq!(worker_final.parent_id, None);
+
+    let audit_final = run_rktb(&["audit", "--strict"]);
+    assert!(
+        audit_final.status.success(),
+        "expected final audit --strict exit 0, stdout: {}, stderr: {}",
+        String::from_utf8_lossy(&audit_final.stdout),
+        String::from_utf8_lossy(&audit_final.stderr)
+    );
+}

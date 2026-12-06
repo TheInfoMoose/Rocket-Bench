@@ -4,17 +4,22 @@ schema_version = 2
 id = "TASK-0175"
 type = "task"
 title = "tui"
-status = "open"
+status = "closed"
 severity = "medium"
 scope_ref = "rocket_bench_tui"
 created_at = "2026-12-06T17:49:10Z"
-updated_at = "2026-12-06T19:10:54Z"
+updated_at = "2026-12-06T19:17:26Z"
 source_ref = "STEP 33D"
 
 [effort]
-logged_time_minutes = 0
+logged_time_minutes = 75
 iteration_count = 1
+last_timer_session = "TASK-0175@2026-12-06T18:02:19Z"
 
 [history]
 recurrence_count = 0
-previous_fixes = []
+
+[[history.previous_fixes]]
+date = "2026-12-06"
+commit = "77dee8f"
+summary = "STEP 33D: Wire Focus-Aware `+/-` Key Dispatch & Update/Add Zoom and Column-Scaling Tests (`FEAT-0015`) (phased check PASS)"

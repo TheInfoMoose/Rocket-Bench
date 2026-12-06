@@ -253,7 +253,7 @@ fn char_display_width(ch: char) -> usize {
 }
 
 fn is_arrow(ch: char) -> bool {
-    matches!(ch, '▶' | '◀' | '▼' | '▲')
+    matches!(ch, '>' | '<' | 'v' | '^')
 }
 
 fn corridor_mask(ch: char) -> u8 {
@@ -405,7 +405,7 @@ fn primary_edge_endpoints(from_rect: Rect, to_rect: Rect) -> Option<EdgeEndpoint
             start: (from_a.right.0.saturating_add(1), from_a.right.1),
             end: (to_a.left.0.saturating_sub(1), to_a.left.1),
             primary_dir: RouteDir::Right,
-            arrow: '▶',
+            arrow: '>',
             horizontal_first: true,
         })
     } else if from_rect.x > to_right {
@@ -413,7 +413,7 @@ fn primary_edge_endpoints(from_rect: Rect, to_rect: Rect) -> Option<EdgeEndpoint
             start: (from_a.left.0.saturating_sub(1), from_a.left.1),
             end: (to_a.right.0.saturating_add(1), to_a.right.1),
             primary_dir: RouteDir::Left,
-            arrow: '◀',
+            arrow: '<',
             horizontal_first: true,
         })
     } else if to_rect.y > from_bottom {
@@ -421,7 +421,7 @@ fn primary_edge_endpoints(from_rect: Rect, to_rect: Rect) -> Option<EdgeEndpoint
             start: (from_a.bottom.0, from_a.bottom.1.saturating_add(1)),
             end: (to_a.top.0, to_a.top.1.saturating_sub(1)),
             primary_dir: RouteDir::Down,
-            arrow: '▼',
+            arrow: 'v',
             horizontal_first: false,
         })
     } else if from_rect.y > to_bottom {
@@ -429,7 +429,7 @@ fn primary_edge_endpoints(from_rect: Rect, to_rect: Rect) -> Option<EdgeEndpoint
             start: (from_a.top.0, from_a.top.1.saturating_sub(1)),
             end: (to_a.bottom.0, to_a.bottom.1.saturating_add(1)),
             primary_dir: RouteDir::Up,
-            arrow: '▲',
+            arrow: '^',
             horizontal_first: false,
         })
     } else {
@@ -819,17 +819,17 @@ fn candidate_end_anchors(
 ) -> Vec<((u16, u16), RouteDir, char)> {
     let a = card_anchor_points(to_rect);
     let all = [
-        ((a.left.0.saturating_sub(1), a.left.1), RouteDir::Right, '▶'),
+        ((a.left.0.saturating_sub(1), a.left.1), RouteDir::Right, '>'),
         (
             (a.right.0.saturating_add(1), a.right.1),
             RouteDir::Left,
-            '◀',
+            '<',
         ),
-        ((a.top.0, a.top.1.saturating_sub(1)), RouteDir::Down, '▼'),
+        ((a.top.0, a.top.1.saturating_sub(1)), RouteDir::Down, 'v'),
         (
             (a.bottom.0, a.bottom.1.saturating_add(1)),
             RouteDir::Up,
-            '▲',
+            '^',
         ),
     ];
     let mut out = Vec::with_capacity(4);
@@ -1077,7 +1077,7 @@ fn compute_label_pos_avoiding(
 
     let mid_idx = segments.len() / 2;
     let (mx, my, mch) = segments[mid_idx];
-    let is_horizontal_seg = matches!(mch, '─' | '▶' | '◀');
+    let is_horizontal_seg = matches!(mch, '─' | '>' | '<');
     let is_corner = matches!(mch, '┐' | '┘' | '└' | '┌');
 
     if is_horizontal_seg {
@@ -1218,14 +1218,14 @@ fn alternate_label_candidates(
 
     for idx in order {
         let (sx, sy, ch) = segments[idx];
-        if matches!(ch, '─' | '▶' | '◀') {
+        if matches!(ch, '─' | '>' | '<') {
             if sy > bounds.y {
                 push_unique((sx, sy - 1));
             }
             if sy.saturating_add(1) < max_y {
                 push_unique((sx, sy.saturating_add(1)));
             }
-        } else if matches!(ch, '│' | '▼' | '▲') {
+        } else if matches!(ch, '│' | 'v' | '^') {
             if sx.saturating_add(1) < max_x {
                 push_unique((sx.saturating_add(1), sy));
             }
@@ -1639,7 +1639,7 @@ mod tests {
         );
 
         assert!(edge.segments.iter().any(|&(_, _, ch)| ch == '─'));
-        assert_eq!(edge.segments.last().map(|&(_, _, ch)| ch), Some('▶'));
+        assert_eq!(edge.segments.last().map(|&(_, _, ch)| ch), Some('>'));
     }
 
     #[test]
@@ -1652,7 +1652,7 @@ mod tests {
         );
 
         assert!(edge.segments.iter().any(|&(_, _, ch)| ch == '│'));
-        assert_eq!(edge.segments.last().map(|&(_, _, ch)| ch), Some('▶'));
+        assert_eq!(edge.segments.last().map(|&(_, _, ch)| ch), Some('>'));
         assert_eq!(edge.label.as_deref(), Some("events"));
     }
 
@@ -1665,7 +1665,7 @@ mod tests {
             Rect::new(0, 0, 80, 25),
         );
 
-        assert_eq!(edge.segments.last().map(|&(_, _, ch)| ch), Some('▼'));
+        assert_eq!(edge.segments.last().map(|&(_, _, ch)| ch), Some('v'));
     }
 
     fn make_canvas_test_app(from_pos: GridPos, to_pos: GridPos, label: Option<&str>) -> App {
@@ -1781,7 +1781,7 @@ mod tests {
         let to_rect = card_rect(inner, normal_vp, GridPos { col: 1, row: 0 }).unwrap();
         let edge_y = to_rect.y + to_rect.height / 2;
 
-        assert_eq!(buf[(to_rect.x - 1, edge_y)].symbol(), "▶");
+        assert_eq!(buf[(to_rect.x - 1, edge_y)].symbol(), ">");
         assert!(row_text(&buf, edge_y - 1).contains("dep"));
     }
 
@@ -1801,7 +1801,7 @@ mod tests {
         let to_rect = card_rect(inner, normal_vp, GridPos { col: 1, row: 0 }).unwrap();
         let edge_y = to_rect.y + to_rect.height / 2;
 
-        assert_eq!(buf[(to_rect.x - 1, edge_y)].symbol(), "▶");
+        assert_eq!(buf[(to_rect.x - 1, edge_y)].symbol(), ">");
         assert!(row_text(&buf, edge_y - 1).contains("eve…"));
         assert_eq!(buf[(to_rect.x, edge_y - 1)].symbol(), "│");
         assert_eq!(buf[(to_rect.x, edge_y)].symbol(), "│");
@@ -1823,7 +1823,7 @@ mod tests {
         let to_rect = card_rect(inner, normal_vp, GridPos { col: 2, row: 0 }).unwrap();
         let edge_y = to_rect.y + to_rect.height / 2;
 
-        assert_eq!(buf[(to_rect.x - 1, edge_y)].symbol(), "▶");
+        assert_eq!(buf[(to_rect.x - 1, edge_y)].symbol(), ">");
         assert!(row_text(&buf, edge_y - 1).contains("events"));
     }
 
@@ -1875,7 +1875,7 @@ mod tests {
                 "segment at ({x}, {y}) was overwritten"
             );
         }
-        assert_eq!(expected.segments.last().map(|&(_, _, ch)| ch), Some('▶'));
+        assert_eq!(expected.segments.last().map(|&(_, _, ch)| ch), Some('>'));
     }
 
     #[test]
@@ -1956,7 +1956,7 @@ mod tests {
             .collect::<Vec<_>>()
             .join("\n");
         assert!(compact_text.contains("[Compact]"));
-        assert!(compact_text.contains('▶'));
+        assert!(compact_text.contains('>'));
         assert!(!compact_text.contains("dep"));
 
         // Expanded renders extra metadata lines (tags and features/sub-components summary).
@@ -2174,8 +2174,8 @@ mod tests {
 
         let last_ch = expected.segments.last().map(|&(_, _, ch)| ch);
         assert!(
-            matches!(last_ch, Some('▶' | '▼')),
-            "expected arrowhead '▶' or '▼', got {last_ch:?}"
+            matches!(last_ch, Some('>' | 'v')),
+            "expected arrowhead '>' or 'v', got {last_ch:?}"
         );
 
         for &(x, y, ch) in &expected.segments {
@@ -2434,10 +2434,10 @@ mod tests {
         };
 
         // Verify merge_corridor_glyph preserves existing arrowheads when crossed by another segment.
-        assert_eq!(merge_corridor_glyph('▶', '│'), '▶');
-        assert_eq!(merge_corridor_glyph('◀', '│'), '◀');
-        assert_eq!(merge_corridor_glyph('▼', '─'), '▼');
-        assert_eq!(merge_corridor_glyph('▲', '─'), '▲');
+        assert_eq!(merge_corridor_glyph('>', '│'), '>');
+        assert_eq!(merge_corridor_glyph('<', '│'), '<');
+        assert_eq!(merge_corridor_glyph('v', '─'), 'v');
+        assert_eq!(merge_corridor_glyph('^', '─'), '^');
 
         let zoom_cases = [
             (ZoomLevel::Expanded, 120u16, 36u16),
@@ -2524,13 +2524,13 @@ mod tests {
             let target_arrow_pos = (beta_rect.x - 1, beta_rect.y + beta_rect.height / 2);
             assert_eq!(
                 routed.segments.last().copied(),
-                Some((target_arrow_pos.0, target_arrow_pos.1, '▶')),
-                "{zoom:?}: expected terminal arrowhead '▶' entering beta card"
+                Some((target_arrow_pos.0, target_arrow_pos.1, '>')),
+                "{zoom:?}: expected terminal arrowhead '>' entering beta card"
             );
             assert_eq!(
                 buf[target_arrow_pos].symbol(),
-                "▶",
-                "{zoom:?}: expected rendered arrowhead '▶' at {target_arrow_pos:?}"
+                ">",
+                "{zoom:?}: expected rendered arrowhead '>' at {target_arrow_pos:?}"
             );
 
             // Blocker card border and interior must remain intact without edge/label bleed.
@@ -2617,14 +2617,212 @@ mod tests {
             let vert_arrow_pos = (bottom_rect.x + bottom_rect.width / 2, bottom_rect.y - 1);
             assert_eq!(
                 vert_routed.segments.last().copied(),
-                Some((vert_arrow_pos.0, vert_arrow_pos.1, '▼')),
-                "{zoom:?}: expected terminal arrowhead '▼' entering bottom card"
+                Some((vert_arrow_pos.0, vert_arrow_pos.1, 'v')),
+                "{zoom:?}: expected terminal arrowhead 'v' entering bottom card"
             );
             assert_eq!(
                 vert_buf[vert_arrow_pos].symbol(),
-                "▼",
-                "{zoom:?}: expected rendered arrowhead '▼' at {vert_arrow_pos:?}"
+                "v",
+                "{zoom:?}: expected rendered arrowhead 'v' at {vert_arrow_pos:?}"
             );
+        }
+    }
+
+    #[test]
+    fn horizontal_and_vertical_arrows_use_single_cell_ascii_and_keep_borders_aligned() {
+        use std::path::PathBuf;
+
+        use ratatui::backend::TestBackend;
+        use ratatui::layout::{Constraint, Layout};
+        use ratatui::widgets::Borders;
+        use ratatui::Terminal;
+
+        use crate::model::{
+            Component, ComponentKind, Connection, GridConfig, Project, ProjectConfig,
+        };
+        use crate::theme::default_theme;
+
+        let make_comp = |id: &str, name: &str, position: GridPos| Component {
+            id: id.to_string(),
+            name: name.to_string(),
+            kind: ComponentKind::Logic,
+            parent_id: None,
+            description: format!("{name} node"),
+            relative_path: Some(format!("src/{id}.rs")),
+            position,
+            tags: Vec::new(),
+            tech_stack: Vec::new(),
+            files: Vec::new(),
+            flags: Vec::new(),
+            features: Vec::new(),
+            external_tasks: Vec::new(),
+            markdown_body: String::new(),
+        };
+
+        let project = Project {
+            config: ProjectConfig {
+                name: "Arrow Border Alignment".to_string(),
+                description: "Verify 1-cell ASCII arrowheads preserve border alignment".to_string(),
+                theme: "crt_amber".to_string(),
+                active_adapters: Vec::new(),
+                grid: GridConfig::default(),
+                connections: vec![
+                    Connection {
+                        from: "tl".to_string(),
+                        to: "tr".to_string(),
+                        kind: EdgeKind::DataFlow,
+                        label: None,
+                    },
+                    Connection {
+                        from: "br".to_string(),
+                        to: "bl".to_string(),
+                        kind: EdgeKind::DataFlow,
+                        label: None,
+                    },
+                    Connection {
+                        from: "tl".to_string(),
+                        to: "bl".to_string(),
+                        kind: EdgeKind::DependsOn,
+                        label: None,
+                    },
+                    Connection {
+                        from: "br".to_string(),
+                        to: "tr".to_string(),
+                        kind: EdgeKind::DependsOn,
+                        label: None,
+                    },
+                ],
+            },
+            components: vec![
+                make_comp("tl", "Top Left", GridPos { col: 0, row: 0 }),
+                make_comp("tr", "Top Right", GridPos { col: 1, row: 0 }),
+                make_comp("bl", "Bottom Left", GridPos { col: 0, row: 1 }),
+                make_comp("br", "Bottom Right", GridPos { col: 1, row: 1 }),
+            ],
+        };
+
+        for zoom in [ZoomLevel::Compact, ZoomLevel::Normal, ZoomLevel::Expanded] {
+            let theme = default_theme().unwrap();
+            let mut app = App::new(
+                PathBuf::from("/tmp/example-project"),
+                project.clone(),
+                theme,
+            );
+            app.viewport.zoom = zoom;
+
+            let backend = TestBackend::new(140, 36);
+            let mut terminal = Terminal::new(backend).unwrap();
+            terminal
+                .draw(|frame| crate::tui::ui::render(frame, &mut app))
+                .unwrap();
+            let buf = terminal.backend().buffer().clone();
+
+            // Zero Unicode triangle arrowheads anywhere in the rendered buffer.
+            for y in 0..buf.area.height {
+                for x in 0..buf.area.width {
+                    let sym = buf[(x, y)].symbol();
+                    assert!(
+                        !matches!(sym, "▶" | "◀" | "▼" | "▲"),
+                        "{zoom:?}: found ambiguous Unicode arrowhead {sym:?} at ({x}, {y})"
+                    );
+                }
+            }
+
+            let chunks = Layout::vertical([
+                Constraint::Length(1),
+                Constraint::Length(2),
+                Constraint::Min(0),
+                Constraint::Length(1),
+            ])
+            .split(Rect::new(0, 0, 140, 36));
+            let cols = crate::tui::ui::column_layout(chunks[2]);
+            let canvas_inner = Block::default().borders(Borders::ALL).inner(cols[1]);
+            let details_rect = cols[2];
+
+            let vp = app.viewport;
+            let tl_rect = card_rect(canvas_inner, vp, GridPos { col: 0, row: 0 }).unwrap();
+            let tr_rect = card_rect(canvas_inner, vp, GridPos { col: 1, row: 0 }).unwrap();
+            let bl_rect = card_rect(canvas_inner, vp, GridPos { col: 0, row: 1 }).unwrap();
+            let br_rect = card_rect(canvas_inner, vp, GridPos { col: 1, row: 1 }).unwrap();
+            let visible_cards = vec![(0, tl_rect), (1, tr_rect), (2, bl_rect), (3, br_rect)];
+
+            let expected_edges = [
+                (
+                    tl_rect,
+                    tr_rect,
+                    (tr_rect.x - 1, tr_rect.y + tr_rect.height / 2),
+                    '>',
+                ),
+                (
+                    br_rect,
+                    bl_rect,
+                    (bl_rect.x + bl_rect.width, bl_rect.y + bl_rect.height / 2),
+                    '<',
+                ),
+                (
+                    tl_rect,
+                    bl_rect,
+                    (bl_rect.x + bl_rect.width / 2, bl_rect.y - 1),
+                    'v',
+                ),
+                (
+                    br_rect,
+                    tr_rect,
+                    (tr_rect.x + tr_rect.width / 2, tr_rect.y + tr_rect.height),
+                    '^',
+                ),
+            ];
+
+            for (from_rect, to_rect, arrow_pos, expected_arrow) in expected_edges {
+                let routed = route_orthogonal_edge_avoiding(
+                    from_rect,
+                    to_rect,
+                    &visible_cards,
+                    None,
+                    canvas_inner,
+                );
+                assert_eq!(
+                    routed.segments.last().copied(),
+                    Some((arrow_pos.0, arrow_pos.1, expected_arrow)),
+                    "{zoom:?}: expected routed arrowhead {expected_arrow:?} at {arrow_pos:?}"
+                );
+                let mut ch_buf = [0u8; 4];
+                assert_eq!(
+                    buf[arrow_pos].symbol(),
+                    expected_arrow.encode_utf8(&mut ch_buf),
+                    "{zoom:?}: expected rendered arrowhead {expected_arrow:?} at {arrow_pos:?}"
+                );
+            }
+
+            // On rows shared with horizontal arrows, every card right border and the
+            // Component Details left/right borders must sit at their exact x-coordinates.
+            let horiz_rows = [
+                (tr_rect.y + tr_rect.height / 2, [tl_rect, tr_rect]),
+                (bl_rect.y + bl_rect.height / 2, [bl_rect, br_rect]),
+            ];
+            let details_left_x = details_rect.x;
+            let details_right_x = details_rect.x + details_rect.width - 1;
+
+            for (row_y, row_cards) in horiz_rows {
+                for card in row_cards {
+                    let right_x = card.x + card.width - 1;
+                    let right_sym = buf[(right_x, row_y)].symbol();
+                    assert!(
+                        matches!(right_sym, "│" | "║"),
+                        "{zoom:?}: card right border misaligned at ({right_x}, {row_y}): got {right_sym:?}"
+                    );
+                }
+                let details_left_sym = buf[(details_left_x, row_y)].symbol();
+                let details_right_sym = buf[(details_right_x, row_y)].symbol();
+                assert!(
+                    matches!(details_left_sym, "│" | "║"),
+                    "{zoom:?}: Component Details left border misaligned at ({details_left_x}, {row_y}): got {details_left_sym:?}"
+                );
+                assert!(
+                    matches!(details_right_sym, "│" | "║"),
+                    "{zoom:?}: Component Details right border misaligned at ({details_right_x}, {row_y}): got {details_right_sym:?}"
+                );
+            }
         }
     }
 }

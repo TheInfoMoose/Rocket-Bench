@@ -382,7 +382,7 @@ fn e2e_tui_live_sync_and_complete_green_border_snapshot() {
     assert!(snapshot.contains("View Box"));
     assert!(snapshot.contains("Data Stream"));
     assert!(snapshot.contains("Tasks 1/1"));
-    assert!(snapshot.contains('▶'));
+    assert!(snapshot.contains('>'));
     assert!(snapshot.contains("GAPS: 0"));
 
     let complete_rgb = app.theme.palette.status_complete;

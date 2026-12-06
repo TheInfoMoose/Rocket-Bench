@@ -1419,7 +1419,7 @@ mod tests {
         assert!(text.contains("core_bus"));
         assert!(text.contains("Tasks 0/0"));
         assert!(text.contains("Tasks 1/1"));
-        assert!(text.contains('▶'));
+        assert!(text.contains('>'));
     }
 
     #[test]

@@ -126,6 +126,52 @@ pub enum ComponentCommand {
     },
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+#[value(rename_all = "snake_case")]
+pub enum EdgeKindArg {
+    DependsOn,
+    DataFlow,
+    Renders,
+    Invokes,
+    Contains,
+    Custom,
+}
+
+impl From<EdgeKindArg> for EdgeKind {
+    fn from(value: EdgeKindArg) -> Self {
+        match value {
+            EdgeKindArg::DependsOn => EdgeKind::DependsOn,
+            EdgeKindArg::DataFlow => EdgeKind::DataFlow,
+            EdgeKindArg::Renders => EdgeKind::Renders,
+            EdgeKindArg::Invokes => EdgeKind::Invokes,
+            EdgeKindArg::Contains => EdgeKind::Contains,
+            EdgeKindArg::Custom => EdgeKind::Custom,
+        }
+    }
+}
+
+#[derive(Debug, clap::Subcommand)]
+pub enum ConnectCommand {
+    Add {
+        #[arg(long)]
+        from: String,
+        #[arg(long)]
+        to: String,
+        #[arg(long, value_enum, default_value_t = EdgeKindArg::DependsOn)]
+        kind: EdgeKindArg,
+        #[arg(long)]
+        label: Option<String>,
+    },
+    Remove {
+        #[arg(long)]
+        from: String,
+        #[arg(long)]
+        to: String,
+        #[arg(long, value_enum)]
+        kind: Option<EdgeKindArg>,
+    },
+}
+
 #[derive(Debug, clap::Subcommand)]
 pub enum Command {
     Init {
@@ -159,6 +205,10 @@ pub enum Command {
     Component {
         #[command(subcommand)]
         action: ComponentCommand,
+    },
+    Connect {
+        #[command(subcommand)]
+        action: ConnectCommand,
     },
 }
 
@@ -304,6 +354,7 @@ pub fn execute_command(root: &Path, adapters_path: &Path, command: Command) -> R
             })
         }
         Command::Component { action } => execute_component_command(root, action),
+        Command::Connect { action } => execute_connect_command(root, action),
     }
 }
 
@@ -744,6 +795,172 @@ fn execute_component_command(root: &Path, action: ComponentCommand) -> RbResult<
 
             Ok(CliOutput {
                 stdout: format!("Removed component '{id}'.\n"),
+                exit_code: 0,
+            })
+        }
+    }
+}
+
+fn execute_connect_command(root: &Path, action: ConnectCommand) -> RbResult<CliOutput> {
+    match action {
+        ConnectCommand::Add {
+            from,
+            to,
+            kind,
+            label,
+        } => {
+            storage::validate_component_id(&from)?;
+            storage::validate_component_id(&to)?;
+
+            if from == to {
+                return Err(RbError::Validation(format!(
+                    "component '{from}' cannot connect to itself"
+                )));
+            }
+
+            let project = storage::load_project(root)?;
+            if project.component(&from).is_none() {
+                return Err(RbError::NotFound(format!("component '{from}'")));
+            }
+            let to_comp = project
+                .component(&to)
+                .ok_or_else(|| RbError::NotFound(format!("component '{to}'")))?;
+
+            let edge_kind: EdgeKind = kind.into();
+            if project
+                .config
+                .connections
+                .iter()
+                .any(|c| c.from == from && c.to == to && c.kind == edge_kind)
+            {
+                return Err(RbError::AlreadyExists(format!(
+                    "connection {from} -> {to} ({edge_kind:?})"
+                )));
+            }
+
+            let normalized_label = label.and_then(|raw| {
+                let trimmed = raw.trim();
+                (!trimmed.is_empty()).then(|| trimmed.to_string())
+            });
+
+            let mut candidate_config = project.config.clone();
+
+            if edge_kind == EdgeKind::Contains {
+                let mut cursor: Option<&str> = Some(from.as_str());
+                let mut visited = HashSet::new();
+                while let Some(curr_id) = cursor {
+                    if curr_id == to {
+                        return Err(RbError::Validation(format!(
+                            "adding Contains connection {from} -> {to} would create a parent cycle"
+                        )));
+                    }
+                    if !visited.insert(curr_id) {
+                        break;
+                    }
+                    cursor = project
+                        .component(curr_id)
+                        .and_then(|c| c.parent_id.as_deref());
+                }
+
+                candidate_config
+                    .connections
+                    .retain(|c| !(c.kind == EdgeKind::Contains && c.to == to && c.from != from));
+                candidate_config.connections.push(Connection {
+                    from: from.clone(),
+                    to: to.clone(),
+                    kind: EdgeKind::Contains,
+                    label: normalized_label,
+                });
+
+                let mut updated_to = to_comp.clone();
+                updated_to.parent_id = Some(from.clone());
+
+                storage::save_project_config(root, &candidate_config)?;
+                if let Err(err) = storage::save_component(root, &updated_to) {
+                    if let Err(rollback_err) = storage::save_project_config(root, &project.config) {
+                        return Err(RbError::Io {
+                            path: root.join(".rocket").join("project.toml"),
+                            source: std::io::Error::other(format!(
+                                "failed to save component {to}: {err} (rollback failed: {rollback_err})"
+                            )),
+                        });
+                    }
+                    return Err(err);
+                }
+            } else {
+                candidate_config.connections.push(Connection {
+                    from: from.clone(),
+                    to: to.clone(),
+                    kind: edge_kind,
+                    label: normalized_label,
+                });
+                storage::save_project_config(root, &candidate_config)?;
+            }
+
+            Ok(CliOutput {
+                stdout: format!("Added connection {from} -> {to}.\n"),
+                exit_code: 0,
+            })
+        }
+        ConnectCommand::Remove { from, to, kind } => {
+            storage::validate_component_id(&from)?;
+            storage::validate_component_id(&to)?;
+
+            let project = storage::load_project(root)?;
+            let filter_kind: Option<EdgeKind> = kind.map(Into::into);
+            let mut candidate_config = project.config.clone();
+            let mut removed_count: usize = 0;
+            let mut removed_contains = false;
+
+            candidate_config.connections.retain(|c| {
+                let matches =
+                    c.from == from && c.to == to && filter_kind.is_none_or(|k| c.kind == k);
+                if matches {
+                    removed_count += 1;
+                    if c.kind == EdgeKind::Contains {
+                        removed_contains = true;
+                    }
+                    false
+                } else {
+                    true
+                }
+            });
+
+            if removed_count == 0 {
+                return Err(RbError::NotFound(format!("connection {from} -> {to}")));
+            }
+
+            let updated_to = if removed_contains {
+                project.component(&to).and_then(|c| {
+                    if c.parent_id.as_deref() == Some(from.as_str()) {
+                        let mut updated = c.clone();
+                        updated.parent_id = None;
+                        Some(updated)
+                    } else {
+                        None
+                    }
+                })
+            } else {
+                None
+            };
+
+            storage::save_project_config(root, &candidate_config)?;
+            if let Some(ref updated_comp) = updated_to {
+                if let Err(err) = storage::save_component(root, updated_comp) {
+                    if let Err(rollback_err) = storage::save_project_config(root, &project.config) {
+                        return Err(RbError::Io {
+                            path: root.join(".rocket").join("project.toml"),
+                            source: std::io::Error::other(format!(
+                                "failed to save component {to}: {err} (rollback failed: {rollback_err})"
+                            )),
+                        });
+                    }
+                    return Err(err);
+                }
+            }
+
+            Ok(CliOutput {
+                stdout: format!("Removed {removed_count} connection(s) {from} -> {to}.\n"),
                 exit_code: 0,
             })
         }
@@ -2154,6 +2371,454 @@ mod tests {
         assert!(matches!(err, RbError::NotFound(_)));
 
         // Verify on-disk project state remains uncorrupted
+        let after = storage::load_project(dir.path()).expect("load project after rejected ops");
+        assert_eq!(after, baseline);
+    }
+
+    #[test]
+    fn cli_connect_add_and_remove_syncs_contains_parent_id_and_edges() {
+        use crate::audit::FindingKind;
+        use clap::Parser;
+
+        let dir = tempfile::tempdir().expect("create tempdir");
+        let adapters = dir.path().join("adapters.toml");
+
+        execute_command(
+            dir.path(),
+            &adapters,
+            Command::Init {
+                name: "connect-sync".into(),
+                description: "Connection sync test".into(),
+            },
+        )
+        .expect("init workspace");
+
+        for (idx, (id, name)) in [
+            ("a", "Alpha"),
+            ("b", "Beta"),
+            ("parent_a", "Parent A"),
+            ("parent_b", "Parent B"),
+            ("child", "Child"),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let comp = scaffold_component(
+                id,
+                name,
+                ComponentKind::Logic,
+                GridPos {
+                    col: idx as u16,
+                    row: 0,
+                },
+            );
+            storage::save_component(dir.path(), &comp).expect("save component");
+        }
+
+        // Verify clap parsing defaults and snake_case enum values
+        let parsed = Cli::try_parse_from(["rktb", "connect", "add", "--from", "a", "--to", "b"])
+            .expect("parse default connect add");
+        assert!(matches!(
+            parsed.command,
+            Some(Command::Connect {
+                action: ConnectCommand::Add {
+                    kind: EdgeKindArg::DependsOn,
+                    label: None,
+                    ..
+                }
+            })
+        ));
+
+        // 1. Add depends_on (with trimmed label) and invokes (with whitespace-only label -> None)
+        let out = execute_command(
+            dir.path(),
+            &adapters,
+            Command::Connect {
+                action: ConnectCommand::Add {
+                    from: "a".into(),
+                    to: "b".into(),
+                    kind: EdgeKindArg::DependsOn,
+                    label: Some("  fetches state  ".into()),
+                },
+            },
+        )
+        .expect("add depends_on");
+        assert_eq!(out.exit_code, 0);
+        assert!(out.stdout.contains("a -> b"));
+
+        let out = execute_command(
+            dir.path(),
+            &adapters,
+            Command::Connect {
+                action: ConnectCommand::Add {
+                    from: "a".into(),
+                    to: "b".into(),
+                    kind: EdgeKindArg::Invokes,
+                    label: Some("   \t  ".into()),
+                },
+            },
+        )
+        .expect("add invokes");
+        assert_eq!(out.exit_code, 0);
+
+        let project = storage::load_project(dir.path()).expect("load project");
+        let dep = project
+            .config
+            .connections
+            .iter()
+            .find(|c| c.from == "a" && c.to == "b" && c.kind == EdgeKind::DependsOn)
+            .expect("depends_on edge present");
+        assert_eq!(dep.label.as_deref(), Some("fetches state"));
+        let inv = project
+            .config
+            .connections
+            .iter()
+            .find(|c| c.from == "a" && c.to == "b" && c.kind == EdgeKind::Invokes)
+            .expect("invokes edge present");
+        assert_eq!(inv.label, None);
+
+        // 2. Add contains edge parent_a -> child; verify parent_id and zero HierarchyDrift/InvalidParent
+        execute_command(
+            dir.path(),
+            &adapters,
+            Command::Connect {
+                action: ConnectCommand::Add {
+                    from: "parent_a".into(),
+                    to: "child".into(),
+                    kind: EdgeKindArg::Contains,
+                    label: None,
+                },
+            },
+        )
+        .expect("add contains parent_a -> child");
+
+        let project = storage::load_project(dir.path()).expect("load project");
+        assert_eq!(
+            project
+                .component("child")
+                .and_then(|c| c.parent_id.as_deref()),
+            Some("parent_a")
+        );
+        let findings = audit::audit_project(&project);
+        assert!(
+            !findings.iter().any(|f| matches!(
+                f.kind,
+                FindingKind::HierarchyDrift | FindingKind::InvalidParent
+            )),
+            "unexpected hierarchy findings: {findings:?}"
+        );
+
+        // Add invokes edge parent_a -> child simultaneously, then remove --kind invokes
+        execute_command(
+            dir.path(),
+            &adapters,
+            Command::Connect {
+                action: ConnectCommand::Add {
+                    from: "parent_a".into(),
+                    to: "child".into(),
+                    kind: EdgeKindArg::Invokes,
+                    label: Some("calls".into()),
+                },
+            },
+        )
+        .expect("add invokes parent_a -> child");
+
+        let out = execute_command(
+            dir.path(),
+            &adapters,
+            Command::Connect {
+                action: ConnectCommand::Remove {
+                    from: "parent_a".into(),
+                    to: "child".into(),
+                    kind: Some(EdgeKindArg::Invokes),
+                },
+            },
+        )
+        .expect("remove invokes parent_a -> child");
+        assert_eq!(out.exit_code, 0);
+        assert!(out.stdout.contains('1'));
+
+        let project = storage::load_project(dir.path()).expect("load project");
+        assert_eq!(
+            project
+                .component("child")
+                .and_then(|c| c.parent_id.as_deref()),
+            Some("parent_a")
+        );
+        assert!(project
+            .config
+            .connections
+            .iter()
+            .any(|c| c.from == "parent_a" && c.to == "child" && c.kind == EdgeKind::Contains));
+        assert!(!project
+            .config
+            .connections
+            .iter()
+            .any(|c| c.from == "parent_a" && c.to == "child" && c.kind == EdgeKind::Invokes));
+
+        // 3. Add contains edge parent_b -> child; stale parent_a -> child Contains replaced
+        execute_command(
+            dir.path(),
+            &adapters,
+            Command::Connect {
+                action: ConnectCommand::Add {
+                    from: "parent_b".into(),
+                    to: "child".into(),
+                    kind: EdgeKindArg::Contains,
+                    label: None,
+                },
+            },
+        )
+        .expect("add contains parent_b -> child");
+
+        let project = storage::load_project(dir.path()).expect("load project");
+        assert_eq!(
+            project
+                .component("child")
+                .and_then(|c| c.parent_id.as_deref()),
+            Some("parent_b")
+        );
+        assert!(!project
+            .config
+            .connections
+            .iter()
+            .any(|c| c.from == "parent_a" && c.to == "child" && c.kind == EdgeKind::Contains));
+        assert!(project
+            .config
+            .connections
+            .iter()
+            .any(|c| c.from == "parent_b" && c.to == "child" && c.kind == EdgeKind::Contains));
+        let findings = audit::audit_project(&project);
+        assert!(
+            !findings.iter().any(|f| matches!(
+                f.kind,
+                FindingKind::HierarchyDrift | FindingKind::InvalidParent
+            )),
+            "unexpected hierarchy findings after reparent: {findings:?}"
+        );
+
+        // 4. Remove contains edge parent_b -> child; parent_id cleared
+        execute_command(
+            dir.path(),
+            &adapters,
+            Command::Connect {
+                action: ConnectCommand::Remove {
+                    from: "parent_b".into(),
+                    to: "child".into(),
+                    kind: Some(EdgeKindArg::Contains),
+                },
+            },
+        )
+        .expect("remove contains parent_b -> child");
+
+        let project = storage::load_project(dir.path()).expect("load project");
+        assert_eq!(
+            project
+                .component("child")
+                .and_then(|c| c.parent_id.as_deref()),
+            None
+        );
+        assert!(!project
+            .config
+            .connections
+            .iter()
+            .any(|c| c.from == "parent_b" && c.to == "child" && c.kind == EdgeKind::Contains));
+        let findings = audit::audit_project(&project);
+        assert!(
+            !findings.iter().any(|f| matches!(
+                f.kind,
+                FindingKind::HierarchyDrift | FindingKind::InvalidParent
+            )),
+            "unexpected hierarchy findings after contains removal: {findings:?}"
+        );
+
+        // 5. Remove both functional edges between a and b without --kind
+        let out = execute_command(
+            dir.path(),
+            &adapters,
+            Command::Connect {
+                action: ConnectCommand::Remove {
+                    from: "a".into(),
+                    to: "b".into(),
+                    kind: None,
+                },
+            },
+        )
+        .expect("remove all edges a -> b");
+        assert_eq!(out.exit_code, 0);
+        assert!(out.stdout.contains('2'));
+
+        let project = storage::load_project(dir.path()).expect("load project");
+        assert!(!project
+            .config
+            .connections
+            .iter()
+            .any(|c| c.from == "a" && c.to == "b"));
+    }
+
+    #[test]
+    fn cli_connect_rejects_self_missing_duplicate_cycle_and_absent_remove() {
+        let dir = tempfile::tempdir().expect("create tempdir");
+        let adapters = dir.path().join("adapters.toml");
+
+        execute_command(
+            dir.path(),
+            &adapters,
+            Command::Init {
+                name: "connect-reject".into(),
+                description: "Connection rejection test".into(),
+            },
+        )
+        .expect("init workspace");
+
+        storage::save_component(
+            dir.path(),
+            &scaffold_component(
+                "a",
+                "Alpha",
+                ComponentKind::Logic,
+                GridPos { col: 0, row: 0 },
+            ),
+        )
+        .expect("save a");
+        storage::save_component(
+            dir.path(),
+            &scaffold_component(
+                "b",
+                "Beta",
+                ComponentKind::Logic,
+                GridPos { col: 1, row: 0 },
+            ),
+        )
+        .expect("save b");
+
+        // Establish a -> b Contains edge as baseline
+        execute_command(
+            dir.path(),
+            &adapters,
+            Command::Connect {
+                action: ConnectCommand::Add {
+                    from: "a".into(),
+                    to: "b".into(),
+                    kind: EdgeKindArg::Contains,
+                    label: None,
+                },
+            },
+        )
+        .expect("add baseline contains a -> b");
+
+        let baseline = storage::load_project(dir.path()).expect("load baseline");
+
+        // 1. Self-connection
+        let err = execute_command(
+            dir.path(),
+            &adapters,
+            Command::Connect {
+                action: ConnectCommand::Add {
+                    from: "a".into(),
+                    to: "a".into(),
+                    kind: EdgeKindArg::DependsOn,
+                    label: None,
+                },
+            },
+        )
+        .expect_err("self-connection should fail");
+        assert!(matches!(err, RbError::Validation(_)));
+
+        // 2. Missing from
+        let err = execute_command(
+            dir.path(),
+            &adapters,
+            Command::Connect {
+                action: ConnectCommand::Add {
+                    from: "ghost".into(),
+                    to: "a".into(),
+                    kind: EdgeKindArg::DependsOn,
+                    label: None,
+                },
+            },
+        )
+        .expect_err("missing from should fail");
+        assert!(matches!(err, RbError::NotFound(_)));
+
+        // 3. Missing to
+        let err = execute_command(
+            dir.path(),
+            &adapters,
+            Command::Connect {
+                action: ConnectCommand::Add {
+                    from: "a".into(),
+                    to: "ghost".into(),
+                    kind: EdgeKindArg::DependsOn,
+                    label: None,
+                },
+            },
+        )
+        .expect_err("missing to should fail");
+        assert!(matches!(err, RbError::NotFound(_)));
+
+        // 4. Duplicate (from, to, kind)
+        let err = execute_command(
+            dir.path(),
+            &adapters,
+            Command::Connect {
+                action: ConnectCommand::Add {
+                    from: "a".into(),
+                    to: "b".into(),
+                    kind: EdgeKindArg::Contains,
+                    label: None,
+                },
+            },
+        )
+        .expect_err("duplicate connection should fail");
+        assert!(matches!(err, RbError::AlreadyExists(_)));
+
+        // 5. Contains cycle (a contains b, now try b contains a)
+        let err = execute_command(
+            dir.path(),
+            &adapters,
+            Command::Connect {
+                action: ConnectCommand::Add {
+                    from: "b".into(),
+                    to: "a".into(),
+                    kind: EdgeKindArg::Contains,
+                    label: None,
+                },
+            },
+        )
+        .expect_err("contains cycle should fail");
+        assert!(matches!(err, RbError::Validation(_)));
+
+        // 6. Remove non-existent edge (wrong direction and wrong kind)
+        let err = execute_command(
+            dir.path(),
+            &adapters,
+            Command::Connect {
+                action: ConnectCommand::Remove {
+                    from: "b".into(),
+                    to: "a".into(),
+                    kind: None,
+                },
+            },
+        )
+        .expect_err("remove absent edge should fail");
+        assert!(matches!(err, RbError::NotFound(_)));
+
+        let err = execute_command(
+            dir.path(),
+            &adapters,
+            Command::Connect {
+                action: ConnectCommand::Remove {
+                    from: "a".into(),
+                    to: "b".into(),
+                    kind: Some(EdgeKindArg::Invokes),
+                },
+            },
+        )
+        .expect_err("remove absent kind should fail");
+        assert!(matches!(err, RbError::NotFound(_)));
+
+        // Verify on-disk state untouched
         let after = storage::load_project(dir.path()).expect("load project after rejected ops");
         assert_eq!(after, baseline);
     }

@@ -18,7 +18,7 @@
 - **Coder (`Neon Medium` for routine `/goal` steps, escalating to `Neon High` on `/boost` or Strike-1 retry; `Carbon` only when flagged complex/escalation)** executes one step inside `ALLOWED_FILES`. It never commits, never edits this plan or forbidden paths, and files bugs or scope lapses as **pending** Nebulous items.
 - **Two code-fault failures** on one step, or an unamendable scope lapse → the step is deferred (`phased:step_defer`: saves attempt patch, restores step files, parks the task). A step whose `PRE_GATE` fails is deferred without dispatching an agent. Deferrals exceeding `max(2, ⌈steps/3⌉)` stop the phase early.
 
-**Phase goal (Phase 31):** Fix TUI canvas orthogonal connection routing (`BUG-0086`) and Keyboard Help modal layout/bleed-through (`BUG-0087`), add on-demand terminal buffer refresh (`FEAT-0011`), replace the default `vi` editor fallback with `nano` (`FEAT-0012`), add a `Settings` modal housing theme selection (`FEAT-0013`), and reorganize TUI keybind bars across the header, `Snap Grid` border, and clustered footer (`FEAT-0014`), while keeping `scripts/*` in `**Forbidden paths:**`.
+**Phase goal (Phase 32):** Resolve all Phase 31 review follow-up regressions and test gaps in `rocket_bench_tui` (`src/tui/ui.rs`): fix `ModalState::Help` right-column alignment, refresh-key prefix alignment, and `< 80` col right-border padding (`BUG-0088`), fix `render_header` width budgeting to truncate only the project title so `MODE` and `GAPS: N` (with `gap_style`) stay intact on narrow widths and medium/long project names (`BUG-0089`), and lock in narrow-width, alignment, and long-project-name UI regression tests (`TASK-0169`), while keeping `scripts/*` in `**Forbidden paths:**` and `BUG-0082`–`BUG-0085` + `BUG-0090` parked in `backlog`.
 
 **Side findings, bugs and scope lapses** become **pending neb items**, reviewed once at phase end. Every Up Next row has a neb task (`source_ref` = `STEP <ID>`); commits start with `[<TASK-ID>](<scope>)`.
 
@@ -26,12 +26,8 @@
 
 | # | Step | Command | Scope | Target Files | Waits on |
 | :---: | :--- | :---: | :--- | :--- | :--- |
-| 1 | **STEP 31A** | `/boost` | canvas | `src/tui/canvas.rs` | — |
-| 2 | **STEP 31B** | `/goal` | ui | `src/tui/ui.rs` | — |
-| 3 | **STEP 31C** | `/goal` | tui | `src/tui/app/state.rs`, `src/tui/app/actions.rs`, `src/tui/terminal.rs` | — |
-| 4 | **STEP 31D** | `/goal` | editor | `src/tui/terminal.rs` | — |
-| 5 | **STEP 31E** | `/goal` | modal | `src/tui/modal.rs`, `src/tui/app/actions.rs`, `src/tui/ui.rs` | — |
-| 6 | **STEP 31F** | `/boost` | ui | `src/tui/ui.rs`, `src/tui/canvas.rs` | STEP 31B, STEP 31E |
+| 1 | **STEP 32A** | `/goal` | ui | `src/tui/ui.rs` | — |
+| 2 | **STEP 32B** | `/goal` | ui | `src/tui/ui.rs` | STEP 32A |
 
 ### Completed
 
@@ -149,6 +145,12 @@
 | **STEP 29A** | Done (`e99320c`) | `/goal` | tests | `tests/ci_parity.rs` |
 | **STEP 29B** | Done (`dbb0ca3`) | `/goal` | tests | `tests/ci_parity.rs` |
 | **STEP 30A** | Done (`29849cf`) | `/goal` | ci | `.github/workflows/ci.yml`, `.github/workflows/release.yml`, `tests/ci_parity.rs` |
+| **STEP 31A** | Done (`b7f5e5b`) | `/boost` | canvas | `src/tui/canvas.rs` |
+| **STEP 31B** | Done (`c2b50e9`) | `/goal` | ui | `src/tui/ui.rs` |
+| **STEP 31C** | Done (`1c8e7c5`) | `/goal` | tui | `src/tui/app/state.rs`, `src/tui/app/actions.rs`, `src/tui/terminal.rs` |
+| **STEP 31D** | Done (`0a673e9`) | `/goal` | editor | `src/tui/terminal.rs` |
+| **STEP 31E** | Done (`a3e8253`) | `/goal` | modal | `src/tui/modal.rs`, `src/tui/app/actions.rs`, `src/tui/ui.rs` |
+| **STEP 31F** | Done (`7111001`) | `/boost` | ui | `src/tui/ui.rs`, `src/tui/canvas.rs`, `tests/regression.rs` |
 
 ### Future phases
 
@@ -171,6 +173,7 @@
 - **Decisions (2026-12-02, Phase 29):** Keep `scripts/*` in `**Forbidden paths:**`. Schedule a 2-step Phase 29 (`STEP 29A`–`STEP 29B`) resolving all 3 remaining pending Phase 28 review test-parity follow-ups (`BUG-0079`, `BUG-0081`, `BUG-0080`) in `tests/ci_parity.rs` before pushing Phases 27–29 to GitHub Actions for live CI + Release verification.
 - **Decisions (2026-12-03, Phase 30):** Keep `scripts/*` in `**Forbidden paths:**` and leave `BUG-0082`–`BUG-0085` parked in `backlog/docs`. Schedule a 1-step Phase 30 (`STEP 30A`) fixing the live GitHub Actions resolution failure in `Security Audit & Script Checks` (`actions/cache@d4323d4df104b026c6a166049fb557cb5d0bedfc` does not exist; pin GitHub-verified `v4.3.0` commit `0057852bfaa89a56745cba8c7296529d2fc39830`) and proactively fixing the same garbled-SHA defect found in `.github/workflows/release.yml` (`actions/download-artifact@fa0a91b85d4f404e4b4e05b3ab75d946bc9376a8` does not exist; pin GitHub-verified `v4.3.0` commit `d3f86a106a0bac45b974a628896c90dbdf5c8093`), plus updating `tests/ci_parity.rs` fixtures and SHA parity assertions.
 - **Decisions (2026-12-04, Phase 31):** Keep `scripts/*` in `**Forbidden paths:**` and leave `BUG-0082`–`BUG-0085` parked in `backlog/docs`. Schedule a 6-step Phase 31 (`STEP 31A`–`STEP 31F`) resolving all 6 `rocket_bench_tui` items (`BUG-0086`, `BUG-0087`, `FEAT-0011`–`FEAT-0014`): card-avoiding orthogonal canvas routing across all zoom scales, Help modal alignment and opaque bleed-through fix, `Ctrl+L`/`F5` terminal buffer refresh, `nano` default editor fallback replacing `vi`, `s` `Settings` modal housing Theme selection (keeping `t` as secondary shortcut), and header/`Snap Grid`-border/clustered-footer keybind reorganization.
+- **Decisions (2026-12-05, Phase 32):** Keep `scripts/*` in `**Forbidden paths:**` and leave `BUG-0082`–`BUG-0085` (`backlog/docs`) and `BUG-0090` (`backlog/rocket_bench_tui`) parked in `backlog`. Schedule a 2-step Phase 32 fix pass (`STEP 32A`–`STEP 32B`, both in `src/tui/ui.rs`) resolving all 3 active-phase (`pre_production/rocket_bench_tui`) Phase 31 review follow-ups (`BUG-0088`, `BUG-0089`, `TASK-0169`) as two focused single-concern `/goal` steps (Help modal column/padding alignment, then Header `MODE`/`GAPS` width budgeting and style preservation). Under the sub-phase drift guardrail, this is the single fix sub-phase for Phase 31.
 
 #### Phase 18: TUI, Canvas & Responsiveness Fixes (Done)
 - **Goal:** Fix Phase 17 follow-up bugs (`BUG-0054`–`BUG-0056`), fix all TUI, canvas, and terminal bugs (`BUG-0024`–`BUG-0032`, `BUG-0040`–`BUG-0043`), and eliminate UI-thread blocking and idle redraw/allocation overhead (`TASK-0074`, `TASK-0075`, `TASK-0077`).
@@ -239,10 +242,15 @@
 - **Steps:** `STEP 30A` (completed).
 - **Non-Neon `[USER]` post-phase actions:** Push Phase 30 to `TheInfoMoose/Rocket-Bench` and verify live GitHub Actions `CI` (all 3 OS runners + `Security Audit & Script Checks` + `Linux Git Build & Install`) and `Release` (`workflow_dispatch`) pass green.
 
-#### Phase 31: TUI Canvas Routing, Help Modal, Refresh, Editor Fallback, Settings & Keybind Layout (Active)
+#### Phase 31: TUI Canvas Routing, Help Modal, Refresh, Editor Fallback, Settings & Keybind Layout (Done)
 - **Goal:** Resolve `BUG-0086`, `BUG-0087`, and `FEAT-0011`–`FEAT-0014` in `rocket_bench_tui` (`src/tui/`), with `scripts/*` kept in `**Forbidden paths:**` and `BUG-0082`–`BUG-0085` parked in `backlog/docs`.
 - **Done looks like:** Orthogonal connection lines and labels never cut through component cards or corrupt intersections across `Expanded`, `Normal`, and `Compact` zoom scales; the Keyboard Help modal is cleanly aligned with right-border breathing room and zero canvas bleed-through; `Ctrl+L`/`F5` forces a full terminal buffer clear and redraw; `view MD` defaults to `nano` when `$EDITOR` is unset; `s` opens a `Settings` modal housing Theme selection (with `t` retained as a secondary shortcut); and keybind hints are organized into a right-aligned top bar (`settings`, `? help`), right-aligned `ROCKET BENCH` bar (`r/S sync`, `push`), `Snap Grid` border (`+/- zoom`, `filter`), and clustered bottom bar (`Tab focus` on left, card/edge actions clustered in middle, `quit` right-aligned).
-- **Steps:** `STEP 31A`–`STEP 31F` (see `### Up Next` and `## Phase 31 Step Blocks`).
+- **Steps:** `STEP 31A`–`STEP 31F` (completed).
+
+#### Phase 32: TUI Help Modal Alignment & Header Width Budgeting Polish (Active)
+- **Goal:** Resolve all 3 Phase 31 review follow-ups (`BUG-0088`, `BUG-0089`, `TASK-0169`) in `rocket_bench_tui` (`src/tui/ui.rs`), with `scripts/*` kept in `**Forbidden paths:**` and `BUG-0082`–`BUG-0085` + `BUG-0090` parked in `backlog`.
+- **Done looks like:** Every right-column row in `ModalState::Help` starts at the exact same x-coordinate across `60x24`, `68x24`, `79x24`, `80x24`, and `120x30` with uniform 7-column right-key description alignment, preserved `"Connect (A depends on B)"` wording, and right-border padding without wrapping; `render_header` preserves `MODE: <mode>` and `GAPS: <n>` (including bold `alert_error` `gap_style`) on narrow widths (`60x24`–`74x24`) and medium/long project names (`80x24`) by truncating only `title_text` first; and unit tests in `src/tui/ui.rs` lock in both fixes.
+- **Steps:** `STEP 32A`–`STEP 32B` (see `### Up Next` and `## Phase 32 Step Blocks`).
 
 _Note (`TASK-0060`): the 117-column footer layout is accepted as-is because it keeps `? help` and `q quit` visible at 80 columns._
 
@@ -7121,6 +7129,123 @@ Tests:
 
 [POST_GATE]
 cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && grep -qE 'fn render_reorganized_keybind_bars_across_header_canvas_and_footer\b' src/tui/ui.rs
+
+[HALT_INVARIANT]
+Halt immediately after POST_GATE exits 0 and report verification status.
+```
+
+---
+
+## Phase 32 Step Blocks
+
+### STEP 32A: Fix Help Modal Right-Column Alignment, Refresh Key Prefix & Narrow-Width Padding (`BUG-0088`)
+
+* **Recommended Command:** `/goal`
+
+```text
+[STEP_ID]
+STEP 32A: Fix Keyboard Help modal right-column alignment (row 13 `"q      Quit"` shift), uniform 7-column right-key description alignment, and `< 80` col right-border padding in `src/tui/ui.rs` (`BUG-0088`).
+
+[SCOPE_LOCK]
+ALLOWED_FILES:
+  - src/tui/ui.rs
+READ_ONLY_REFS:
+  - src/tui/ui.rs:972-1082 (render_modal, ModalState::Help)
+  - src/tui/ui.rs:1220-1250 (render_modal popup sizing and wrapping)
+  - src/tui/ui.rs:1671-1703, 1927-1955, 2021-2049, 2354-2546 (Help modal unit tests)
+FORBIDDEN_SCOPE:
+  - Any file not listed in ALLOWED_FILES, including src/tui/canvas.rs, src/tui/modal.rs, src/tui/app/*, src/tui/terminal.rs, tests/*, scripts/*, and STEPPED_IMPLEMENTATION_PLAN.md.
+
+[PRE_GATE]
+grep -qE 'fn render_help_modal_blocks_canvas_bleed_through_and_keeps_right_padding\b' src/tui/ui.rs
+
+[MUTATION_SPEC]
+Advances: BUG-0088
+Goal: Opening Keyboard Help (`?`) at narrow (`60x24`, `68x24`, `79x24`) and wide (`80x24`, `120x30`) terminal sizes renders every right-column row aligned at the exact same x-coordinate with uniform 7-column right-key description alignment, preserved `"Connect (A depends on B)"` wording, zero line wrapping, and at least 1 blank space before the right border on every interior row.
+
+Contract & Behavior:
+  1. `src/tui/ui.rs` (`render_modal`, `ModalState::Help`):
+     - Keep the two width layouts (`area.width < 80` with `left_col_width = 28`, and `area.width >= 80` with `left_col_width = 34`) and keep `15` content rows so the `80x24` Help modal retains `centered_rect(78, 19, area)` (`15` rows + `1` blank + `1` centered close hint + `2` borders).
+     - Ensure every `left_rows` entry fits within `<= left_col_width` display columns in both layouts while preserving the exact substring `"Connect (A depends on B)"` on the `c` row (use a uniform compact key prefix for the single-character keys under `" Editing & Canvas"`: 4-column prefix `" c  "` at `< 80` so `" c  Connect (A depends on B)"` is 28 cols, and a `<= 10`-column prefix such as `" c     "` at `>= 80` so `" c     Connect (A depends on B)"` is `<= 34` cols). When pairing a left cell with a right cell, enforce `left_col_width` via display-width truncation/padding so no left cell can ever push a right-column cell rightward.
+     - Align every non-heading entry in `right_rows` (both `< 80` and `>= 80`) to the exact same 7-column key prefix (description begins at offset `7` from the start of the right column), updating the refresh entry to `"^L/F5  Refresh view"` so `"Refresh view"` aligns vertically with `"Settings"`, `"Switch RON theme"`, `"Quit"`, and `"Force quit"`.
+     - In the `area.width < 80` layout, keep every `right_rows` entry `<= 23` display columns (updating `"r / S  Pull adapter status"` to `"r / S  Pull sync status"`, 23 cols) so `28 + 2 + 23 = 53 <= 54` (`popup_inner_width - 1` at `60x24`), ensuring at least 1 blank space before the right border `"│"` and zero wrapping down to `58` cols.
+     - In the `area.width >= 80` layout, keep `"r / S  Pull status from active adapters"` (39 cols), `"Switch RON theme"`, and `"Confirm connect target"` verbatim so total row width stays `<= 75` (`34 + 2 + 39 = 75`) with at least 1 blank space before `"│"` at `80x24`.
+  2. `src/tui/ui.rs` (unit tests):
+     - Add `render_help_modal_aligns_right_column_across_narrow_and_wide_widths` covering `60x24`, `68x24`, `79x24`, `80x24`, and `120x30`, and extend `render_help_modal_blocks_canvas_bleed_through_and_keeps_right_padding` to assert right-column alignment (`"Enter"`, `"q"`, `"Ctrl+C"` share the exact same x-coordinate).
+
+Must still work:
+  - All existing Help modal tests in `src/tui/ui.rs`, `tests/e2e.rs`, and `tests/regression.rs` pass unchanged (including `centered_rect(78, 19, area)` opaque backdrop, zero canvas bleed-through, `"Connect (A depends on B)"`, `"r / S  Pull status from active adapters"`, `"Switch RON theme"`, and `"[Esc/?/Enter/q] Close"`).
+
+Drops: In `ModalState::Help`, the refresh key label `"Ctrl+L / F5"` (and `"Ctrl+L/F5"` at `< 80`) is shortened to `"^L/F5"` for uniform 7-column right-key alignment, and `"Pull adapter status"` at `< 80` cols is shortened to `"Pull sync status"` so `60x24` keeps right-border padding without wrapping.
+
+Tests:
+  - `render_help_modal_aligns_right_column_across_narrow_and_wide_widths`: opens `ModalState::Help` via `?` and renders at `60x24`, `68x24`, `79x24`, `80x24`, and `120x30` -> locates the rendered modal box, asserts every right-column heading/key starts at the exact same x-coordinate (`popup.x + 1 + left_col_width + 2`), every right-column description (`"Zoom in"`, `"Pull ..."`, `"Settings"`, `"Refresh view"`, `"Quit"`, `"Force quit"`, etc.) starts at `right_x + 7`, `"Connect (A depends on B)"` and `"[Esc/?/Enter/q] Close"` appear unclipped, and every interior row ends with `" "` immediately before `"│"`.
+  - `render_help_modal_blocks_canvas_bleed_through_and_keeps_right_padding`: continues verifying `80x24` opaque backdrop, `centered_rect(78, 19, area)`, zero canvas glyph bleed-through, right-border padding, and asserts `"Enter"`, `"q"`, and `"Ctrl+C"` start at the same x-coordinate.
+
+[POST_GATE]
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && grep -qE 'fn render_help_modal_aligns_right_column_across_narrow_and_wide_widths\b' src/tui/ui.rs
+
+[HALT_INVARIANT]
+Halt immediately after POST_GATE exits 0 and report verification status.
+```
+
+---
+
+### STEP 32B: Fix Header Width Budgeting to Preserve `MODE` and `GAPS` Alert Styling & Add Narrow/Long-Name Tests (`BUG-0089`, `TASK-0169`)
+
+* **Recommended Command:** `/goal`
+
+```text
+[STEP_ID]
+STEP 32B: Fix `render_header` width budgeting in `src/tui/ui.rs` to truncate only `title_text` first so `MODE` and `GAPS: N` (with bold `alert_error` `gap_style`) stay intact across narrow widths and medium/long project names, and add regression tests (`BUG-0089`, `TASK-0169`).
+
+[SCOPE_LOCK]
+ALLOWED_FILES:
+  - src/tui/ui.rs
+READ_ONLY_REFS:
+  - src/tui/ui.rs:187-292 (render_header)
+  - src/tui/ui.rs:790-813 (truncate_text)
+  - src/tui/ui.rs:1549-1668 (render_reorganized_keybind_bars_across_header_canvas_and_footer)
+FORBIDDEN_SCOPE:
+  - Any file not listed in ALLOWED_FILES, including src/tui/canvas.rs, src/tui/modal.rs, src/tui/app/*, src/tui/terminal.rs, tests/*, scripts/*, and STEPPED_IMPLEMENTATION_PLAN.md.
+
+[PRE_GATE]
+grep -qE 'fn render_help_modal_aligns_right_column_across_narrow_and_wide_widths\b' src/tui/ui.rs
+
+[MUTATION_SPEC]
+Advances: BUG-0089, TASK-0169
+Goal: `render_header` keeps `MODE: <mode>` and `GAPS: <n>` (preserving bold `alert_error` `gap_style` when `gap_count > 0`) visible on narrow terminals (`60x24`, `68x24`, `74x24`) and with medium/long project names (`>= 21` and `>= 44` chars at `80x24`) by truncating only `title_text` before ever dropping `MODE` or dropping/re-styling `GAPS`.
+
+Contract & Behavior:
+  1. `src/tui/ui.rs` (`render_header`):
+     - When `inner_w > right_w + 1` (`left_budget = inner_w - right_w - 1`):
+       a. If `title_w + mode_w + gaps_w <= left_budget`: render full `title_text` (`header_style`), `mode_text` (`base`), and `gaps_text` (`gap_style`), appending `" | {status_text}"` inline if `3 + status_w <= rem` or storing `overflow_status` otherwise (unchanged Tier 1).
+       b. Else if `left_budget >= mode_w + gaps_w + 12` (minimum recognizable title width of `12` display columns): render `truncate_text(&title_text, left_budget - mode_w - gaps_w)` (`header_style`), full `mode_text` (`base`), and full `gaps_text` (`gap_style`), overflowing non-empty `status_text` to `overflow_status`.
+       c. Else if `left_budget >= 4 + gaps_w` (at least `1` title col + `" | "` + `gaps_w`): drop `mode_text` and render `truncate_text(&title_text, left_budget - 3 - gaps_w)` (`header_style`), `" | "` (`base`), and full `gaps_text` (`gap_style`), overflowing non-empty `status_text`.
+       d. Else: render `truncate_text(&gaps_text, left_budget)` in `gap_style`, overflowing non-empty `status_text`.
+       - Pad `inner_w.saturating_sub(left_w + right_w)` spaces and append `right_spans` (`r/S sync  push `) without wrapping or overflowing `area.width`.
+     - When `inner_w <= right_w + 1` (ultra-narrow, right keybinds omitted):
+       - If `inner_w >= 4 + gaps_w`: render `truncate_text(&title_text, inner_w - 3 - gaps_w)` (`header_style`), `" | "` (`base`), and full `gaps_text` (`gap_style`).
+       - Else: render `truncate_text(&gaps_text, inner_w)` in `gap_style`.
+       - Overflow any non-empty `status_text` to `overflow_status`.
+     - Never concatenate `title_text` and `gaps_text` into a single `header_style` string before truncating.
+  2. `src/tui/ui.rs` (unit tests):
+     - Extend `render_reorganized_keybind_bars_across_header_canvas_and_footer` to assert `MODE: Navigate` in row `y = 1` at `80x24` and `120x30`.
+     - Add `render_header_preserves_mode_and_gap_alert_on_narrow_and_long_names` verifying narrow widths, medium/long project names, active modes (`Navigate`, `MoveCard`), bold `alert_error` styling on `"GAPS: 1"`, right-aligned `r/S sync` / `push`, and `status_message` bottom-border overflow.
+
+Must still work:
+  - At `80x24` and `120x30` with `"Example Project"`, `ROCKET BENCH :: Example Project` remains untruncated alongside `MODE: Navigate`, `GAPS: 1`, `r/S sync`, and `push`.
+  - When `gap_count == 0`, `GAPS: 0` continues rendering in `base` style without `alert_error`.
+  - Inline status display when width allows, bottom-border status overflow when tight, and all existing tests across `src/tui/ui.rs`, `tests/e2e.rs`, and `tests/regression.rs` continue to pass.
+
+Drops: none
+
+Tests:
+  - `render_header_preserves_mode_and_gap_alert_on_narrow_and_long_names`: renders `App` with `gap_count == 1` across: (a) `60x24`, `68x24`, `74x24` with `"Example Project"` -> asserts `MODE: Navigate`, `GAPS: 1` (every `"GAPS: 1"` cell has `fg == alert_error` and `Modifier::BOLD`), `r/S sync`, and `push` appear on `y = 1`; (b) `80x24` with a 25-char project name and a 55-char project name in both `InputMode::Navigate` and `InputMode::MoveCard` -> asserts `"ROCKET BENCH ::"`, `"…"`, `MODE: Navigate`/`MODE: MoveCard`, `GAPS: 1` (bold `alert_error`), `r/S sync`, and `push` appear on `y = 1`; (c) `40x16` with a 55-char project name and non-empty `status_message` -> asserts `GAPS: 1` (bold `alert_error`), `r/S sync`, and `push` appear on `y = 1` while `status_message` appears on `y = 2`; (d) `16x16` -> asserts `GAPS: 1` (bold `alert_error`) renders without panicking.
+  - `render_reorganized_keybind_bars_across_header_canvas_and_footer`: verifies `MODE: Navigate` and `GAPS: 1` alongside all existing 4-region assertions at `80x24` and `120x30`.
+
+[POST_GATE]
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && grep -qE 'fn render_header_preserves_mode_and_gap_alert_on_narrow_and_long_names\b' src/tui/ui.rs
 
 [HALT_INVARIANT]
 Halt immediately after POST_GATE exits 0 and report verification status.

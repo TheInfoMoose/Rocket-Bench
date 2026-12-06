@@ -1,6 +1,7 @@
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 
+use ratatui::layout::Rect;
 use ratatui::widgets::ListState;
 
 use crate::audit::{audit_project, compute_card_status, AuditFinding};
@@ -9,6 +10,7 @@ use crate::storage::validate_component_id;
 use crate::theme::Theme;
 use crate::tui::canvas::CanvasViewport;
 use crate::tui::modal::ModalState;
+use crate::tui::ui::{column_layout_for, COLUMN_WIDTH_STEP};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Direction {
@@ -63,6 +65,9 @@ pub struct App {
     pub audit_findings: Vec<AuditFinding>,
     pub viewport: CanvasViewport,
     pub last_canvas_capacity: Option<(u16, u16)>,
+    pub list_width_delta: i16,
+    pub detail_width_delta: i16,
+    pub last_body_width: Option<u16>,
     pub connect_source_id: Option<String>,
     pub modal: Option<ModalState>,
     pub pending_editor_component: Option<String>,
@@ -93,6 +98,9 @@ impl App {
             audit_findings,
             viewport: CanvasViewport::default(),
             last_canvas_capacity: None,
+            list_width_delta: 0,
+            detail_width_delta: 0,
+            last_body_width: None,
             connect_source_id: None,
             modal: None,
             pending_editor_component: None,
@@ -115,6 +123,66 @@ impl App {
     pub fn zoom_out(&mut self) {
         self.viewport.zoom = self.viewport.zoom.zoom_out();
         self.status_message = format!("Zoom: {}", self.viewport.zoom.label());
+    }
+
+    pub fn scale_focused_up(&mut self) {
+        match self.focus {
+            FocusColumn::Canvas => self.zoom_in(),
+            FocusColumn::List => self.scale_list_by(COLUMN_WIDTH_STEP),
+            FocusColumn::Detail => self.scale_detail_by(COLUMN_WIDTH_STEP),
+        }
+    }
+
+    pub fn scale_focused_down(&mut self) {
+        match self.focus {
+            FocusColumn::Canvas => self.zoom_out(),
+            FocusColumn::List => self.scale_list_by(-COLUMN_WIDTH_STEP),
+            FocusColumn::Detail => self.scale_detail_by(-COLUMN_WIDTH_STEP),
+        }
+    }
+
+    fn scale_list_by(&mut self, step: i16) {
+        let candidate = self.list_width_delta.saturating_add(step);
+        if let Some(body_w) = self.last_body_width {
+            let area = Rect::new(0, 0, body_w, 1);
+            let base_cols = column_layout_for(area, 0, 0);
+            let new_cols = column_layout_for(area, candidate, self.detail_width_delta);
+            let achieved =
+                i16::try_from(i32::from(new_cols[0].width) - i32::from(base_cols[0].width))
+                    .unwrap_or(0);
+            self.list_width_delta = achieved;
+            self.status_message = format!("Components width: {} cols", new_cols[0].width);
+        } else {
+            let clamped = candidate.clamp(-12, 34);
+            self.list_width_delta = clamped;
+            self.status_message = if clamped == 0 {
+                "Components width: default".to_string()
+            } else {
+                format!("Components width: {clamped:+} cols")
+            };
+        }
+    }
+
+    fn scale_detail_by(&mut self, step: i16) {
+        let candidate = self.detail_width_delta.saturating_add(step);
+        if let Some(body_w) = self.last_body_width {
+            let area = Rect::new(0, 0, body_w, 1);
+            let base_cols = column_layout_for(area, 0, 0);
+            let new_cols = column_layout_for(area, self.list_width_delta, candidate);
+            let achieved =
+                i16::try_from(i32::from(new_cols[2].width) - i32::from(base_cols[2].width))
+                    .unwrap_or(0);
+            self.detail_width_delta = achieved;
+            self.status_message = format!("Details width: {} cols", new_cols[2].width);
+        } else {
+            let clamped = candidate.clamp(-18, 42);
+            self.detail_width_delta = clamped;
+            self.status_message = if clamped == 0 {
+                "Details width: default".to_string()
+            } else {
+                format!("Details width: {clamped:+} cols")
+            };
+        }
     }
 
     pub fn gap_count(&self) -> usize {

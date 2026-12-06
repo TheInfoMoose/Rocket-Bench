@@ -31,13 +31,80 @@ pub(crate) fn sanitize_display_text(input: &str) -> String {
         .collect()
 }
 
-pub fn column_layout(area: Rect) -> [Rect; 3] {
-    let left_w = ((u32::from(area.width) * 19 / 100) as u16)
+pub const COLUMN_WIDTH_STEP: i16 = 4;
+pub const MIN_LIST_WIDTH: u16 = 10;
+pub const MAX_LIST_WIDTH: u16 = 48;
+pub const MIN_DETAIL_WIDTH: u16 = 12;
+pub const MAX_DETAIL_WIDTH: u16 = 60;
+pub const MIN_CANVAS_WIDTH: u16 = 20;
+
+fn trim_pair_toward_floor(
+    left_w: &mut u16,
+    right_w: &mut u16,
+    floor_left: u16,
+    floor_right: u16,
+    excess: &mut u16,
+) {
+    if *excess == 0 {
+        return;
+    }
+    let left_slack = left_w.saturating_sub(floor_left);
+    let right_slack = right_w.saturating_sub(floor_right);
+    let total_slack = left_slack.saturating_add(right_slack);
+    if total_slack == 0 {
+        return;
+    }
+    let trim = (*excess).min(total_slack);
+    let mut trim_left = ((u32::from(trim) * u32::from(left_slack)) / u32::from(total_slack)) as u16;
+    trim_left = trim_left.min(left_slack);
+    let mut trim_right = trim.saturating_sub(trim_left);
+    if trim_right > right_slack {
+        let overflow = trim_right - right_slack;
+        trim_right = right_slack;
+        trim_left = trim_left.saturating_add(overflow).min(left_slack);
+    }
+    *left_w = left_w.saturating_sub(trim_left);
+    *right_w = right_w.saturating_sub(trim_right);
+    *excess = excess.saturating_sub(trim_left.saturating_add(trim_right));
+}
+
+pub fn column_layout_for(area: Rect, list_width_delta: i16, detail_width_delta: i16) -> [Rect; 3] {
+    let base_left = ((u32::from(area.width) * 19 / 100) as u16)
         .clamp(14, 22)
         .min(area.width / 3);
-    let right_w = ((u32::from(area.width) * 25 / 100) as u16)
+    let base_right = ((u32::from(area.width) * 25 / 100) as u16)
         .clamp(18, 30)
         .min(area.width / 3);
+
+    let (left_w, right_w) = if list_width_delta == 0 && detail_width_delta == 0 {
+        (base_left, base_right)
+    } else {
+        let min_left = MIN_LIST_WIDTH.min(base_left);
+        let max_left = MAX_LIST_WIDTH.min(area.width / 2).max(base_left);
+        let min_right = MIN_DETAIL_WIDTH.min(base_right);
+        let max_right = MAX_DETAIL_WIDTH.min(area.width / 2).max(base_right);
+
+        let mut left_w = (i32::from(base_left) + i32::from(list_width_delta))
+            .clamp(i32::from(min_left), i32::from(max_left)) as u16;
+        let mut right_w = (i32::from(base_right) + i32::from(detail_width_delta))
+            .clamp(i32::from(min_right), i32::from(max_right)) as u16;
+
+        let min_canvas = MIN_CANVAS_WIDTH.min(area.width / 3);
+        let side_budget = area.width.saturating_sub(min_canvas);
+        let mut excess = left_w.saturating_add(right_w).saturating_sub(side_budget);
+        trim_pair_toward_floor(
+            &mut left_w,
+            &mut right_w,
+            base_left,
+            base_right,
+            &mut excess,
+        );
+        trim_pair_toward_floor(&mut left_w, &mut right_w, min_left, min_right, &mut excess);
+        trim_pair_toward_floor(&mut left_w, &mut right_w, 0, 0, &mut excess);
+
+        (left_w, right_w)
+    };
+
     let cols = Layout::horizontal([
         Constraint::Length(left_w),
         Constraint::Min(0),
@@ -45,6 +112,10 @@ pub fn column_layout(area: Rect) -> [Rect; 3] {
     ])
     .split(area);
     [cols[0], cols[1], cols[2]]
+}
+
+pub fn column_layout(area: Rect) -> [Rect; 3] {
+    column_layout_for(area, 0, 0)
 }
 
 pub fn render(frame: &mut Frame, app: &mut App) {
@@ -62,7 +133,8 @@ pub fn render(frame: &mut Frame, app: &mut App) {
     render_top_utility_bar(frame, chunks[0], app);
     render_header(frame, chunks[1], app);
 
-    let cols = column_layout(chunks[2]);
+    app.last_body_width = Some(chunks[2].width);
+    let cols = column_layout_for(chunks[2], app.list_width_delta, app.detail_width_delta);
 
     let canvas_inner = Block::default().borders(Borders::ALL).inner(cols[1]);
     let (vis_cols, vis_rows) =
@@ -2989,5 +3061,112 @@ mod tests {
         assert!(text.contains("Theme"));
         assert!(text.contains("crt_amber"));
         assert!(text.contains("[↑/↓] Select  [Enter] Open  [Esc] Cancel"));
+    }
+
+    #[test]
+    fn column_layout_for_scales_side_columns_and_protects_canvas_across_widths() {
+        let widths = [140u16, 120, 80, 60, 40, 0];
+        let delta_cases: &[(i16, i16)] = &[
+            (0, 0),
+            (COLUMN_WIDTH_STEP, 0),
+            (-COLUMN_WIDTH_STEP, 0),
+            (0, COLUMN_WIDTH_STEP),
+            (0, -COLUMN_WIDTH_STEP),
+            (200, 0),
+            (-200, 0),
+            (0, 200),
+            (0, -200),
+            (200, 200),
+            (-200, -200),
+        ];
+
+        for width in widths {
+            let area = Rect::new(0, 0, width, 30);
+            let default_cols = column_layout(area);
+            let zero_cols = column_layout_for(area, 0, 0);
+            assert_eq!(
+                zero_cols, default_cols,
+                "(0, 0) must match column_layout at width {width}"
+            );
+
+            let min_canvas = MIN_CANVAS_WIDTH.min(width / 3);
+            let base_left = default_cols[0].width;
+            let base_right = default_cols[2].width;
+            let min_left = MIN_LIST_WIDTH.min(base_left);
+            let max_left = MAX_LIST_WIDTH.min(width / 2).max(base_left);
+            let min_right = MIN_DETAIL_WIDTH.min(base_right);
+            let max_right = MAX_DETAIL_WIDTH.min(width / 2).max(base_right);
+
+            for &(list_delta, detail_delta) in delta_cases {
+                let cols = column_layout_for(area, list_delta, detail_delta);
+
+                assert_eq!(
+                    cols[0].width + cols[1].width + cols[2].width,
+                    width,
+                    "widths must sum to area.width at width={width}, deltas=({list_delta}, {detail_delta})"
+                );
+                assert_eq!(cols[0].x, area.x);
+                assert_eq!(
+                    cols[1].x,
+                    cols[0].x + cols[0].width,
+                    "list and canvas must not overlap at width={width}"
+                );
+                assert_eq!(
+                    cols[2].x,
+                    cols[1].x + cols[1].width,
+                    "canvas and detail must not overlap at width={width}"
+                );
+                assert!(
+                    cols[1].width >= min_canvas,
+                    "canvas width {} < min_canvas {} at width={width}, deltas=({list_delta}, {detail_delta})",
+                    cols[1].width,
+                    min_canvas
+                );
+                assert!(
+                    cols[0].width <= max_left,
+                    "list width {} > max_left {} at width={width}",
+                    cols[0].width,
+                    max_left
+                );
+                assert!(
+                    cols[2].width <= max_right,
+                    "detail width {} > max_right {} at width={width}",
+                    cols[2].width,
+                    max_right
+                );
+            }
+
+            // Positive single-column delta widens up to max bounds when budget permits
+            if width >= 60 {
+                let list_up = column_layout_for(area, COLUMN_WIDTH_STEP, 0);
+                assert!(list_up[0].width > base_left);
+                assert!(list_up[0].width <= max_left);
+
+                let list_down = column_layout_for(area, -COLUMN_WIDTH_STEP, 0);
+                assert!(list_down[0].width < base_left);
+                assert!(list_down[0].width >= min_left);
+
+                let detail_up = column_layout_for(area, 0, COLUMN_WIDTH_STEP);
+                assert!(detail_up[2].width > base_right);
+                assert!(detail_up[2].width <= max_right);
+
+                let detail_down = column_layout_for(area, 0, -COLUMN_WIDTH_STEP);
+                assert!(detail_down[2].width < base_right);
+                assert!(detail_down[2].width >= min_right);
+            }
+
+            // Extreme negative deltas clamp to min bounds
+            let min_cols = column_layout_for(area, -200, -200);
+            assert_eq!(min_cols[0].width, min_left);
+            assert_eq!(min_cols[2].width, min_right);
+
+            // Wide viewport allows full max bounds simultaneously
+            if width == 140 {
+                let max_cols = column_layout_for(area, 200, 200);
+                assert_eq!(max_cols[0].width, MAX_LIST_WIDTH);
+                assert_eq!(max_cols[2].width, MAX_DETAIL_WIDTH);
+                assert!(max_cols[1].width >= MIN_CANVAS_WIDTH);
+            }
+        }
     }
 }

@@ -436,6 +436,32 @@ fn format_component_list_label(
     format!("{prefix}{truncated_name}{suffix}")
 }
 
+fn width_border_hint(area_width: u16, theme: &Theme) -> Option<Line<'static>> {
+    let label_style = style::muted_style(theme);
+    let key_style = mnemonic_key_style(theme);
+    if area_width >= 13 {
+        Some(
+            Line::from(vec![
+                Span::styled(" ", label_style),
+                Span::styled("+/-", key_style),
+                Span::styled(" width ", label_style),
+            ])
+            .right_aligned(),
+        )
+    } else if area_width >= 7 {
+        Some(
+            Line::from(vec![
+                Span::styled(" ", label_style),
+                Span::styled("+/-", key_style),
+                Span::styled(" ", label_style),
+            ])
+            .right_aligned(),
+        )
+    } else {
+        None
+    }
+}
+
 fn render_component_list(
     frame: &mut Frame,
     area: Rect,
@@ -450,7 +476,7 @@ fn render_component_list(
         ListFilter::GapsOnly => " Components [GAPS] ",
     };
 
-    let block = Block::default()
+    let mut block = Block::default()
         .title(title)
         .borders(Borders::ALL)
         .border_style(style::panel_border_style(
@@ -458,6 +484,9 @@ fn render_component_list(
             app.focus == FocusColumn::List,
         ))
         .style(style::base_style(&app.theme));
+    if let Some(hint) = width_border_hint(area.width, &app.theme) {
+        block = block.title_bottom(hint);
+    }
 
     if visible.is_empty() {
         list_state.select(None);
@@ -530,7 +559,7 @@ fn render_detail_panel(
     detail_scroll: &mut u16,
     last_detail_max_scroll: &mut Option<u16>,
 ) {
-    let block = Block::default()
+    let mut block = Block::default()
         .title(" Component Details ")
         .borders(Borders::ALL)
         .border_style(style::panel_border_style(
@@ -538,6 +567,9 @@ fn render_detail_panel(
             app.focus == FocusColumn::Detail,
         ))
         .style(style::base_style(&app.theme));
+    if let Some(hint) = width_border_hint(area.width, &app.theme) {
+        block = block.title_bottom(hint);
+    }
 
     let Some(comp) = visible
         .get(app.selected_index)
@@ -1072,9 +1104,9 @@ fn render_modal(
                             (" v  Edit Markdown", false),
                         ],
                         &[
-                            ("Zoom", true),
-                            ("+ / =  Zoom in", false),
-                            ("-      Zoom out", false),
+                            ("Zoom & Width", true),
+                            ("+ / =  Zoom in / widen", false),
+                            ("-      Zoom out/narrow", false),
                             ("Sync & Display", true),
                             ("r / S  Pull sync status", false),
                             ("p      Push selected", false),
@@ -1110,9 +1142,9 @@ fn render_modal(
                             (" v     Edit Markdown", false),
                         ],
                         &[
-                            ("Zoom", true),
-                            ("+ / =  Zoom in", false),
-                            ("-      Zoom out", false),
+                            ("Zoom & Width", true),
+                            ("+ / =  Zoom in / widen pane", false),
+                            ("-      Zoom out / narrow pane", false),
                             ("Sync & Display", true),
                             ("r / S  Pull status from active adapters", false),
                             ("p      Push selected component", false),
@@ -1686,6 +1718,16 @@ mod tests {
 
             // 3. Snap Grid border: top title visible, +/- zoom and filter on Snap Grid border
             let cols = column_layout(Rect::new(0, 3, w, h - 4));
+            let list_rect = cols[0];
+            let list_bottom_y = list_rect.y + list_rect.height - 1;
+            let list_bottom: String = (list_rect.x..list_rect.x + list_rect.width)
+                .map(|x| buf[(x, list_bottom_y)].symbol())
+                .collect();
+            assert!(
+                list_bottom.contains("+/- width"),
+                "expected '+/- width' on Components bottom border at {w}x{h}, got: {list_bottom:?}"
+            );
+
             let canvas_rect = cols[1];
             let canvas_top: String = (canvas_rect.x..canvas_rect.x + canvas_rect.width)
                 .map(|x| buf[(x, canvas_rect.y)].symbol())
@@ -1706,6 +1748,16 @@ mod tests {
             assert!(
                 canvas_border.contains("filter"),
                 "expected 'filter' on Snap Grid border at {w}x{h}, got: {canvas_border:?}"
+            );
+
+            let detail_rect = cols[2];
+            let detail_bottom_y = detail_rect.y + detail_rect.height - 1;
+            let detail_bottom: String = (detail_rect.x..detail_rect.x + detail_rect.width)
+                .map(|x| buf[(x, detail_bottom_y)].symbol())
+                .collect();
+            assert!(
+                detail_bottom.contains("+/- width"),
+                "expected '+/- width' on Component Details bottom border at {w}x{h}, got: {detail_bottom:?}"
             );
 
             // 4. Bottom footer row: Tab focus left, clustered card/edge actions center, quit far right
@@ -1747,7 +1799,13 @@ mod tests {
 
             // Relocated hints must not remain in the bottom bar
             for dropped in [
-                "settings", "? help", "r/S sync", "push", "+/- zoom", "filter",
+                "settings",
+                "? help",
+                "r/S sync",
+                "push",
+                "+/- zoom",
+                "+/- width",
+                "filter",
             ] {
                 assert!(
                     !footer_row.contains(dropped),
@@ -2969,9 +3027,9 @@ mod tests {
 
             let expected_right_rows: [(&str, Option<&str>); 15] = if width < 80 {
                 [
-                    ("Zoom", None),
-                    ("+ / =  ", Some("Zoom in")),
-                    ("-      ", Some("Zoom out")),
+                    ("Zoom & Width", None),
+                    ("+ / =  ", Some("Zoom in / widen")),
+                    ("-      ", Some("Zoom out/narrow")),
                     ("Sync & Display", None),
                     ("r / S  ", Some("Pull sync status")),
                     ("p      ", Some("Push selected")),
@@ -2987,9 +3045,9 @@ mod tests {
                 ]
             } else {
                 [
-                    ("Zoom", None),
-                    ("+ / =  ", Some("Zoom in")),
-                    ("-      ", Some("Zoom out")),
+                    ("Zoom & Width", None),
+                    ("+ / =  ", Some("Zoom in / widen pane")),
+                    ("-      ", Some("Zoom out / narrow pane")),
                     ("Sync & Display", None),
                     ("r / S  ", Some("Pull status from active adapters")),
                     ("p      ", Some("Push selected component")),
@@ -3169,6 +3227,117 @@ mod tests {
                 assert_eq!(max_cols[2].width, MAX_DETAIL_WIDTH);
                 assert!(max_cols[1].width >= MIN_CANVAS_WIDTH);
             }
+        }
+    }
+
+    #[test]
+    fn render_focus_aware_column_scaling_updates_rendered_borders_and_hints() {
+        use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+
+        let key = |code: KeyCode| KeyEvent::new(code, KeyModifiers::NONE);
+        let render_buf = |app: &mut App, w: u16, h: u16| {
+            let backend = TestBackend::new(w, h);
+            let mut terminal = Terminal::new(backend).unwrap();
+            terminal.draw(|frame| render(frame, app)).unwrap();
+            terminal.backend().buffer().clone()
+        };
+        let slice_row = |buf: &ratatui::buffer::Buffer, rect: Rect, y: u16| -> String {
+            (rect.x..rect.right())
+                .map(|x| buf[(x, y)].symbol())
+                .collect()
+        };
+
+        for (w, h) in [(80u16, 24u16), (120u16, 30u16)] {
+            let mut app = make_test_app();
+            let body = Rect::new(0, 3, w, h - 4);
+            let border_y = body.y + 1;
+            let bottom_y = body.bottom() - 1;
+
+            // 1. Default render: both side panels display `+/- width` on bottom border
+            let base_cols = column_layout_for(body, 0, 0);
+            let base_buf = render_buf(&mut app, w, h);
+            assert_eq!(app.focus, FocusColumn::List);
+            let base_list_right_x = base_cols[0].right() - 1;
+            let base_detail_left_x = base_cols[2].x;
+            assert_eq!(base_buf[(base_list_right_x, border_y)].symbol(), "│");
+            assert_eq!(base_buf[(base_detail_left_x, border_y)].symbol(), "│");
+            let base_list_bottom = slice_row(&base_buf, base_cols[0], bottom_y);
+            let base_detail_bottom = slice_row(&base_buf, base_cols[2], bottom_y);
+            assert!(
+                base_list_bottom.contains("+/- width"),
+                "expected '+/- width' on Components bottom border at {w}x{h}, got: {base_list_bottom:?}"
+            );
+            assert!(
+                base_detail_bottom.contains("+/- width"),
+                "expected '+/- width' on Component Details bottom border at {w}x{h}, got: {base_detail_bottom:?}"
+            );
+
+            // 2. Send `+` on List focus -> Components right border shifts right by 4 cols; Snap Grid stays [Compact]
+            app.handle_key(key(KeyCode::Char('+')));
+            let widened_cols =
+                column_layout_for(body, app.list_width_delta, app.detail_width_delta);
+            let widened_buf = render_buf(&mut app, w, h);
+            let widened_list_right_x = widened_cols[0].right() - 1;
+            assert_eq!(
+                widened_list_right_x,
+                base_list_right_x + 4,
+                "expected Components right border to shift right by 4 cols at {w}x{h}"
+            );
+            assert_eq!(widened_buf[(widened_list_right_x, border_y)].symbol(), "│");
+            let canvas_top = slice_row(&widened_buf, widened_cols[1], body.y);
+            assert!(
+                canvas_top.contains("[Compact]"),
+                "expected Snap Grid to stay [Compact] after widening List at {w}x{h}, got: {canvas_top:?}"
+            );
+
+            // 3. Narrow Components to MIN_LIST_WIDTH (10 cols) -> bottom border cleanly falls back to `+/-`
+            for _ in 0..10 {
+                app.handle_key(key(KeyCode::Char('-')));
+            }
+            let min_list_cols =
+                column_layout_for(body, app.list_width_delta, app.detail_width_delta);
+            assert_eq!(
+                min_list_cols[0].width, MIN_LIST_WIDTH,
+                "expected Components column clamped to MIN_LIST_WIDTH at {w}x{h}"
+            );
+            let min_list_buf = render_buf(&mut app, w, h);
+            let min_list_right_x = min_list_cols[0].right() - 1;
+            assert_eq!(min_list_buf[(min_list_right_x, border_y)].symbol(), "│");
+            let min_list_bottom = slice_row(&min_list_buf, min_list_cols[0], bottom_y);
+            assert!(
+                min_list_bottom.contains(" +/- "),
+                "expected fallback ' +/- ' hint on 10-col Components bottom border at {w}x{h}, got: {min_list_bottom:?}"
+            );
+            assert!(
+                !min_list_bottom.contains("+/- width"),
+                "expected '+/- width' omitted on 10-col Components bottom border at {w}x{h}, got: {min_list_bottom:?}"
+            );
+
+            // 4. Tab to Detail (List -> Canvas -> Detail), send `+` -> Component Details left border shifts left by 4 cols while Components stays unchanged
+            app.handle_key(key(KeyCode::Tab));
+            app.handle_key(key(KeyCode::Tab));
+            assert_eq!(app.focus, FocusColumn::Detail);
+            let detail_before_x = min_list_cols[2].x;
+            app.handle_key(key(KeyCode::Char('+')));
+            let detail_widened_cols =
+                column_layout_for(body, app.list_width_delta, app.detail_width_delta);
+            let detail_widened_buf = render_buf(&mut app, w, h);
+            let detail_after_x = detail_widened_cols[2].x;
+            assert_eq!(
+                detail_after_x,
+                detail_before_x - 4,
+                "expected Component Details left border to shift left by 4 cols at {w}x{h}"
+            );
+            assert_eq!(detail_widened_buf[(detail_after_x, border_y)].symbol(), "│");
+            assert_eq!(
+                detail_widened_cols[0].right() - 1,
+                min_list_right_x,
+                "expected Components right border unchanged when widening Detail at {w}x{h}"
+            );
+            assert_eq!(
+                detail_widened_buf[(min_list_right_x, border_y)].symbol(),
+                "│"
+            );
         }
     }
 }

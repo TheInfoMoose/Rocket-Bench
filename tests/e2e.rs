@@ -19,7 +19,7 @@ use rocket_bench::storage;
 use rocket_bench::theme::{default_theme, DEFAULT_CRT_AMBER_RON};
 use rocket_bench::tui::app::{App, FocusColumn, InputMode, ListFilter};
 use rocket_bench::tui::canvas::ZoomLevel;
-use rocket_bench::tui::ui::{column_layout, render};
+use rocket_bench::tui::ui::{column_layout, column_layout_for, render};
 
 fn buffer_to_string(buffer: &Buffer) -> String {
     let mut text = String::new();
@@ -1158,7 +1158,9 @@ fn e2e_canvas_zoom_levels_and_compact_4x4_capacity() {
         );
     }
 
-    // Zoom in via `+` -> Normal
+    // Focus Canvas before zooming in via `+` -> Normal
+    app.handle_key(key(KeyCode::Tab));
+    assert_eq!(app.focus, FocusColumn::Canvas);
     app.handle_key(key(KeyCode::Char('+')));
     assert_eq!(app.viewport.zoom, ZoomLevel::Normal);
     let normal_canvas = rect_to_string(&render_app(&mut app, 140, 40), canvas_rect);
@@ -1176,7 +1178,9 @@ fn e2e_canvas_zoom_levels_and_compact_4x4_capacity() {
         "expected [Expanded] in canvas title:\n{expanded_canvas}"
     );
 
-    // Select a card at col 3 (row 0, col 3 -> c03 / C03) via key navigation and render at 140x40
+    // Return to List focus for linear selection of col-3 card `c03`, then back to Canvas
+    app.handle_key(key(KeyCode::BackTab));
+    assert_eq!(app.focus, FocusColumn::List);
     select_component_by_id(&mut app, "c03");
     let _ = render_app(&mut app, 140, 40);
     assert!(
@@ -1185,7 +1189,9 @@ fn e2e_canvas_zoom_levels_and_compact_4x4_capacity() {
         app.viewport.scroll_col
     );
 
-    // Zoom out twice via `-` -> Compact
+    // Focus Canvas and zoom out twice via `-` -> Compact
+    app.handle_key(key(KeyCode::Tab));
+    assert_eq!(app.focus, FocusColumn::Canvas);
     app.handle_key(key(KeyCode::Char('-')));
     app.handle_key(key(KeyCode::Char('-')));
     assert_eq!(app.viewport.zoom, ZoomLevel::Compact);
@@ -1338,13 +1344,17 @@ fn e2e_vertical_scroll_and_minimum_4x4_compact_canvas() {
         );
     }
 
-    // Zoom in via `+` and `=` -> Expanded
+    // Focus Canvas and zoom in via `+` and `=` -> Expanded
+    app.handle_key(key(KeyCode::Tab));
+    assert_eq!(app.focus, FocusColumn::Canvas);
     app.handle_key(key(KeyCode::Char('+')));
     assert_eq!(app.viewport.zoom, ZoomLevel::Normal);
     app.handle_key(key(KeyCode::Char('=')));
     assert_eq!(app.viewport.zoom, ZoomLevel::Expanded);
 
-    // Select row-3 card `c30` via real key navigation and render at 140x40
+    // Return to List focus for linear selection of row-3 card `c30` and render at 140x40
+    app.handle_key(key(KeyCode::BackTab));
+    assert_eq!(app.focus, FocusColumn::List);
     select_component_by_id(&mut app, "c30");
     let _ = render_app(&mut app, 140, 40);
     assert!(
@@ -1353,7 +1363,9 @@ fn e2e_vertical_scroll_and_minimum_4x4_compact_canvas() {
         app.viewport.scroll_row
     );
 
-    // Zoom out twice via `-` -> Compact and verify vertical scroll pullback
+    // Focus Canvas and zoom out twice via `-` -> Compact and verify vertical scroll pullback
+    app.handle_key(key(KeyCode::Tab));
+    assert_eq!(app.focus, FocusColumn::Canvas);
     app.handle_key(key(KeyCode::Char('-')));
     app.handle_key(key(KeyCode::Char('-')));
     assert_eq!(app.viewport.zoom, ZoomLevel::Compact);
@@ -2294,4 +2306,138 @@ fn e2e_tui_sync_key_triggers_and_graceful_quit() {
 
     empty_app.handle_key(KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL));
     assert!(empty_app.should_quit);
+}
+
+#[test]
+fn e2e_focus_aware_column_width_scaling_and_canvas_zoom() {
+    let dir = tempfile::tempdir().expect("create workspace tempdir");
+    storage::init_workspace(
+        dir.path(),
+        "rktb-scale-e2e",
+        "Focus-aware column scaling and canvas zoom E2E for testuser@example.com",
+    )
+    .expect("init workspace");
+
+    let core = scaffold_component(
+        "nav_core",
+        "Nav Core",
+        ComponentKind::Logic,
+        GridPos { col: 0, row: 0 },
+    );
+    storage::save_component(dir.path(), &core).expect("save nav_core");
+
+    let project = storage::load_project(dir.path()).expect("load project");
+    let theme = default_theme().expect("load default theme");
+    let mut app = App::new(dir.path().to_path_buf(), project, theme);
+
+    let key = |code: KeyCode| KeyEvent::new(code, KeyModifiers::NONE);
+
+    // 1. Baseline render at 120x30
+    let body_120 = Rect::new(0, 3, 120, 26);
+    let base_cols = column_layout_for(body_120, 0, 0);
+    let base_buf = render_app(&mut app, 120, 30);
+    assert_eq!(app.focus, FocusColumn::List);
+    assert_eq!(app.viewport.zoom, ZoomLevel::Compact);
+    assert_eq!(base_buf[(base_cols[0].right() - 1, 3)].symbol(), "┐");
+    assert_eq!(base_buf[(base_cols[1].x, 3)].symbol(), "┌");
+    assert!(
+        rect_to_string(&base_buf, base_cols[1]).contains("[Compact]"),
+        "expected [Compact] in baseline canvas"
+    );
+
+    // 2. Widen Components column while on List focus (+ / +); Snap Grid stays [Compact]
+    app.handle_key(key(KeyCode::Char('+')));
+    app.handle_key(key(KeyCode::Char('+')));
+    assert_eq!(app.viewport.zoom, ZoomLevel::Compact);
+    assert!(app.list_width_delta > 0);
+    let list_cols = column_layout_for(body_120, app.list_width_delta, app.detail_width_delta);
+    assert!(
+        list_cols[0].width > base_cols[0].width,
+        "expected Components column to widen from {} to > {}, got {}",
+        base_cols[0].width,
+        base_cols[0].width,
+        list_cols[0].width
+    );
+    let list_buf = render_app(&mut app, 120, 30);
+    assert_eq!(list_buf[(list_cols[0].right() - 1, 3)].symbol(), "┐");
+    assert_eq!(list_buf[(list_cols[1].x, 3)].symbol(), "┌");
+    assert!(
+        rect_to_string(&list_buf, list_cols[1]).contains("[Compact]"),
+        "expected Snap Grid to stay [Compact] when scaling Components column"
+    );
+
+    // 3. Tab to Canvas and press + -> [Compact] transitions to [Normal] without altering side column widths
+    app.handle_key(key(KeyCode::Tab));
+    assert_eq!(app.focus, FocusColumn::Canvas);
+    let saved_list_delta = app.list_width_delta;
+    let saved_detail_delta = app.detail_width_delta;
+    app.handle_key(key(KeyCode::Char('+')));
+    assert_eq!(app.viewport.zoom, ZoomLevel::Normal);
+    assert_eq!(app.list_width_delta, saved_list_delta);
+    assert_eq!(app.detail_width_delta, saved_detail_delta);
+    let canvas_buf = render_app(&mut app, 120, 30);
+    assert_eq!(canvas_buf[(list_cols[0].right() - 1, 3)].symbol(), "┐");
+    assert_eq!(canvas_buf[(list_cols[2].x, 3)].symbol(), "┌");
+    assert!(
+        rect_to_string(&canvas_buf, list_cols[1]).contains("[Normal]"),
+        "expected Snap Grid to transition to [Normal] on Canvas +"
+    );
+
+    // 4. Tab to Detail, widen (+ / +) then narrow (-), verifying its rendered border moves accordingly
+    app.handle_key(key(KeyCode::Tab));
+    assert_eq!(app.focus, FocusColumn::Detail);
+    app.handle_key(key(KeyCode::Char('+')));
+    app.handle_key(key(KeyCode::Char('+')));
+    assert_eq!(app.viewport.zoom, ZoomLevel::Normal);
+    let wide_detail_cols =
+        column_layout_for(body_120, app.list_width_delta, app.detail_width_delta);
+    assert!(
+        wide_detail_cols[2].width > list_cols[2].width,
+        "expected Detail column to widen from {}, got {}",
+        list_cols[2].width,
+        wide_detail_cols[2].width
+    );
+    assert!(wide_detail_cols[2].x < list_cols[2].x);
+    let wide_detail_buf = render_app(&mut app, 120, 30);
+    assert_eq!(wide_detail_buf[(wide_detail_cols[2].x, 3)].symbol(), "┌");
+    assert_eq!(
+        wide_detail_buf[(wide_detail_cols[1].right() - 1, 3)].symbol(),
+        "┐"
+    );
+    assert!(
+        rect_to_string(&wide_detail_buf, wide_detail_cols[2]).contains("Component Details"),
+        "expected Component Details title in widened Detail column"
+    );
+
+    app.handle_key(key(KeyCode::Char('-')));
+    let narrow_detail_cols =
+        column_layout_for(body_120, app.list_width_delta, app.detail_width_delta);
+    assert!(
+        narrow_detail_cols[2].width < wide_detail_cols[2].width,
+        "expected Detail column to narrow from {}, got {}",
+        wide_detail_cols[2].width,
+        narrow_detail_cols[2].width
+    );
+    assert!(narrow_detail_cols[2].x > wide_detail_cols[2].x);
+    let narrow_detail_buf = render_app(&mut app, 120, 30);
+    assert_eq!(
+        narrow_detail_buf[(narrow_detail_cols[2].x, 3)].symbol(),
+        "┌"
+    );
+
+    // 5. Re-render at 60x24 to prove safe canvas-protected clamping on terminal shrink
+    let body_60 = Rect::new(0, 3, 60, 20);
+    let shrunk_cols = column_layout_for(body_60, app.list_width_delta, app.detail_width_delta);
+    assert!(
+        shrunk_cols[1].width >= 20,
+        "expected canvas width >= MIN_CANVAS_WIDTH (20) at 60x24, got {}",
+        shrunk_cols[1].width
+    );
+    assert_eq!(
+        shrunk_cols[0].width + shrunk_cols[1].width + shrunk_cols[2].width,
+        60
+    );
+    let shrunk_buf = render_app(&mut app, 60, 24);
+    assert_eq!(shrunk_buf[(shrunk_cols[1].x, 3)].symbol(), "┌");
+    assert_eq!(shrunk_buf[(shrunk_cols[2].x, 3)].symbol(), "┌");
 }

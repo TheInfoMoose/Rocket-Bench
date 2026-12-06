@@ -2116,7 +2116,9 @@ mod tests {
 
         let key = |code: KeyCode| KeyEvent::new(code, KeyModifiers::NONE);
 
-        // Zoom in twice (Compact -> Normal -> Expanded) and render so scroll_col pans right.
+        // Focus the canvas, then zoom in twice (Compact -> Normal -> Expanded) and render so scroll_col pans right.
+        app.handle_key(key(KeyCode::Tab));
+        assert_eq!(app.focus, crate::tui::app::FocusColumn::Canvas);
         app.handle_key(key(KeyCode::Char('+')));
         app.handle_key(key(KeyCode::Char('+')));
         assert_eq!(app.viewport.zoom, ZoomLevel::Expanded);

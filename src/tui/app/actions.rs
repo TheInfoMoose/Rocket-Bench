@@ -868,8 +868,8 @@ impl App {
             }
             KeyCode::Tab => self.cycle_focus_next(),
             KeyCode::BackTab => self.cycle_focus_prev(),
-            KeyCode::Char('+') | KeyCode::Char('=') => self.zoom_in(),
-            KeyCode::Char('-') => self.zoom_out(),
+            KeyCode::Char('+') | KeyCode::Char('=') => self.scale_focused_up(),
+            KeyCode::Char('-') => self.scale_focused_down(),
             KeyCode::Char('f') if self.mode == InputMode::Navigate => self.toggle_gaps_filter(),
             KeyCode::Char('n') if self.mode == InputMode::Navigate => {
                 self.connect_source_id = None;

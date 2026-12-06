@@ -2072,7 +2072,9 @@ mod tests {
         use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
         let mut app = make_test_app();
+        app.handle_key(KeyEvent::new(KeyCode::Tab, KeyModifiers::NONE));
         app.handle_key(KeyEvent::new(KeyCode::Char('+'), KeyModifiers::NONE));
+        app.handle_key(KeyEvent::new(KeyCode::BackTab, KeyModifiers::NONE));
         app.project.components.push(Component {
             id: "bus_worker".to_string(),
             name: "bus_worker".to_string(),

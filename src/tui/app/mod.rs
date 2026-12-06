@@ -1642,6 +1642,9 @@ args = ["-c", 'printf "%s" "{\"external_id\":\"FEAT-42\"}"']
         let mut app = make_app(vec![make_component("alpha")]);
         assert_eq!(app.viewport.zoom, ZoomLevel::Compact);
 
+        app.handle_key(key(KeyCode::Tab));
+        assert_eq!(app.focus, FocusColumn::Canvas);
+
         app.handle_key(key(KeyCode::Char('+')));
         assert_eq!(app.viewport.zoom, ZoomLevel::Normal);
         assert_eq!(app.status_message, "Zoom: Normal");
@@ -1667,6 +1670,77 @@ args = ["-c", 'printf "%s" "{\"external_id\":\"FEAT-42\"}"']
         app.handle_key(key(KeyCode::Char('-')));
         assert_eq!(app.viewport.zoom, ZoomLevel::Compact);
         assert_eq!(app.status_message, "Zoom: Compact");
+    }
+
+    #[test]
+    fn scale_keys_are_focus_aware_for_list_canvas_and_detail() {
+        use crate::tui::canvas::ZoomLevel;
+        use crate::tui::ui::COLUMN_WIDTH_STEP;
+
+        let mut app = make_app(vec![make_component("alpha")]);
+        assert_eq!(app.focus, FocusColumn::List);
+        assert_eq!(app.viewport.zoom, ZoomLevel::Compact);
+        assert_eq!(app.list_width_delta, 0);
+        assert_eq!(app.detail_width_delta, 0);
+
+        // List focus: +, =, - scale list_width_delta without changing zoom or detail_width_delta
+        app.handle_key(key(KeyCode::Char('+')));
+        assert_eq!(app.list_width_delta, COLUMN_WIDTH_STEP);
+        assert_eq!(app.viewport.zoom, ZoomLevel::Compact);
+        assert_eq!(app.detail_width_delta, 0);
+
+        app.handle_key(key(KeyCode::Char('=')));
+        assert_eq!(app.list_width_delta, COLUMN_WIDTH_STEP * 2);
+        assert_eq!(app.viewport.zoom, ZoomLevel::Compact);
+        assert_eq!(app.detail_width_delta, 0);
+
+        app.handle_key(key(KeyCode::Char('-')));
+        assert_eq!(app.list_width_delta, COLUMN_WIDTH_STEP);
+        assert_eq!(app.viewport.zoom, ZoomLevel::Compact);
+        assert_eq!(app.detail_width_delta, 0);
+
+        // Canvas focus: +, - change viewport.zoom while deltas stay constant
+        app.handle_key(key(KeyCode::Tab));
+        assert_eq!(app.focus, FocusColumn::Canvas);
+
+        app.handle_key(key(KeyCode::Char('+')));
+        assert_eq!(app.viewport.zoom, ZoomLevel::Normal);
+        assert_eq!(app.list_width_delta, COLUMN_WIDTH_STEP);
+        assert_eq!(app.detail_width_delta, 0);
+
+        app.handle_key(key(KeyCode::Char('-')));
+        assert_eq!(app.viewport.zoom, ZoomLevel::Compact);
+        assert_eq!(app.list_width_delta, COLUMN_WIDTH_STEP);
+        assert_eq!(app.detail_width_delta, 0);
+
+        // Detail focus: +, - scale detail_width_delta while zoom and list_width_delta stay constant
+        app.handle_key(key(KeyCode::Tab));
+        assert_eq!(app.focus, FocusColumn::Detail);
+
+        app.handle_key(key(KeyCode::Char('+')));
+        assert_eq!(app.detail_width_delta, COLUMN_WIDTH_STEP);
+        assert_eq!(app.viewport.zoom, ZoomLevel::Compact);
+        assert_eq!(app.list_width_delta, COLUMN_WIDTH_STEP);
+
+        app.handle_key(key(KeyCode::Char('-')));
+        assert_eq!(app.detail_width_delta, 0);
+        assert_eq!(app.viewport.zoom, ZoomLevel::Compact);
+        assert_eq!(app.list_width_delta, COLUMN_WIDTH_STEP);
+
+        // Repeatedly pressing '+' past max with last_body_width set accumulates zero dead-keypress debt
+        app.last_body_width = Some(80);
+        for _ in 0..20 {
+            app.handle_key(key(KeyCode::Char('+')));
+        }
+        let max_delta = app.detail_width_delta;
+        assert!(max_delta > 0, "expected positive max detail_width_delta");
+
+        app.handle_key(key(KeyCode::Char('-')));
+        assert!(
+            app.detail_width_delta < max_delta,
+            "expected a single '-' after clamping at max ({max_delta}) to immediately decrease detail_width_delta, got {}",
+            app.detail_width_delta
+        );
     }
 
     #[test]

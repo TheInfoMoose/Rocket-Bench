@@ -61,7 +61,7 @@ external_id = "FEAT-0015"
 
 [[external_tasks]]
 external_id = "STEPS-rocket_bench_tui"
-title = "Completed 13 implementation steps"
+title = "Completed 14 implementation steps"
 status = "complete"
 
 [[external_tasks]]
@@ -92,9 +92,9 @@ status = "complete"
 [[external_tasks]]
 external_id = "BUG-0094"
 title = "scale_list_by and scale_detail_by double-trim and desync status_message under side_budget contention"
-status = "pending"
+status = "complete"
 
 [[external_tasks]]
-external_id = "TASK-0178"
-title = "Add contention, post-shrink scaling, and status_message parity tests for focus-aware +/- column width scaling"
+external_id = "BUG-0095"
+title = "TUI UpdateConnection leaves dual Contains edges when reparenting (HierarchyDrift error)"
 status = "pending"

@@ -12,7 +12,7 @@ bugs = []
 [[items.features]]
 id = "FEAT-0016"
 title = "Add CLI subcommands for component, sub-component, and connection CRUD keeping parent_id and Contains edges in sync"
-status = "pending"
+status = "closed"
 severity = "medium"
 created_at = "2026-12-06T18:48:52Z"
 

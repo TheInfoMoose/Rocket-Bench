@@ -1,0 +1,28 @@
+[scope]
+id = "rocket_bench"
+target = "crates/rocket_bench"
+tech_stack = []
+
+[items]
+features = []
+
+[[items.bugs]]
+id = "BUG-0096"
+title = "resolve_add_grid_pos auto-expansion can overlap pre-existing out-of-bounds components"
+status = "pending"
+severity = "low"
+created_at = "2026-12-06T23:29:53Z"
+
+[[items.bugs]]
+id = "BUG-0097"
+title = "ComponentCommand::{Add, Edit, Remove} silently discard rollback failures"
+status = "pending"
+severity = "low"
+created_at = "2026-12-06T23:29:53Z"
+
+[[items.bugs]]
+id = "BUG-0098"
+title = "ComponentCommand::Add does not prune pre-existing dangling Contains edges targeting the new ID"
+status = "pending"
+severity = "low"
+created_at = "2026-12-06T23:29:53Z"

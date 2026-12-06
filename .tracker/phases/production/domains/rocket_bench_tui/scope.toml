@@ -14,14 +14,21 @@ features = []
 [[items.bugs]]
 id = "BUG-0094"
 title = "scale_list_by and scale_detail_by double-trim and desync status_message under side_budget contention"
-status = "pending"
+status = "closed"
 severity = "medium"
 created_at = "2026-12-06T21:50:15Z"
+
+[[items.bugs]]
+id = "BUG-0095"
+title = "TUI UpdateConnection leaves dual Contains edges when reparenting (HierarchyDrift error)"
+status = "pending"
+severity = "medium"
+created_at = "2026-12-06T23:29:53Z"
 
 [[items.tasks]]
 id = "TASK-0178"
 title = "Add contention, post-shrink scaling, and status_message parity tests for focus-aware +/- column width scaling"
-status = "pending"
+status = "closed"
 severity = "low"
 created_at = "2026-12-06T21:50:15Z"
 

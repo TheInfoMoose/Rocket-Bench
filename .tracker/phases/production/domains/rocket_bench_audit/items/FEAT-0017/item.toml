@@ -2,11 +2,11 @@
 id = "FEAT-0017"
 type = "feature"
 title = "Add --fail-on-warnings (or strict HierarchyDrift error) to rktb audit"
-status = "pending"
+status = "closed"
 severity = "medium"
 scope_ref = "rocket_bench_audit"
 created_at = "2026-12-06T18:48:52Z"
-updated_at = "2026-12-06T21:49:59Z"
+updated_at = "2026-12-06T23:31:02Z"
 
 [effort]
 logged_time_minutes = 0
@@ -14,4 +14,8 @@ iteration_count = 1
 
 [history]
 recurrence_count = 0
-previous_fixes = []
+
+[[history.previous_fixes]]
+date = "2026-12-06"
+commit = "191e673"
+summary = "Escalated FindingKind::HierarchyDrift to Error and added --fail-on-warnings to rktb audit with unit/E2E tests and README docs (STEP 34B, STEP 34E)"

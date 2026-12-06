@@ -19,6 +19,11 @@ id = "rocket_bench_tui"
 type = "rust_crate"
 path = "domains/rocket_bench_tui"
 
+[[scopes.manifest]]
+id = "rocket_bench"
+type = "rust_crate"
+path = "domains/rocket_bench"
+
 [summary]
-total_items = 6
+total_items = 9
 completed_items = 1

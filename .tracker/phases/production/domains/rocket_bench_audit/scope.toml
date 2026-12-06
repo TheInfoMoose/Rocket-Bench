@@ -17,6 +17,6 @@ created_at = "2026-12-03T03:04:49Z"
 [[items.features]]
 id = "FEAT-0017"
 title = "Add --fail-on-warnings (or strict HierarchyDrift error) to rktb audit"
-status = "pending"
+status = "closed"
 severity = "medium"
 created_at = "2026-12-06T18:48:52Z"

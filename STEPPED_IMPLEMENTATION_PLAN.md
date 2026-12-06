@@ -7475,32 +7475,35 @@ Halt immediately after POST_GATE exits 0 and report verification status.
 ### STEP 33D: Wire Focus-Aware `+/-` Key Dispatch & Update/Add Zoom and Column-Scaling Tests (`FEAT-0015`)
 
 * **Recommended Command:** `/boost`
+* **Restaged:** 1
 
 ```text
 [STEP_ID]
-STEP 33D: Route `+`/`=`/`-` in `App::handle_key` (`src/tui/app/actions.rs`) to `scale_focused_up`/`scale_focused_down` so canvas zoom requires `FocusColumn::Canvas` while `List`/`Detail` focus scales column width, update existing canvas-zoom tests in `src/tui/app/mod.rs`, `src/tui/canvas.rs`, and `tests/e2e.rs`, and add focus-aware scaling tests (`FEAT-0015`).
+STEP 33D: Route `+`/`=`/`-` in `App::handle_key` (`src/tui/app/actions.rs`) to `scale_focused_up`/`scale_focused_down` so canvas zoom requires `FocusColumn::Canvas` while `List`/`Detail` focus scales column width, update existing canvas-zoom tests in `src/tui/app/mod.rs`, `src/tui/canvas.rs`, `src/tui/ui.rs`, and `tests/e2e.rs`, and add focus-aware scaling tests (`FEAT-0015`, `TASK-0177`).
 
 [SCOPE_LOCK]
 ALLOWED_FILES:
   - src/tui/app/actions.rs
   - src/tui/app/mod.rs
   - src/tui/canvas.rs
+  - src/tui/ui.rs
   - tests/e2e.rs
 READ_ONLY_REFS:
   - src/tui/app/state.rs:105-160 (zoom_in, zoom_out, scale_focused_up, scale_focused_down)
   - src/tui/app/actions.rs:860-880 (handle_key)
   - src/tui/app/mod.rs:1638-1671 (zoom_keys_cycle_between_compact_normal_and_expanded)
   - src/tui/canvas.rs:2100-2145 (zoom_out_pulls_scroll_back_to_show_all_fitting_cards)
+  - src/tui/ui.rs:2071-2125 (render_component_list_shows_expand_collapse_indicators_and_nested_indentation)
   - tests/e2e.rs:1145-1206 (e2e_canvas_zoom_levels_and_compact_4x4_capacity)
   - tests/e2e.rs:1320-1374 (e2e_vertical_scroll_and_minimum_4x4_compact_canvas)
 FORBIDDEN_SCOPE:
-  - Any file not listed in ALLOWED_FILES, including src/tui/ui.rs, src/tui/modal.rs, src/tui/terminal.rs, scripts/*, and STEPPED_IMPLEMENTATION_PLAN.md.
+  - Any file not listed in ALLOWED_FILES, including src/tui/modal.rs, src/tui/terminal.rs, scripts/*, and STEPPED_IMPLEMENTATION_PLAN.md; also do not modify production rendering code in src/tui/ui.rs (reserved for STEP 33E).
 
 [PRE_GATE]
 grep -qE 'pub fn scale_focused_up\b' src/tui/app/state.rs && grep -qE 'pub fn column_layout_for\b' src/tui/ui.rs
 
 [MUTATION_SPEC]
-Advances: FEAT-0015
+Advances: FEAT-0015, TASK-0177
 Goal: Pressing `+`/`=` or `-` scales the currently focused column (`Components` when `FocusColumn::List`, `Snap Grid` zoom when `FocusColumn::Canvas`, `Component Details` when `FocusColumn::Detail`), verified end-to-end across unit and integration tests.
 
 Contract & Behavior:
@@ -7514,6 +7517,8 @@ Contract & Behavior:
   4. `tests/e2e.rs`:
      - Update `e2e_canvas_zoom_levels_and_compact_4x4_capacity` and `e2e_vertical_scroll_and_minimum_4x4_compact_canvas` to focus `FocusColumn::Canvas` (via `KeyCode::Tab`) before pressing `+`/`=`/`-` for canvas zoom, switching back to `FocusColumn::List` (`KeyCode::BackTab`) around `select_component_by_id` (which navigates linearly with `Down`/`Up`), then returning to `FocusColumn::Canvas` (`KeyCode::Tab`) before `-`/`-`.
      - Add E2E test `e2e_focus_aware_column_width_scaling_and_canvas_zoom`.
+  5. `src/tui/ui.rs` (tests only):
+     - Update `render_component_list_shows_expand_collapse_indicators_and_nested_indentation` (`src/tui/ui.rs:2075`) to focus `FocusColumn::Canvas` (via `KeyCode::Tab`) before pressing `+` to zoom the canvas to `Normal`, then return focus to `FocusColumn::List` (via `KeyCode::BackTab`). Leave all production rendering code in `src/tui/ui.rs` untouched (reserved for `STEP 33E`).
 
 Must still work:
   - Modal text input (`+`, `=`, `-` inside modals) remains captured by the active modal before `handle_key` reaches column/zoom dispatch.
@@ -7539,6 +7544,7 @@ Halt immediately after POST_GATE exits 0 and report verification status.
 ### STEP 33E: Add Column Width Border Hints, Update Keyboard Help Modal & Add Rendered UI Tests (`FEAT-0015`)
 
 * **Recommended Command:** `/goal`
+* **Restaged:** 1
 
 ```text
 [STEP_ID]

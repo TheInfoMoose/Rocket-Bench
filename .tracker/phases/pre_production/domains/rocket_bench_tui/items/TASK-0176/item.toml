@@ -4,11 +4,11 @@ schema_version = 2
 id = "TASK-0176"
 type = "task"
 title = "ui"
-status = "pending"
+status = "open"
 severity = "medium"
 scope_ref = "rocket_bench_tui"
 created_at = "2026-12-06T17:49:10Z"
-updated_at = "2026-12-06T18:07:23Z"
+updated_at = "2026-12-06T18:41:54Z"
 source_ref = "STEP 33E"
 
 [effort]

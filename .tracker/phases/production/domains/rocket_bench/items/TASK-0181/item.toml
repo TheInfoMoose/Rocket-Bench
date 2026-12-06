@@ -4,17 +4,22 @@ schema_version = 2
 id = "TASK-0181"
 type = "task"
 title = "cli"
-status = "open"
+status = "closed"
 severity = "medium"
 scope_ref = "rocket_bench"
 created_at = "2026-12-06T22:06:12Z"
-updated_at = "2026-12-06T22:06:12Z"
+updated_at = "2026-12-06T22:18:24Z"
 source_ref = "STEP 34C"
 
 [effort]
-logged_time_minutes = 0
+logged_time_minutes = 4
 iteration_count = 1
+last_timer_session = "TASK-0181@2026-12-06T22:14:19Z"
 
 [history]
 recurrence_count = 0
-previous_fixes = []
+
+[[history.previous_fixes]]
+date = "2026-12-06"
+commit = "65aa304"
+summary = "STEP 34C: Add `rktb component add|edit|remove` CLI Subcommands with Hierarchy & Grid Sync (`FEAT-0016`) (phased check PASS)"

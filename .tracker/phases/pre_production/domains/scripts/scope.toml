@@ -9,6 +9,9 @@ tracked_files = [
     "scripts/phased-step.sh",
 ]
 
+[items]
+features = []
+
 [[items.bugs]]
 id = "BUG-0047"
 title = "[SCR-01] Unanchored grep -qF in phased-step.sh defer dirty check"
@@ -64,13 +67,6 @@ title = "Fix fingerprint() quoting paths with spaces in phased-step.sh"
 status = "closed"
 severity = "low"
 created_at = "2026-12-01T02:58:58Z"
-
-[[items.features]]
-id = "FEAT-0010"
-title = "Phased workflow step gate and agent dispatch scripts"
-status = "open"
-severity = "medium"
-created_at = "2026-12-03T03:04:49Z"
 
 [[items.tasks]]
 id = "TASK-0100"

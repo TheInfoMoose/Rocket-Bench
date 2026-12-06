@@ -6,17 +6,4 @@ description = "Structural .rocket/ validator (`audit_project`) enforcing unique 
 
 [items]
 bugs = []
-
-[[items.features]]
-id = "FEAT-0008"
-title = "Strict .rocket/ structural audit and card status rollup"
-status = "open"
-severity = "medium"
-created_at = "2026-12-03T03:04:49Z"
-
-[[items.features]]
-id = "FEAT-0017"
-title = "Add --fail-on-warnings (or strict HierarchyDrift error) to rktb audit"
-status = "pending"
-severity = "medium"
-created_at = "2026-12-06T18:48:52Z"
+features = []

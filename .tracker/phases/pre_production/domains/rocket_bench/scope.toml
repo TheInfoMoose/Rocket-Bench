@@ -6,6 +6,9 @@ description = "Promoted from component 'Rocket-Bench' (.)"
 bound_component = "rocket_bench"
 tracked_files = ["Rocket Factory.md"]
 
+[items]
+features = []
+
 [[items.bugs]]
 id = "BUG-0068"
 title = "ci_parity_workflows_pin_shas_and_define_required_jobs fails on Windows CRLF checkouts"
@@ -103,13 +106,6 @@ title = "assert_security_audit_workflow_invariants drops steps when YAML sequenc
 status = "closed"
 severity = "low"
 created_at = "2026-12-03T01:45:32Z"
-
-[[items.features]]
-id = "FEAT-0016"
-title = "Add CLI subcommands for component, sub-component, and connection CRUD keeping parent_id and Contains edges in sync"
-status = "pending"
-severity = "medium"
-created_at = "2026-12-06T18:48:52Z"
 
 [[items.tasks]]
 id = "TASK-0140"

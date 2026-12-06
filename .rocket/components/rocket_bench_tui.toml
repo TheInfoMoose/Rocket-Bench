@@ -61,7 +61,7 @@ external_id = "FEAT-0015"
 
 [[external_tasks]]
 external_id = "STEPS-rocket_bench_tui"
-title = "Completed 8 implementation steps"
+title = "Completed 13 implementation steps"
 status = "complete"
 
 [[external_tasks]]
@@ -87,34 +87,14 @@ status = "complete"
 [[external_tasks]]
 external_id = "FEAT-0015"
 title = "Add focus-aware column width scaling (+/-) for Components and Component Details columns"
+status = "complete"
+
+[[external_tasks]]
+external_id = "BUG-0094"
+title = "scale_list_by and scale_detail_by double-trim and desync status_message under side_budget contention"
 status = "pending"
 
 [[external_tasks]]
-external_id = "BUG-0086"
-title = "Connection routing and line intersections corrupt TUI canvas at all zoom scales"
-status = "complete"
-
-[[external_tasks]]
-external_id = "BUG-0087"
-title = "Keyboard Help modal formatting misaligned and corrupted by underlying canvas bleed-through"
-status = "complete"
-
-[[external_tasks]]
-external_id = "BUG-0088"
-title = "Help modal row 13 shifts 'q      Quit' 8 columns right across all widths"
-status = "complete"
-
-[[external_tasks]]
-external_id = "BUG-0089"
-title = "Header drops MODE early and truncates GAPS: N on narrow widths or medium/long project names"
-status = "complete"
-
-[[external_tasks]]
-external_id = "BUG-0092"
-title = "Horizontal connection arrows shift subsequent component card and Component Details borders right on the same row"
-status = "pending"
-
-[[external_tasks]]
-external_id = "BUG-0093"
-title = "Place sync and push inline to the left of settings and help instead of stacking in the top-right corner"
+external_id = "TASK-0178"
+title = "Add contention, post-shrink scaling, and status_message parity tests for focus-aware +/- column width scaling"
 status = "pending"

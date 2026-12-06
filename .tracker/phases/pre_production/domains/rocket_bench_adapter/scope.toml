@@ -10,10 +10,4 @@ description = "External tracker adapter runner (`adapters.toml`), bounded-timeou
 
 [items]
 bugs = []
-
-[[items.features]]
-id = "FEAT-0007"
-title = "External command adapter protocol for push/pull task synchronization"
-status = "open"
-severity = "medium"
-created_at = "2026-12-03T03:04:49Z"
+features = []

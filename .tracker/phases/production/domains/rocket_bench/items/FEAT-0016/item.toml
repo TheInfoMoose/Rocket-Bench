@@ -1,12 +1,12 @@
 [item]
-id = "FEAT-0017"
+id = "FEAT-0016"
 type = "feature"
-title = "Add --fail-on-warnings (or strict HierarchyDrift error) to rktb audit"
+title = "Add CLI subcommands for component, sub-component, and connection CRUD keeping parent_id and Contains edges in sync"
 status = "pending"
 severity = "medium"
-scope_ref = "rocket_bench_audit"
+scope_ref = "rocket_bench"
 created_at = "2026-12-06T18:48:52Z"
-updated_at = "2026-12-06T18:48:52Z"
+updated_at = "2026-12-06T21:49:59Z"
 
 [effort]
 logged_time_minutes = 0

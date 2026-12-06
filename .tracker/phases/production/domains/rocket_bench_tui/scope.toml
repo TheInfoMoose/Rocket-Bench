@@ -9,5 +9,18 @@ tech_stack = [
 description = "Interactive Amber-on-Black `ratatui` + `crossterm` TUI (`src/tui/`) featuring a 3-column workbench, 4x4 Compact/Normal/Expanded zoom grid canvas, orthogonal connection routing, modal CRUD forms, `$EDITOR` launch, and background adapter polling."
 
 [items]
-bugs = []
 features = []
+
+[[items.bugs]]
+id = "BUG-0094"
+title = "scale_list_by and scale_detail_by double-trim and desync status_message under side_budget contention"
+status = "pending"
+severity = "medium"
+created_at = "2026-12-06T21:50:15Z"
+
+[[items.tasks]]
+id = "TASK-0178"
+title = "Add contention, post-shrink scaling, and status_message parity tests for focus-aware +/- column width scaling"
+status = "pending"
+severity = "low"
+created_at = "2026-12-06T21:50:15Z"

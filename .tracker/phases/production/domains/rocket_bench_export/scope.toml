@@ -10,4 +10,10 @@ description = "Deterministic serializers (`export.rs`) emitting single-component
 
 [items]
 bugs = []
-features = []
+
+[[items.features]]
+id = "FEAT-0009"
+title = "Export TOML manifests, Markdown roadmaps, and JSON project payloads"
+status = "open"
+severity = "medium"
+created_at = "2026-12-03T03:04:49Z"

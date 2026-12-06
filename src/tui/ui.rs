@@ -812,6 +812,16 @@ fn truncate_text(text: &str, max_width: usize) -> String {
     out
 }
 
+fn fit_display_width(text: &str, width: usize) -> String {
+    let truncated = truncate_text(text, width);
+    let display_width = Line::from(truncated.as_str()).width();
+    if display_width < width {
+        format!("{truncated}{}", " ".repeat(width - display_width))
+    } else {
+        truncated
+    }
+}
+
 fn modal_field_line(label: &str, value: &str, active: bool, theme: &Theme) -> Line<'static> {
     let prefix = if active { "> " } else { "  " };
     let field_style = if active {
@@ -982,26 +992,26 @@ fn render_modal(
                             (" f          Gaps Only filter", false),
                             (" Spc/Enter  Expand/collapse", false),
                             (" Editing & Canvas", true),
-                            (" n          New component", false),
-                            (" a          Add sub-comp", false),
-                            (" e          Edit component", false),
-                            (" E          Edit edge", false),
-                            (" d          Delete component", false),
-                            (" D          Delete edge", false),
-                            (" m          Move card mode", false),
-                            (" c          Connect (A depends on B)", false),
-                            (" v          Edit Markdown", false),
+                            (" n  New component", false),
+                            (" a  Add sub-comp", false),
+                            (" e  Edit component", false),
+                            (" E  Edit edge", false),
+                            (" d  Delete component", false),
+                            (" D  Delete edge", false),
+                            (" m  Move card mode", false),
+                            (" c  Connect (A depends on B)", false),
+                            (" v  Edit Markdown", false),
                         ],
                         &[
                             ("Zoom", true),
                             ("+ / =  Zoom in", false),
                             ("-      Zoom out", false),
                             ("Sync & Display", true),
-                            ("r / S  Pull adapter status", false),
+                            ("r / S  Pull sync status", false),
                             ("p      Push selected", false),
                             ("t      Switch RON theme", false),
                             ("s      Settings", false),
-                            ("Ctrl+L/F5 Refresh view", false),
+                            ("^L/F5  Refresh view", false),
                             ("General", true),
                             ("?      Toggle help", false),
                             ("Esc    Cancel mode", false),
@@ -1020,15 +1030,15 @@ fn render_modal(
                             (" f                Gaps Only filter", false),
                             (" Space / Enter    Expand/collapse", false),
                             (" Editing & Canvas", true),
-                            (" n                New component", false),
-                            (" a                Add sub-comp", false),
-                            (" e                Edit component", false),
-                            (" E                Edit edge", false),
-                            (" d                Delete component", false),
-                            (" D                Delete edge", false),
-                            (" m                Move card mode", false),
-                            (" c                Connect (A depends on B)", false),
-                            (" v                Edit Markdown", false),
+                            (" n     New component", false),
+                            (" a     Add sub-comp", false),
+                            (" e     Edit component", false),
+                            (" E     Edit edge", false),
+                            (" d     Delete component", false),
+                            (" D     Delete edge", false),
+                            (" m     Move card mode", false),
+                            (" c     Connect (A depends on B)", false),
+                            (" v     Edit Markdown", false),
                         ],
                         &[
                             ("Zoom", true),
@@ -1039,7 +1049,7 @@ fn render_modal(
                             ("p      Push selected component", false),
                             ("t      Switch RON theme", false),
                             ("s      Settings", false),
-                            ("Ctrl+L / F5  Refresh view", false),
+                            ("^L/F5  Refresh view", false),
                             ("General", true),
                             ("?      Toggle this keyboard help", false),
                             ("Esc    Cancel current mode", false),
@@ -1059,7 +1069,7 @@ fn render_modal(
                         let l_style = if l_heading { heading_style } else { base };
                         let r_style = if r_heading { heading_style } else { base };
                         lines.push(Line::from(vec![
-                            Span::styled(format!("{l_text:<left_col_width$}"), l_style),
+                            Span::styled(fit_display_width(l_text, left_col_width), l_style),
                             Span::styled("  ", base),
                             Span::styled(r_text, r_style),
                         ]));
@@ -2542,6 +2552,175 @@ mod tests {
                 !interior_text.contains(leaked_name),
                 "underlying card {leaked_name} leaked into Help modal:\n{interior_text}"
             );
+        }
+
+        let find_x = |needle: &str| -> u16 {
+            for y in (popup_area.y + 1)..(popup_area.bottom() - 1) {
+                let mut row = String::new();
+                for x in (popup_area.x + 1)..(popup_area.right() - 1) {
+                    row.push_str(buffer[(x, y)].symbol());
+                }
+                if let Some(byte_idx) = row.find(needle) {
+                    let col_offset = u16::try_from(row[..byte_idx].chars().count()).unwrap();
+                    return popup_area.x + 1 + col_offset;
+                }
+            }
+            panic!("expected {needle:?} in Help modal interior:\n{interior_text}");
+        };
+        let enter_x = find_x("Enter  Confirm connect target");
+        let quit_x = find_x("q      Quit");
+        let force_quit_x = find_x("Ctrl+C Force quit");
+        assert_eq!(
+            enter_x, quit_x,
+            "expected 'Enter' and 'q' to share the exact same x-coordinate"
+        );
+        assert_eq!(
+            quit_x, force_quit_x,
+            "expected 'q' and 'Ctrl+C' to share the exact same x-coordinate"
+        );
+    }
+
+    #[test]
+    fn render_help_modal_aligns_right_column_across_narrow_and_wide_widths() {
+        use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+
+        let cases = [
+            (60u16, 24u16, 28usize),
+            (68u16, 24u16, 28usize),
+            (79u16, 24u16, 28usize),
+            (80u16, 24u16, 34usize),
+            (120u16, 30u16, 34usize),
+        ];
+
+        for (width, height, expected_left_col_width) in cases {
+            let mut app = make_test_app();
+            app.handle_key(KeyEvent::new(KeyCode::Char('?'), KeyModifiers::NONE));
+
+            let backend = TestBackend::new(width, height);
+            let mut terminal = Terminal::new(backend).unwrap();
+            terminal.draw(|frame| render(frame, &mut app)).unwrap();
+            let buffer = terminal.backend().buffer();
+
+            let row_str = |y: u16, x_start: u16, x_end: u16| -> String {
+                let mut s = String::new();
+                for x in x_start..x_end {
+                    s.push_str(buffer[(x, y)].symbol());
+                }
+                s
+            };
+
+            let title_marker = "┌ Keyboard Help ";
+            let (top_y, left_x) = (0..height)
+                .find_map(|y| {
+                    let row = row_str(y, 0, width);
+                    row.find(title_marker).map(|byte_idx| {
+                        let col = u16::try_from(row[..byte_idx].chars().count()).unwrap();
+                        (y, col)
+                    })
+                })
+                .unwrap_or_else(|| {
+                    panic!("expected Keyboard Help modal top border at {width}x{height}")
+                });
+            let right_border_x = ((left_x + 1)..width)
+                .find(|&x| buffer[(x, top_y)].symbol() == "┐")
+                .unwrap_or_else(|| panic!("expected top-right corner at {width}x{height}"));
+            let bottom_y = ((top_y + 1)..height)
+                .find(|&y| buffer[(left_x, y)].symbol() == "└")
+                .unwrap_or_else(|| panic!("expected bottom-left corner at {width}x{height}"));
+            assert_eq!(
+                buffer[(right_border_x, bottom_y)].symbol(),
+                "┘",
+                "expected bottom-right corner at {width}x{height}"
+            );
+            assert_eq!(
+                bottom_y - top_y + 1,
+                19,
+                "expected 19-row Help modal with zero wrapping at {width}x{height}"
+            );
+
+            let mut interior_text = String::new();
+            for y in (top_y + 1)..bottom_y {
+                assert_eq!(
+                    buffer[(right_border_x, y)].symbol(),
+                    "│",
+                    "expected right border at ({right_border_x}, {y}) for {width}x{height}"
+                );
+                assert_eq!(
+                    buffer[(right_border_x - 1, y)].symbol(),
+                    " ",
+                    "expected trailing blank space before right border on row {y} at {width}x{height}"
+                );
+                interior_text.push_str(&row_str(y, left_x + 1, right_border_x));
+                interior_text.push('\n');
+            }
+
+            assert!(
+                interior_text.contains("Connect (A depends on B)"),
+                "expected unclipped Connect description at {width}x{height}:\n{interior_text}"
+            );
+            assert!(
+                interior_text.contains("[Esc/?/Enter/q] Close"),
+                "expected unclipped close hint at {width}x{height}:\n{interior_text}"
+            );
+
+            let right_x = left_x + 1 + u16::try_from(expected_left_col_width + 2).unwrap();
+            let desc_x = right_x + 7;
+
+            let expected_right_rows: [(&str, Option<&str>); 15] = if width < 80 {
+                [
+                    ("Zoom", None),
+                    ("+ / =  ", Some("Zoom in")),
+                    ("-      ", Some("Zoom out")),
+                    ("Sync & Display", None),
+                    ("r / S  ", Some("Pull sync status")),
+                    ("p      ", Some("Push selected")),
+                    ("t      ", Some("Switch RON theme")),
+                    ("s      ", Some("Settings")),
+                    ("^L/F5  ", Some("Refresh view")),
+                    ("General", None),
+                    ("?      ", Some("Toggle help")),
+                    ("Esc    ", Some("Cancel mode")),
+                    ("Enter  ", Some("Confirm connect")),
+                    ("q      ", Some("Quit")),
+                    ("Ctrl+C ", Some("Force quit")),
+                ]
+            } else {
+                [
+                    ("Zoom", None),
+                    ("+ / =  ", Some("Zoom in")),
+                    ("-      ", Some("Zoom out")),
+                    ("Sync & Display", None),
+                    ("r / S  ", Some("Pull status from active adapters")),
+                    ("p      ", Some("Push selected component")),
+                    ("t      ", Some("Switch RON theme")),
+                    ("s      ", Some("Settings")),
+                    ("^L/F5  ", Some("Refresh view")),
+                    ("General", None),
+                    ("?      ", Some("Toggle this keyboard help")),
+                    ("Esc    ", Some("Cancel current mode")),
+                    ("Enter  ", Some("Confirm connect target")),
+                    ("q      ", Some("Quit")),
+                    ("Ctrl+C ", Some("Force quit")),
+                ]
+            };
+
+            for (row_idx, (prefix, desc)) in expected_right_rows.iter().enumerate() {
+                let y = top_y + 1 + u16::try_from(row_idx).unwrap();
+                let prefix_len = u16::try_from(prefix.chars().count()).unwrap();
+                assert_eq!(
+                    row_str(y, right_x, right_x + prefix_len),
+                    *prefix,
+                    "row {row_idx} right-column heading/key misaligned at {width}x{height}:\n{interior_text}"
+                );
+                if let Some(desc_text) = desc {
+                    let desc_len = u16::try_from(desc_text.chars().count()).unwrap();
+                    assert_eq!(
+                        row_str(y, desc_x, desc_x + desc_len),
+                        *desc_text,
+                        "row {row_idx} right-column description misaligned at {width}x{height}:\n{interior_text}"
+                    );
+                }
+            }
         }
     }
 

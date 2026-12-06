@@ -1744,6 +1744,204 @@ args = ["-c", 'printf "%s" "{\"external_id\":\"FEAT-42\"}"']
     }
 
     #[test]
+    fn scale_keys_under_side_budget_contention_and_post_shrink_stay_idempotent() {
+        use crate::tui::ui::column_layout_for;
+        use ratatui::layout::Rect;
+
+        // 1. At body_w = 80: widen List to max ([40, 20, 20]), Tab to Detail, press '+' repeatedly
+        let mut app = make_app(vec![make_component("alpha")]);
+        let area_80 = Rect::new(0, 0, 80, 1);
+        app.last_body_width = Some(80);
+        assert_eq!(app.focus, FocusColumn::List);
+
+        for _ in 0..10 {
+            app.handle_key(key(KeyCode::Char('+')));
+        }
+        let cols = column_layout_for(area_80, app.list_width_delta, app.detail_width_delta);
+        assert_eq!([cols[0].width, cols[1].width, cols[2].width], [40, 20, 20]);
+        assert_eq!(app.status_message, "Components width: 40 cols");
+
+        // Tab to Detail (List -> Canvas -> Detail)
+        app.handle_key(key(KeyCode::Tab));
+        app.handle_key(key(KeyCode::Tab));
+        assert_eq!(app.focus, FocusColumn::Detail);
+
+        let mut prev_detail_w = cols[2].width;
+        for _ in 0..8 {
+            app.handle_key(key(KeyCode::Char('+')));
+            let new_cols = column_layout_for(area_80, app.list_width_delta, app.detail_width_delta);
+            // Exact idempotence
+            assert_eq!(
+                column_layout_for(area_80, app.list_width_delta, app.detail_width_delta),
+                new_cols
+            );
+            // Monotonic non-shrinking
+            assert!(
+                new_cols[2].width >= prev_detail_w,
+                "expected Detail width {} >= {}",
+                new_cols[2].width,
+                prev_detail_w
+            );
+            // Status parity
+            assert_eq!(
+                app.status_message,
+                format!("Details width: {} cols", new_cols[2].width)
+            );
+            prev_detail_w = new_cols[2].width;
+        }
+        let max_detail_cols =
+            column_layout_for(area_80, app.list_width_delta, app.detail_width_delta);
+        assert_eq!(
+            [
+                max_detail_cols[0].width,
+                max_detail_cols[1].width,
+                max_detail_cols[2].width
+            ],
+            [20, 20, 40]
+        );
+        // Zero dead-keypress debt on subsequent '-'
+        app.handle_key(key(KeyCode::Char('-')));
+        let after_minus_cols =
+            column_layout_for(area_80, app.list_width_delta, app.detail_width_delta);
+        assert_eq!(
+            [
+                after_minus_cols[0].width,
+                after_minus_cols[1].width,
+                after_minus_cols[2].width
+            ],
+            [20, 24, 36]
+        );
+        assert_eq!(app.status_message, "Details width: 36 cols");
+
+        // 2. At body_w = 80: widen Detail to max ([15, 25, 40]), Tab to List, press '+' 4 times,
+        //    Tab back to Detail, press '+' -> Detail grows (never shrinks) and matches status_message
+        let mut app2 = make_app(vec![make_component("alpha")]);
+        app2.last_body_width = Some(80);
+        app2.handle_key(key(KeyCode::Tab));
+        app2.handle_key(key(KeyCode::Tab));
+        assert_eq!(app2.focus, FocusColumn::Detail);
+        for _ in 0..10 {
+            app2.handle_key(key(KeyCode::Char('+')));
+        }
+        let detail_max = column_layout_for(area_80, app2.list_width_delta, app2.detail_width_delta);
+        assert_eq!(
+            [
+                detail_max[0].width,
+                detail_max[1].width,
+                detail_max[2].width
+            ],
+            [15, 25, 40]
+        );
+
+        app2.handle_key(key(KeyCode::Tab));
+        assert_eq!(app2.focus, FocusColumn::List);
+        for _ in 0..4 {
+            app2.handle_key(key(KeyCode::Char('+')));
+            let c = column_layout_for(area_80, app2.list_width_delta, app2.detail_width_delta);
+            assert_eq!(
+                app2.status_message,
+                format!("Components width: {} cols", c[0].width)
+            );
+        }
+        let before_detail_plus =
+            column_layout_for(area_80, app2.list_width_delta, app2.detail_width_delta);
+        app2.handle_key(key(KeyCode::Tab));
+        app2.handle_key(key(KeyCode::Tab));
+        assert_eq!(app2.focus, FocusColumn::Detail);
+        app2.handle_key(key(KeyCode::Char('+')));
+        let after_detail_plus =
+            column_layout_for(area_80, app2.list_width_delta, app2.detail_width_delta);
+        assert!(
+            after_detail_plus[2].width > before_detail_plus[2].width,
+            "expected Detail to grow from {} after '+', got {}",
+            before_detail_plus[2].width,
+            after_detail_plus[2].width
+        );
+        assert_eq!(
+            app2.status_message,
+            format!("Details width: {} cols", after_detail_plus[2].width)
+        );
+
+        // 3. Post-shrink 140 -> 60: widen both panels to max at 140, shrink to 60, press '+' then '-' on List
+        let mut app3 = make_app(vec![make_component("alpha")]);
+        app3.last_body_width = Some(140);
+        for _ in 0..15 {
+            app3.handle_key(key(KeyCode::Char('+')));
+        }
+        app3.handle_key(key(KeyCode::Tab));
+        app3.handle_key(key(KeyCode::Tab));
+        assert_eq!(app3.focus, FocusColumn::Detail);
+        for _ in 0..15 {
+            app3.handle_key(key(KeyCode::Char('+')));
+        }
+        app3.handle_key(key(KeyCode::Tab));
+        assert_eq!(app3.focus, FocusColumn::List);
+
+        let area_60 = Rect::new(0, 0, 60, 1);
+        app3.last_body_width = Some(60);
+        let pre_cols = column_layout_for(area_60, app3.list_width_delta, app3.detail_width_delta);
+
+        app3.handle_key(key(KeyCode::Char('+')));
+        let after_plus = column_layout_for(area_60, app3.list_width_delta, app3.detail_width_delta);
+        assert!(
+            after_plus[0].width >= pre_cols[0].width,
+            "expected post-shrink List '+' width {} >= pre-press width {}",
+            after_plus[0].width,
+            pre_cols[0].width
+        );
+        assert_eq!(
+            column_layout_for(area_60, app3.list_width_delta, app3.detail_width_delta),
+            after_plus
+        );
+        assert_eq!(
+            app3.status_message,
+            format!("Components width: {} cols", after_plus[0].width)
+        );
+
+        app3.handle_key(key(KeyCode::Char('-')));
+        let after_minus =
+            column_layout_for(area_60, app3.list_width_delta, app3.detail_width_delta);
+        assert!(
+            after_minus[0].width < after_plus[0].width,
+            "expected List to shrink on '-' from {}, got {}",
+            after_plus[0].width,
+            after_minus[0].width
+        );
+        assert!(
+            after_minus[2].width <= after_plus[2].width,
+            "expected Detail not to widen on List '-' (was {}, got {})",
+            after_plus[2].width,
+            after_minus[2].width
+        );
+        assert!(
+            after_minus[1].width > after_plus[1].width,
+            "expected Canvas to expand on List '-' (was {}, got {})",
+            after_plus[1].width,
+            after_minus[1].width
+        );
+        assert_eq!(
+            app3.status_message,
+            format!("Components width: {} cols", after_minus[0].width)
+        );
+
+        // 4. Ultra-narrow widths never panic and preserve total width + idempotence
+        for w in [0u16, 30, 40, 60] {
+            let mut narrow = make_app(vec![make_component("alpha")]);
+            narrow.last_body_width = Some(w);
+            let area = Rect::new(0, 0, w, 1);
+            for ch in ['+', '+', '-', '-'] {
+                narrow.handle_key(key(KeyCode::Char(ch)));
+                let c = column_layout_for(area, narrow.list_width_delta, narrow.detail_width_delta);
+                assert_eq!(c[0].width + c[1].width + c[2].width, w);
+                assert_eq!(
+                    column_layout_for(area, narrow.list_width_delta, narrow.detail_width_delta),
+                    c
+                );
+            }
+        }
+    }
+
+    #[test]
     fn first_unoccupied_grid_pos_starts_top_center() {
         use crate::storage::{init_workspace, load_project, save_component, save_project_config};
 

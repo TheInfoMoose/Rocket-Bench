@@ -3340,4 +3340,113 @@ mod tests {
             );
         }
     }
+
+    #[test]
+    fn render_column_scaling_contention_and_post_shrink_match_status_message() {
+        use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+
+        let key = |code: KeyCode| KeyEvent::new(code, KeyModifiers::NONE);
+        let render_and_check = |app: &mut App, w: u16, h: u16, expected_prefix: Option<&str>| {
+            let backend = TestBackend::new(w, h);
+            let mut terminal = Terminal::new(backend).unwrap();
+            terminal.draw(|frame| render(frame, app)).unwrap();
+            let buf = terminal.backend().buffer().clone();
+
+            let body = Rect::new(0, 3, w, h - 4);
+            let border_y = body.y + 1;
+            let cols = column_layout_for(body, app.list_width_delta, app.detail_width_delta);
+            assert_eq!(cols[0].width + cols[1].width + cols[2].width, w);
+            assert_eq!(buf[(cols[0].right() - 1, border_y)].symbol(), "│");
+            assert_eq!(buf[(cols[2].x, border_y)].symbol(), "│");
+
+            if let Some(prefix) = expected_prefix {
+                let expected_w = if prefix == "Components" {
+                    cols[0].width
+                } else {
+                    cols[2].width
+                };
+                assert_eq!(
+                    app.status_message,
+                    format!("{prefix} width: {expected_w} cols"),
+                    "status_message desync at {w}x{h}"
+                );
+            }
+            cols
+        };
+
+        // 1. 80x24 contention: widen List to max, Tab to Detail, press '+' repeatedly until max, then '-'
+        let mut app = make_test_app();
+        render_and_check(&mut app, 80, 24, None);
+        assert_eq!(app.focus, FocusColumn::List);
+
+        for _ in 0..8 {
+            app.handle_key(key(KeyCode::Char('+')));
+            render_and_check(&mut app, 80, 24, Some("Components"));
+        }
+        let max_list_cols = render_and_check(&mut app, 80, 24, Some("Components"));
+        assert_eq!(
+            [
+                max_list_cols[0].width,
+                max_list_cols[1].width,
+                max_list_cols[2].width
+            ],
+            [40, 20, 20]
+        );
+
+        app.handle_key(key(KeyCode::Tab));
+        app.handle_key(key(KeyCode::Tab));
+        assert_eq!(app.focus, FocusColumn::Detail);
+
+        let mut prev_detail = max_list_cols[2].width;
+        for _ in 0..6 {
+            app.handle_key(key(KeyCode::Char('+')));
+            let cols = render_and_check(&mut app, 80, 24, Some("Details"));
+            assert!(
+                cols[2].width >= prev_detail,
+                "rendered Detail width shrank from {prev_detail} to {}",
+                cols[2].width
+            );
+            prev_detail = cols[2].width;
+        }
+        assert_eq!(prev_detail, 40);
+
+        app.handle_key(key(KeyCode::Char('-')));
+        let after_detail_minus = render_and_check(&mut app, 80, 24, Some("Details"));
+        assert_eq!(after_detail_minus[2].width, 36);
+
+        // 2. Post-shrink 140x36 -> 60x24 followed by '+' and '-' on List
+        let mut resize_app = make_test_app();
+        render_and_check(&mut resize_app, 140, 36, None);
+        for _ in 0..12 {
+            resize_app.handle_key(key(KeyCode::Char('+')));
+            render_and_check(&mut resize_app, 140, 36, Some("Components"));
+        }
+        resize_app.handle_key(key(KeyCode::Tab));
+        resize_app.handle_key(key(KeyCode::Tab));
+        assert_eq!(resize_app.focus, FocusColumn::Detail);
+        for _ in 0..12 {
+            resize_app.handle_key(key(KeyCode::Char('+')));
+            render_and_check(&mut resize_app, 140, 36, Some("Details"));
+        }
+        resize_app.handle_key(key(KeyCode::Tab));
+        assert_eq!(resize_app.focus, FocusColumn::List);
+
+        // Shrink terminal to 60x24 and render once to update last_body_width
+        let pre_shrink_cols = render_and_check(&mut resize_app, 60, 24, None);
+
+        resize_app.handle_key(key(KeyCode::Char('+')));
+        let after_plus = render_and_check(&mut resize_app, 60, 24, Some("Components"));
+        assert!(
+            after_plus[0].width >= pre_shrink_cols[0].width,
+            "expected post-shrink '+' List width {} >= {}",
+            after_plus[0].width,
+            pre_shrink_cols[0].width
+        );
+
+        resize_app.handle_key(key(KeyCode::Char('-')));
+        let after_minus = render_and_check(&mut resize_app, 60, 24, Some("Components"));
+        assert!(after_minus[0].width < after_plus[0].width);
+        assert!(after_minus[2].width <= after_plus[2].width);
+        assert!(after_minus[1].width > after_plus[1].width);
+    }
 }

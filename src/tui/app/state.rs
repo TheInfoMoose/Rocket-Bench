@@ -10,7 +10,11 @@ use crate::storage::validate_component_id;
 use crate::theme::Theme;
 use crate::tui::canvas::CanvasViewport;
 use crate::tui::modal::ModalState;
-use crate::tui::ui::{column_layout_for, COLUMN_WIDTH_STEP};
+use crate::tui::ui::{column_layout_for, COLUMN_WIDTH_STEP, MIN_CANVAS_WIDTH};
+
+fn width_delta(width: u16, base: u16) -> i16 {
+    (i32::from(width) - i32::from(base)).clamp(i32::from(i16::MIN), i32::from(i16::MAX)) as i16
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Direction {
@@ -142,18 +146,33 @@ impl App {
     }
 
     fn scale_list_by(&mut self, step: i16) {
-        let candidate = self.list_width_delta.saturating_add(step);
         if let Some(body_w) = self.last_body_width {
             let area = Rect::new(0, 0, body_w, 1);
             let base_cols = column_layout_for(area, 0, 0);
-            let new_cols = column_layout_for(area, candidate, self.detail_width_delta);
-            let achieved =
-                i16::try_from(i32::from(new_cols[0].width) - i32::from(base_cols[0].width))
-                    .unwrap_or(0);
-            self.list_width_delta = achieved;
+            let cur_cols = column_layout_for(area, self.list_width_delta, self.detail_width_delta);
+            let cur_list_delta = width_delta(cur_cols[0].width, base_cols[0].width);
+            let cur_detail_delta = width_delta(cur_cols[2].width, base_cols[2].width);
+            let cand_list_delta = cur_list_delta.saturating_add(step);
+
+            let new_cols = if step > 0 {
+                let target_cols = column_layout_for(area, cand_list_delta, cur_detail_delta.min(0));
+                let target_list_w = target_cols[0].width;
+                let min_canvas = MIN_CANVAS_WIDTH.min(area.width / 3);
+                let side_budget = area.width.saturating_sub(min_canvas);
+                let capped_detail_w = cur_cols[2]
+                    .width
+                    .min(side_budget.saturating_sub(target_list_w));
+                let capped_detail_delta = width_delta(capped_detail_w, base_cols[2].width);
+                column_layout_for(area, cand_list_delta, capped_detail_delta)
+            } else {
+                column_layout_for(area, cand_list_delta, cur_detail_delta)
+            };
+
+            self.list_width_delta = width_delta(new_cols[0].width, base_cols[0].width);
+            self.detail_width_delta = width_delta(new_cols[2].width, base_cols[2].width);
             self.status_message = format!("Components width: {} cols", new_cols[0].width);
         } else {
-            let clamped = candidate.clamp(-12, 34);
+            let clamped = self.list_width_delta.saturating_add(step).clamp(-12, 34);
             self.list_width_delta = clamped;
             self.status_message = if clamped == 0 {
                 "Components width: default".to_string()
@@ -164,18 +183,33 @@ impl App {
     }
 
     fn scale_detail_by(&mut self, step: i16) {
-        let candidate = self.detail_width_delta.saturating_add(step);
         if let Some(body_w) = self.last_body_width {
             let area = Rect::new(0, 0, body_w, 1);
             let base_cols = column_layout_for(area, 0, 0);
-            let new_cols = column_layout_for(area, self.list_width_delta, candidate);
-            let achieved =
-                i16::try_from(i32::from(new_cols[2].width) - i32::from(base_cols[2].width))
-                    .unwrap_or(0);
-            self.detail_width_delta = achieved;
+            let cur_cols = column_layout_for(area, self.list_width_delta, self.detail_width_delta);
+            let cur_list_delta = width_delta(cur_cols[0].width, base_cols[0].width);
+            let cur_detail_delta = width_delta(cur_cols[2].width, base_cols[2].width);
+            let cand_detail_delta = cur_detail_delta.saturating_add(step);
+
+            let new_cols = if step > 0 {
+                let target_cols = column_layout_for(area, cur_list_delta.min(0), cand_detail_delta);
+                let target_detail_w = target_cols[2].width;
+                let min_canvas = MIN_CANVAS_WIDTH.min(area.width / 3);
+                let side_budget = area.width.saturating_sub(min_canvas);
+                let capped_list_w = cur_cols[0]
+                    .width
+                    .min(side_budget.saturating_sub(target_detail_w));
+                let capped_list_delta = width_delta(capped_list_w, base_cols[0].width);
+                column_layout_for(area, capped_list_delta, cand_detail_delta)
+            } else {
+                column_layout_for(area, cur_list_delta, cand_detail_delta)
+            };
+
+            self.list_width_delta = width_delta(new_cols[0].width, base_cols[0].width);
+            self.detail_width_delta = width_delta(new_cols[2].width, base_cols[2].width);
             self.status_message = format!("Details width: {} cols", new_cols[2].width);
         } else {
-            let clamped = candidate.clamp(-18, 42);
+            let clamped = self.detail_width_delta.saturating_add(step).clamp(-18, 42);
             self.detail_width_delta = clamped;
             self.status_message = if clamped == 0 {
                 "Details width: default".to_string()

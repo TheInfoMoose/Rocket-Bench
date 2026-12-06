@@ -162,9 +162,27 @@ fn push_mnemonic_item(
 }
 
 fn render_top_utility_bar(frame: &mut Frame, area: Rect, app: &App) {
+    const FULL_UTILITY_BAR_WIDTH: usize = 34;
+
     let label_style = style::muted_style(&app.theme);
     let key_style = mnemonic_key_style(&app.theme);
     let mut spans: Vec<Span<'static>> = Vec::new();
+    if usize::from(area.width) >= FULL_UTILITY_BAR_WIDTH {
+        push_mnemonic_item(
+            &mut spans,
+            &[("r", true), ("/", false), ("S", true), (" sync", false)],
+            key_style,
+            label_style,
+        );
+        spans.push(Span::styled("  ", label_style));
+        push_mnemonic_item(
+            &mut spans,
+            &[("p", true), ("ush", false)],
+            key_style,
+            label_style,
+        );
+        spans.push(Span::styled("   ", label_style));
+    }
     push_mnemonic_item(
         &mut spans,
         &[("s", true), ("ettings", false)],
@@ -186,8 +204,6 @@ fn render_top_utility_bar(frame: &mut Frame, area: Rect, app: &App) {
 
 fn render_header(frame: &mut Frame, area: Rect, app: &App) {
     let base = style::base_style(&app.theme);
-    let label_style = style::muted_style(&app.theme);
-    let key_style = mnemonic_key_style(&app.theme);
     let gap_count = app.gap_count();
     let gap_style = if gap_count > 0 {
         Style::default()
@@ -209,95 +225,51 @@ fn render_header(frame: &mut Frame, area: Rect, app: &App) {
     let gaps_text = format!("GAPS: {gap_count}");
     let status_text = sanitize_display_text(&app.status_message);
 
-    let mut right_spans: Vec<Span<'static>> = Vec::new();
-    push_mnemonic_item(
-        &mut right_spans,
-        &[("r", true), ("/", false), ("S", true), (" sync", false)],
-        key_style,
-        label_style,
-    );
-    right_spans.push(Span::styled("  ", label_style));
-    push_mnemonic_item(
-        &mut right_spans,
-        &[("p", true), ("ush", false)],
-        key_style,
-        label_style,
-    );
-    right_spans.push(Span::styled(" ", label_style));
-
     let inner_w = usize::from(area.width);
-    let right_w: usize = right_spans.iter().map(Span::width).sum();
+    let title_w = Line::from(title_text.as_str()).width();
+    let mode_w = Line::from(mode_text.as_str()).width();
     let gaps_w = Line::from(gaps_text.as_str()).width();
+    let status_w = Line::from(status_text.as_str()).width();
     let mut overflow_status: Option<String> = None;
 
     let mut spans: Vec<Span<'static>> = Vec::new();
-    if inner_w > right_w + 1 {
-        let left_budget = inner_w - right_w - 1;
-        let title_w = Line::from(title_text.as_str()).width();
-        let mode_w = Line::from(mode_text.as_str()).width();
-        let status_w = Line::from(status_text.as_str()).width();
-
-        if title_w + mode_w + gaps_w <= left_budget {
-            spans.push(Span::styled(title_text, style::header_style(&app.theme)));
-            spans.push(Span::styled(mode_text, base));
-            spans.push(Span::styled(gaps_text, gap_style));
-            let rem = left_budget - (title_w + mode_w + gaps_w);
-            if !status_text.is_empty() {
-                if 3 + status_w <= rem {
-                    spans.push(Span::styled(format!(" | {status_text}"), base));
-                } else {
-                    overflow_status = Some(status_text);
-                }
-            }
-        } else if left_budget >= mode_w + gaps_w + 12 {
-            let truncated_title = truncate_text(&title_text, left_budget - mode_w - gaps_w);
-            spans.push(Span::styled(
-                truncated_title,
-                style::header_style(&app.theme),
-            ));
-            spans.push(Span::styled(mode_text, base));
-            spans.push(Span::styled(gaps_text, gap_style));
-            if !status_text.is_empty() {
-                overflow_status = Some(status_text);
-            }
-        } else if left_budget >= 4 + gaps_w {
-            let truncated_title = truncate_text(&title_text, left_budget - 3 - gaps_w);
-            spans.push(Span::styled(
-                truncated_title,
-                style::header_style(&app.theme),
-            ));
-            spans.push(Span::styled(" | ", base));
-            spans.push(Span::styled(gaps_text, gap_style));
-            if !status_text.is_empty() {
-                overflow_status = Some(status_text);
-            }
-        } else {
-            let compact_gaps = truncate_text(&gaps_text, left_budget);
-            spans.push(Span::styled(compact_gaps, gap_style));
-            if !status_text.is_empty() {
+    if title_w + mode_w + gaps_w <= inner_w {
+        spans.push(Span::styled(title_text, style::header_style(&app.theme)));
+        spans.push(Span::styled(mode_text, base));
+        spans.push(Span::styled(gaps_text, gap_style));
+        let rem = inner_w - (title_w + mode_w + gaps_w);
+        if !status_text.is_empty() {
+            if 3 + status_w <= rem {
+                spans.push(Span::styled(format!(" | {status_text}"), base));
+            } else {
                 overflow_status = Some(status_text);
             }
         }
-
-        let left_w: usize = spans.iter().map(Span::width).sum();
-        let pad = inner_w.saturating_sub(left_w + right_w);
-        if pad > 0 {
-            spans.push(Span::styled(" ".repeat(pad), base));
+    } else if inner_w >= mode_w + gaps_w + 12 {
+        let truncated_title = truncate_text(&title_text, inner_w - mode_w - gaps_w);
+        spans.push(Span::styled(
+            truncated_title,
+            style::header_style(&app.theme),
+        ));
+        spans.push(Span::styled(mode_text, base));
+        spans.push(Span::styled(gaps_text, gap_style));
+        if !status_text.is_empty() {
+            overflow_status = Some(status_text);
         }
-        spans.extend(right_spans);
+    } else if inner_w >= 6 + gaps_w {
+        let truncated_title = truncate_text(&title_text, inner_w - 3 - gaps_w);
+        spans.push(Span::styled(
+            truncated_title,
+            style::header_style(&app.theme),
+        ));
+        spans.push(Span::styled(" | ", base));
+        spans.push(Span::styled(gaps_text, gap_style));
+        if !status_text.is_empty() {
+            overflow_status = Some(status_text);
+        }
     } else {
-        if inner_w >= 4 + gaps_w {
-            let truncated_title = truncate_text(&title_text, inner_w - 3 - gaps_w);
-            spans.push(Span::styled(
-                truncated_title,
-                style::header_style(&app.theme),
-            ));
-            spans.push(Span::styled(" | ", base));
-            spans.push(Span::styled(gaps_text, gap_style));
-        } else {
-            let compact_gaps = truncate_text(&gaps_text, inner_w);
-            spans.push(Span::styled(compact_gaps, gap_style));
-        }
+        let compact_gaps = truncate_text(&gaps_text, inner_w);
+        spans.push(Span::styled(compact_gaps, gap_style));
         if !status_text.is_empty() {
             overflow_status = Some(status_text);
         }
@@ -1542,18 +1514,19 @@ mod tests {
             let utility_u = row_underlined(0);
             assert!(!utility_row.contains('['));
             assert!(!utility_row.contains(']'));
+            assert!(utility_row.contains("r/S sync"));
+            assert!(utility_row.contains("push"));
             assert!(utility_row.contains("settings"));
             assert!(utility_row.contains("? help"));
+            assert!(utility_u.contains('r'));
+            assert!(utility_u.contains('S'));
+            assert!(utility_u.contains('p'));
             assert!(utility_u.contains('s'));
             assert!(utility_u.contains('?'));
 
             let header_row = row_text(1);
-            let header_u = row_underlined(1);
-            assert!(header_row.contains("r/S sync"));
-            assert!(header_row.contains("push"));
-            assert!(header_u.contains('r'));
-            assert!(header_u.contains('S'));
-            assert!(header_u.contains('p'));
+            assert!(!header_row.contains("r/S sync"));
+            assert!(!header_row.contains("push"));
 
             let footer_y = h - 1;
             let footer_row = row_text(footer_y);
@@ -1593,8 +1566,14 @@ mod tests {
 
             let row_text = |y: u16| -> String { (0..w).map(|x| buf[(x, y)].symbol()).collect() };
 
-            // 1. Top utility row (y = 0): settings + ? help right-aligned
+            // 1. Top utility row (y = 0): r/S sync, push, settings, ? help right-aligned inline
             let utility_row = row_text(0);
+            let sync_pos = utility_row
+                .find("r/S sync")
+                .expect("expected 'r/S sync' in top utility row");
+            let push_pos = utility_row
+                .find("push")
+                .expect("expected 'push' in top utility row");
             let settings_pos = utility_row
                 .find("settings")
                 .expect("expected 'settings' in top utility row");
@@ -1602,12 +1581,19 @@ mod tests {
                 .find("? help")
                 .expect("expected '? help' in top utility row");
             assert!(
-                settings_pos > usize::from(w) / 2,
-                "expected 'settings' right-aligned at {w}x{h}, got: {utility_row:?}"
+                sync_pos > usize::from(w) / 2,
+                "expected 'r/S sync' right-aligned at {w}x{h}, got: {utility_row:?}"
             );
-            assert!(help_pos > settings_pos);
+            assert!(
+                sync_pos < push_pos && push_pos < settings_pos && settings_pos < help_pos,
+                "expected strict left-to-right order in top utility row at {w}x{h}, got: {utility_row:?}"
+            );
+            assert!(
+                utility_row.trim_end().ends_with("? help"),
+                "expected '? help' far right at {w}x{h}, got: {utility_row:?}"
+            );
 
-            // 2. ROCKET BENCH header row (y = 1): title, MODE & GAPS intact, r/S sync & push right-aligned
+            // 2. ROCKET BENCH header row (y = 1): title, MODE & GAPS intact, no r/S sync or push
             let header_row = row_text(1);
             assert!(
                 header_row.contains("ROCKET BENCH :: Example Project"),
@@ -1621,17 +1607,10 @@ mod tests {
                 header_row.contains("GAPS: 1"),
                 "expected GAPS count intact at {w}x{h}, got: {header_row:?}"
             );
-            let sync_pos = header_row
-                .find("r/S sync")
-                .expect("expected 'r/S sync' in header row");
-            let push_pos = header_row
-                .find("push")
-                .expect("expected 'push' in header row");
             assert!(
-                sync_pos > usize::from(w) / 2,
-                "expected 'r/S sync' right-aligned at {w}x{h}, got: {header_row:?}"
+                !header_row.contains("r/S sync") && !header_row.contains("push"),
+                "expected 'r/S sync' and 'push' absent from header row at {w}x{h}, got: {header_row:?}"
             );
-            assert!(push_pos > sync_pos);
 
             // 3. Snap Grid border: top title visible, +/- zoom and filter on Snap Grid border
             let cols = column_layout(Rect::new(0, 3, w, h - 4));
@@ -1754,16 +1733,21 @@ mod tests {
 
         for (w, h) in [(60u16, 24u16), (68u16, 24u16), (74u16, 24u16)] {
             let buf = render_buf(&mut app, w, h);
+            let utility_row = row_text(&buf, w, 0);
             let header_row = row_text(&buf, w, 1);
             let label = format!("{w}x{h} default name");
+            assert!(
+                utility_row.contains("r/S sync") && utility_row.contains("push"),
+                "expected sync/push on y=0 at {label}, got: {utility_row:?}"
+            );
             assert!(
                 header_row.contains("MODE: Navigate"),
                 "expected 'MODE: Navigate' at {label}, got: {header_row:?}"
             );
             assert_gaps_alert(&buf, w, alert_error, &label);
             assert!(
-                header_row.contains("r/S sync") && header_row.contains("push"),
-                "expected right-aligned sync/push at {label}, got: {header_row:?}"
+                !header_row.contains("r/S sync") && !header_row.contains("push"),
+                "expected sync/push absent from y=1 at {label}, got: {header_row:?}"
             );
         }
 
@@ -1782,24 +1766,36 @@ mod tests {
                 app.project.config.name = name.to_string();
                 app.mode = mode;
                 let buf = render_buf(&mut app, 80, 24);
+                let utility_row = row_text(&buf, 80, 0);
                 let header_row = row_text(&buf, 80, 1);
                 let label = format!("80x24 len={} {mode_label}", name.len());
+                assert!(
+                    utility_row.contains("r/S sync") && utility_row.contains("push"),
+                    "expected sync/push on y=0 at {label}, got: {utility_row:?}"
+                );
                 assert!(
                     header_row.contains("ROCKET BENCH ::"),
                     "expected 'ROCKET BENCH ::' at {label}, got: {header_row:?}"
                 );
-                assert!(
-                    header_row.contains('…'),
-                    "expected ellipsis truncation at {label}, got: {header_row:?}"
-                );
+                if name.len() == medium_name.len() {
+                    assert!(
+                        header_row.contains(medium_name),
+                        "expected full medium project name at {label}, got: {header_row:?}"
+                    );
+                } else {
+                    assert!(
+                        header_row.contains('…'),
+                        "expected ellipsis truncation at {label}, got: {header_row:?}"
+                    );
+                }
                 assert!(
                     header_row.contains(mode_label),
                     "expected '{mode_label}' at {label}, got: {header_row:?}"
                 );
                 assert_gaps_alert(&buf, 80, alert_error, &label);
                 assert!(
-                    header_row.contains("r/S sync") && header_row.contains("push"),
-                    "expected right-aligned sync/push at {label}, got: {header_row:?}"
+                    !header_row.contains("r/S sync") && !header_row.contains("push"),
+                    "expected sync/push absent from y=1 at {label}, got: {header_row:?}"
                 );
             }
         }
@@ -1809,23 +1805,103 @@ mod tests {
         narrow_app.project.config.name = long_name.to_string();
         narrow_app.status_message = "Saved blueprint".to_string();
         let buf_40 = render_buf(&mut narrow_app, 40, 16);
+        let utility_40 = row_text(&buf_40, 40, 0);
         let header_40 = row_text(&buf_40, 40, 1);
         let border_40 = row_text(&buf_40, 40, 2);
         assert_gaps_alert(&buf_40, 40, alert_error, "40x16 long name");
         assert!(
-            header_40.contains("r/S sync") && header_40.contains("push"),
-            "expected right-aligned sync/push at 40x16, got: {header_40:?}"
+            utility_40.contains("r/S sync") && utility_40.contains("push"),
+            "expected sync/push on y=0 at 40x16, got: {utility_40:?}"
+        );
+        assert!(
+            !header_40.contains("r/S sync") && !header_40.contains("push"),
+            "expected sync/push absent from y=1 at 40x16, got: {header_40:?}"
         );
         assert!(
             border_40.contains("Saved blueprint"),
             "expected status_message on bottom border y=2 at 40x16, got: {border_40:?}"
         );
 
-        // (d) 16x16 ultra-narrow renders GAPS: 1 with alert styling without panicking
+        // (d) Ultra-narrow widths 16..=22 render GAPS: 1 with alert styling without panicking
         let mut ultra_app = make_test_app();
         ultra_app.project.config.name = long_name.to_string();
-        let buf_16 = render_buf(&mut ultra_app, 16, 16);
-        assert_gaps_alert(&buf_16, 16, alert_error, "16x16 ultra-narrow");
+        for w in 16u16..=22 {
+            let buf = render_buf(&mut ultra_app, w, 16);
+            let header = row_text(&buf, w, 1);
+            let label = format!("{w}x16 ultra-narrow");
+            assert!(
+                !header.contains("r/S sync") && !header.contains("push"),
+                "expected sync/push absent from y=1 at {label}, got: {header:?}"
+            );
+            assert_gaps_alert(&buf, w, alert_error, &label);
+        }
+    }
+
+    #[test]
+    fn render_top_utility_bar_places_sync_and_push_inline_left_of_settings_and_help() {
+        let mut app = make_test_app();
+        let render_buf = |app: &mut App, w: u16, h: u16| {
+            let backend = TestBackend::new(w, h);
+            let mut terminal = Terminal::new(backend).unwrap();
+            terminal.draw(|frame| render(frame, app)).unwrap();
+            terminal.backend().buffer().clone()
+        };
+        let row_text = |buf: &ratatui::buffer::Buffer, w: u16, y: u16| -> String {
+            (0..w).map(|x| buf[(x, y)].symbol()).collect()
+        };
+        let row_underlined = |buf: &ratatui::buffer::Buffer, w: u16, y: u16| -> String {
+            (0..w)
+                .filter(|&x| buf[(x, y)].modifier.contains(Modifier::UNDERLINED))
+                .map(|x| buf[(x, y)].symbol())
+                .collect()
+        };
+
+        for (w, h) in [
+            (120u16, 30u16),
+            (80u16, 24u16),
+            (60u16, 24u16),
+            (34u16, 24u16),
+        ] {
+            let buf = render_buf(&mut app, w, h);
+            let utility_row = row_text(&buf, w, 0);
+            let utility_u = row_underlined(&buf, w, 0);
+            let header_row = row_text(&buf, w, 1);
+
+            assert!(
+                utility_row.ends_with("r/S sync  push   settings  ? help "),
+                "expected inline utility bar at {w}x{h}, got: {utility_row:?}"
+            );
+            for ch in ['r', 'S', 'p', 's', '?'] {
+                assert!(
+                    utility_u.contains(ch),
+                    "expected underlined '{ch}' on y=0 at {w}x{h}, got: {utility_u:?}"
+                );
+            }
+            assert!(
+                !header_row.contains("r/S sync") && !header_row.contains("push"),
+                "expected sync/push omitted from y=1 at {w}x{h}, got: {header_row:?}"
+            );
+        }
+
+        // At 24x16 (< 34 cols): omit sync/push while keeping settings + ? help intact at far right
+        let buf_24 = render_buf(&mut app, 24, 16);
+        let utility_24 = row_text(&buf_24, 24, 0);
+        assert!(
+            !utility_24.contains("r/S sync") && !utility_24.contains("push"),
+            "expected sync/push omitted at 24x16, got: {utility_24:?}"
+        );
+        assert!(
+            utility_24.ends_with("settings  ? help "),
+            "expected 'settings  ? help ' intact at far right at 24x16, got: {utility_24:?}"
+        );
+
+        // At 16x16 (< 17 cols): no panic and y=1 keeps GAPS: 1 intact
+        let buf_16 = render_buf(&mut app, 16, 16);
+        let header_16 = row_text(&buf_16, 16, 1);
+        assert!(
+            header_16.contains("GAPS: 1"),
+            "expected 'GAPS: 1' intact on y=1 at 16x16, got: {header_16:?}"
+        );
     }
 
     #[test]

@@ -4,6 +4,8 @@
 
 **Workflow:** phased
 
+**Nebulous stage:** `production`
+
 **Base gate:** `cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace`
 
 **Forbidden paths:** `Rocket Factory.md:STEPPED_IMPLEMENTATION_PLAN.md:docs/*:.phased/*:.orrery/*:scripts/*`
@@ -18,7 +20,7 @@
 - **Coder (`Neon Medium` for routine `/goal` steps, escalating to `Neon High` on `/boost` or Strike-1 retry; `Carbon` only when flagged complex/escalation)** executes one step inside `ALLOWED_FILES`. It never commits, never edits this plan or forbidden paths, and files bugs or scope lapses as **pending** Nebulous items.
 - **Two code-fault failures** on one step, or an unamendable scope lapse → the step is deferred (`phased:step_defer`: saves attempt patch, restores step files, parks the task). A step whose `PRE_GATE` fails is deferred without dispatching an agent. Deferrals exceeding `max(2, ⌈steps/3⌉)` stop the phase early.
 
-**Phase goal (Phase 33):** Resolve all 3 active-phase (`pre_production/rocket_bench_tui`) TUI bugs and feature items (`BUG-0092`, `BUG-0093`, `FEAT-0015`): replace ambiguous/emoji-width Unicode triangle arrowheads (`▶`, `◀`, `▼`, `▲`) in `src/tui/canvas.rs` with strictly 1-cell ASCII arrowheads (`>`, `<`, `v`, `^`) so horizontal connection arrows never shift subsequent card or Component Details borders (`BUG-0092`); move `r/S sync` and `push` inline into `render_top_utility_bar` left of `settings  ? help` and unify `render_header` width budgeting on `inner_w` (`BUG-0093`, also subsuming backlog `BUG-0091`); and add focus-aware `+/-` column width scaling for `Components` (`FocusColumn::List`) and `Component Details` (`FocusColumn::Detail`) while gating `Snap Grid` zoom to `FocusColumn::Canvas` with updated border hints, Help modal, and unit/E2E tests (`FEAT-0015`), keeping `scripts/*` in `**Forbidden paths:**` and `BUG-0082`–`BUG-0085` + `BUG-0090` parked in `backlog`.
+**Phase goal (Phase 34):** Clear all 4 active-phase (`production`) pending items (`BUG-0094`, `TASK-0178`, `FEAT-0017`, `FEAT-0016`): fix `scale_list_by`/`scale_detail_by` double-trimming and `status_message` width desync under `side_budget` contention and post-shrink resizing (`BUG-0094`, `TASK-0178`); escalate `FindingKind::HierarchyDrift` to `FindingSeverity::Error` and add `--fail-on-warnings` to `rktb audit` (`FEAT-0017`); add scriptable `rktb component add|edit|remove` and `rktb connect add|remove` CLI subcommands keeping `parent_id`, `EdgeKind::Contains`, and globally unique grid coordinates synchronized with atomic rollback (`FEAT-0016`); and lock in end-to-end TUI/CLI binary coverage and updated `README.md` CLI documentation, keeping `scripts/*` in `**Forbidden paths:**` and `BUG-0082`–`BUG-0085` + `BUG-0090` parked in `backlog`.
 
 **Side findings, bugs and scope lapses** become **pending neb items**, reviewed once at phase end. Every Up Next row has a neb task (`source_ref` = `STEP <ID>`); commits start with `[<TASK-ID>](<scope>)`.
 
@@ -26,11 +28,11 @@
 
 | # | Step | Command | Scope | Target Files | Waits on |
 | :---: | :--- | :---: | :--- | :--- | :--- |
-| 1 | **STEP 33A** | `/goal` | canvas | `src/tui/canvas.rs`, `src/tui/ui.rs`, `tests/e2e.rs` | — |
-| 2 | **STEP 33B** | `/goal` | ui | `src/tui/ui.rs` | STEP 33A |
-| 3 | **STEP 33C** | `/goal` | tui | `src/tui/ui.rs`, `src/tui/app/state.rs` | STEP 33B |
-| 4 | **STEP 33D** | `/boost` | tui | `src/tui/app/actions.rs`, `src/tui/app/mod.rs`, `src/tui/canvas.rs`, `tests/e2e.rs` | STEP 33C |
-| 5 | **STEP 33E** | `/goal` | ui | `src/tui/ui.rs` | STEP 33D |
+| 1 | **STEP 34A** | `/goal` | tui | `src/tui/app/state.rs`, `src/tui/app/mod.rs`, `src/tui/ui.rs` | — |
+| 2 | **STEP 34B** | `/goal` | audit | `src/audit.rs`, `src/cli.rs`, `tests/e2e.rs` | — |
+| 3 | **STEP 34C** | `/boost` | cli | `src/cli.rs` | STEP 34B |
+| 4 | **STEP 34D** | `/goal` | cli | `src/cli.rs` | STEP 34C |
+| 5 | **STEP 34E** | `/goal` | tests | `tests/e2e.rs`, `README.md` | STEP 34A, STEP 34D |
 
 ### Completed
 
@@ -156,6 +158,11 @@
 | **STEP 31F** | Done (`7111001`) | `/boost` | ui | `src/tui/ui.rs`, `src/tui/canvas.rs`, `tests/regression.rs` |
 | **STEP 32A** | Done (`bb2cc36`) | `/goal` | ui | `src/tui/ui.rs` |
 | **STEP 32B** | Done (`cd18c0e`) | `/goal` | ui | `src/tui/ui.rs` |
+| **STEP 33A** | Done (`1b1acaf`) | `/goal` | canvas | `src/tui/canvas.rs`, `src/tui/ui.rs`, `tests/e2e.rs` |
+| **STEP 33B** | Done (`cc7bace`) | `/goal` | ui | `src/tui/ui.rs` |
+| **STEP 33C** | Done (`59efa13`) | `/goal` | tui | `src/tui/ui.rs`, `src/tui/app/state.rs` |
+| **STEP 33D** | Done (`77dee8f`) | `/boost` | tui | `src/tui/app/actions.rs`, `src/tui/app/mod.rs`, `src/tui/canvas.rs`, `src/tui/ui.rs`, `tests/e2e.rs` |
+| **STEP 33E** | Done (`3914435`) | `/goal` | ui | `src/tui/ui.rs` |
 
 ### Future phases
 
@@ -180,6 +187,7 @@
 - **Decisions (2026-12-04, Phase 31):** Keep `scripts/*` in `**Forbidden paths:**` and leave `BUG-0082`–`BUG-0085` parked in `backlog/docs`. Schedule a 6-step Phase 31 (`STEP 31A`–`STEP 31F`) resolving all 6 `rocket_bench_tui` items (`BUG-0086`, `BUG-0087`, `FEAT-0011`–`FEAT-0014`): card-avoiding orthogonal canvas routing across all zoom scales, Help modal alignment and opaque bleed-through fix, `Ctrl+L`/`F5` terminal buffer refresh, `nano` default editor fallback replacing `vi`, `s` `Settings` modal housing Theme selection (keeping `t` as secondary shortcut), and header/`Snap Grid`-border/clustered-footer keybind reorganization.
 - **Decisions (2026-12-05, Phase 32):** Keep `scripts/*` in `**Forbidden paths:**` and leave `BUG-0082`–`BUG-0085` (`backlog/docs`) and `BUG-0090` (`backlog/rocket_bench_tui`) parked in `backlog`. Schedule a 2-step Phase 32 fix pass (`STEP 32A`–`STEP 32B`, both in `src/tui/ui.rs`) resolving all 3 active-phase (`pre_production/rocket_bench_tui`) Phase 31 review follow-ups (`BUG-0088`, `BUG-0089`, `TASK-0169`) as two focused single-concern `/goal` steps (Help modal column/padding alignment, then Header `MODE`/`GAPS` width budgeting and style preservation). Under the sub-phase drift guardrail, this is the single fix sub-phase for Phase 31.
 - **Decisions (2026-12-06, Phase 33):** Keep `scripts/*` in `**Forbidden paths:**` and leave `BUG-0082`–`BUG-0085` (`backlog/docs`) and `BUG-0090` (`backlog/rocket_bench_tui`) parked in `backlog`. Schedule a 5-step Phase 33 (`STEP 33A`–`STEP 33E`) resolving all 3 active-phase (`pre_production/rocket_bench_tui`) items (`BUG-0092`, `BUG-0093`, `FEAT-0015`): use strictly 1-cell ASCII arrowheads (`>`, `<`, `v`, `^`) in `src/tui/canvas.rs` to eliminate terminal border shifts across all zoom scales (`BUG-0092`); move `r/S sync` and `push` inline onto `render_top_utility_bar` (`y = 0`) left of `settings  ? help` with a 3-space cluster gap and unify `render_header` (`y = 1..=2`) width budgeting on `inner_w` (`BUG-0093`, naturally subsuming backlog `BUG-0091`); and add focus-aware `+/-` stepped column width scaling (`COLUMN_WIDTH_STEP = 4`, canvas-protected bounds, dead-keypress-free clamping) for `FocusColumn::List` and `FocusColumn::Detail` while gating `Snap Grid` zoom to `FocusColumn::Canvas`, with border hints and updated Help modal (`FEAT-0015`).
+- **Decisions (2026-12-06, Phase 34):** Record `**Nebulous stage:** \`production\`` in the plan header following the approved `pre_production -> production` transition at Phase 33 review; keep `scripts/*` in `**Forbidden paths:**` and leave `BUG-0082`–`BUG-0085` (`backlog/docs`) and `BUG-0090` (`backlog/rocket_bench_tui`) parked in `backlog`. Schedule a 5-step Phase 34 (`STEP 34A`–`STEP 34E`) clearing all 4 pending `production` items (`BUG-0094`, `TASK-0178`, `FEAT-0017`, `FEAT-0016`): normalize both side-column deltas with focused-column priority in `scale_list_by`/`scale_detail_by` so `+` never shrinks the focused pane and `status_message` matches rendered width (`BUG-0094`, `TASK-0178`); escalate `FindingKind::HierarchyDrift` to `FindingSeverity::Error` (making `rktb audit --strict` automatically catch half-wired sub-components) and add `--fail-on-warnings` to `rktb audit` (`FEAT-0017`); add `rktb component add|edit|remove` and `rktb connect add|remove` CLI subcommands preserving `parent_id` <-> `EdgeKind::Contains` parity, global grid uniqueness, and atomic rollback (`FEAT-0016`); and add end-to-end TUI/CLI tests plus `README.md` CLI documentation.
 
 #### Phase 18: TUI, Canvas & Responsiveness Fixes (Done)
 - **Goal:** Fix Phase 17 follow-up bugs (`BUG-0054`–`BUG-0056`), fix all TUI, canvas, and terminal bugs (`BUG-0024`–`BUG-0032`, `BUG-0040`–`BUG-0043`), and eliminate UI-thread blocking and idle redraw/allocation overhead (`TASK-0074`, `TASK-0075`, `TASK-0077`).
@@ -258,10 +266,15 @@
 - **Done looks like:** Every right-column row in `ModalState::Help` starts at the exact same x-coordinate across `60x24`, `68x24`, `79x24`, `80x24`, and `120x30` with uniform 7-column right-key description alignment, preserved `"Connect (A depends on B)"` wording, and right-border padding without wrapping; `render_header` preserves `MODE: <mode>` and `GAPS: <n>` (including bold `alert_error` `gap_style`) on narrow widths (`60x24`–`74x24`) and medium/long project names (`80x24`) by truncating only `title_text` first; and unit tests in `src/tui/ui.rs` lock in both fixes.
 - **Steps:** `STEP 32A`–`STEP 32B` (completed).
 
-#### Phase 33: TUI ASCII Arrowheads, Inline Top Utility Bar & Focus-Aware Column Width Scaling (Active)
+#### Phase 33: TUI ASCII Arrowheads, Inline Top Utility Bar & Focus-Aware Column Width Scaling (Done)
 - **Goal:** Resolve `BUG-0092`, `BUG-0093`, and `FEAT-0015` in `rocket_bench_tui` (`src/tui/`), with `scripts/*` kept in `**Forbidden paths:**` and `BUG-0082`–`BUG-0085` + `BUG-0090` parked in `backlog`.
 - **Done looks like:** Canvas connection arrowheads use strictly 1-cell ASCII glyphs (`>`, `<`, `v`, `^`) so horizontal arrows never shift component card or `Component Details` borders on any terminal across `Compact`, `Normal`, and `Expanded` zoom scales; `r/S sync` and `push` sit inline on the top utility row (`y = 0`) left of right-aligned `settings  ? help`, giving `render_header` the full `inner_w` width with a single unified width-tier ladder (preserving `GAPS: N` across `16..=22` cols as well); and `+`/`=`/`-` scales the focused `Components` (`List`) or `Component Details` (`Detail`) column width within canvas-protected min/max bounds while `Snap Grid` zoom requires `FocusColumn::Canvas`, with updated panel border hints, Keyboard Help modal, and unit/E2E tests.
-- **Steps:** `STEP 33A`–`STEP 33E` (see `### Up Next` and `## Phase 33 Step Blocks`).
+- **Steps:** `STEP 33A`–`STEP 33E` (completed).
+
+#### Phase 34: TUI Scaling Contention Fix, Audit Warning/Drift Gates & CLI Blueprint CRUD (Active)
+- **Goal:** Resolve all 4 active-phase (`production`) pending items (`BUG-0094`, `TASK-0178`, `FEAT-0017`, `FEAT-0016`), keeping `scripts/*` in `**Forbidden paths:**` and `BUG-0082`–`BUG-0085` + `BUG-0090` parked in `backlog`.
+- **Done looks like:** `scale_list_by` and `scale_detail_by` normalize both side-column deltas from resolved `column_layout_for` widths with focused-column priority over opposing above-base slack so `+` never shrinks the focused pane, `-` never widens the unfocused pane, and `status_message` matches actual rendered column width even under `side_budget` contention (`80x24`) and post-shrink resizing (`140x36 -> 60x24`); `FindingKind::HierarchyDrift` is `FindingSeverity::Error` (failing `rktb audit --strict`) and `rktb audit --fail-on-warnings` fails on any `[ERROR]` or `[WARN]` (including `UnpushedFeatures`); `rktb component add|edit|remove` and `rktb connect add|remove` keep `parent_id`, `EdgeKind::Contains`, and globally unique grid coordinates synchronized with cycle/overlap/argument validation and atomic rollback; and unit + E2E tests plus `README.md` lock in all new behaviors.
+- **Steps:** `STEP 34A`–`STEP 34E` (see `### Up Next` and `## Phase 34 Step Blocks`).
 
 _Note (`TASK-0060`): the 117-column footer layout is accepted as-is because it keeps `? help` and `q quit` visible at 80 columns._
 
@@ -7604,6 +7617,404 @@ Tests:
 
 [POST_GATE]
 cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && grep -qE 'fn render_focus_aware_column_scaling_updates_rendered_borders_and_hints\b' src/tui/ui.rs
+
+[HALT_INVARIANT]
+Halt immediately after POST_GATE exits 0 and report verification status.
+```
+
+
+---
+
+## Phase 34 Step Blocks
+
+### STEP 34A: Normalize Both Side-Column Deltas & Fix Budget-Contention / Post-Shrink Scaling (`BUG-0094`, `TASK-0178`)
+
+* **Recommended Command:** `/goal`
+
+```text
+[STEP_ID]
+STEP 34A: Fix `scale_list_by` and `scale_detail_by` in `src/tui/app/state.rs` so both side-column deltas normalize idempotently with focused-column priority, and add contention/post-shrink/status-parity unit tests in `src/tui/app/mod.rs` and `src/tui/ui.rs`.
+
+[SCOPE_LOCK]
+ALLOWED_FILES:
+  - src/tui/app/state.rs
+  - src/tui/app/mod.rs
+  - src/tui/ui.rs
+READ_ONLY_REFS:
+  - src/tui/ui.rs:35-119 (MIN_LIST_WIDTH, MAX_LIST_WIDTH, MIN_DETAIL_WIDTH, MAX_DETAIL_WIDTH, MIN_CANVAS_WIDTH, trim_pair_toward_floor, column_layout_for)
+  - src/tui/app/state.rs:128-187 (scale_focused_up, scale_focused_down, scale_list_by, scale_detail_by)
+  - src/tui/app/mod.rs:1676-1745 (scale_keys_are_focus_aware_for_list_canvas_and_detail)
+  - src/tui/ui.rs:3234-3342 (render_focus_aware_column_scaling_updates_rendered_borders_and_hints)
+FORBIDDEN_SCOPE:
+  - Any file not listed in ALLOWED_FILES, including src/tui/canvas.rs, src/tui/modal.rs, src/tui/terminal.rs, src/tui/app/actions.rs, tests/*, scripts/*, and STEPPED_IMPLEMENTATION_PLAN.md.
+  - Do not alter `column_layout_for` base ratios, min/max constants, or canvas width protection semantics in `src/tui/ui.rs` (only add the unit test in `src/tui/ui.rs`).
+
+[PRE_GATE]
+true
+
+[MUTATION_SPEC]
+Advances: BUG-0094, TASK-0178
+Goal: Pressing `+`/`=`/`-` on `FocusColumn::List` or `FocusColumn::Detail` never double-trims on the next render, never shrinks the focused pane on `+`, never widens the unfocused pane on `-`, and always displays a `status_message` width that equals the actual rendered pane width — including under `side_budget` contention (`80x24`) and after terminal shrinks (`140x36 -> 60x24`).
+
+Contract & Behavior:
+  1. `src/tui/app/state.rs` (`scale_list_by` and `scale_detail_by`):
+     - When `self.last_body_width` is `Some(body_w)`:
+       - Construct `area = Rect::new(0, 0, body_w, 1)` and compute `base_cols = column_layout_for(area, 0, 0)` and `cur_cols = column_layout_for(area, self.list_width_delta, self.detail_width_delta)`.
+       - Derive normalized current rendered deltas relative to `base_cols` (`cur_list_delta = cur_cols[0].width - base_cols[0].width`, `cur_detail_delta = cur_cols[2].width - base_cols[2].width`).
+       - When scaling the focused column (`List` in `scale_list_by`, `Detail` in `scale_detail_by`) by `step`:
+         - Compute `cand_focused_delta = cur_focused_delta.saturating_add(step)`.
+         - If `step > 0`: give the focused column priority over any above-base slack currently held by the opposing side column (`cur_other_delta > 0`), without dipping below the opposing column's base width (or its current width if already below base) and while strictly preserving `MIN_CANVAS_WIDTH.min(area.width / 3)` via `column_layout_for`. Specifically, compute the focused column's achievable target width against `cur_other_delta.min(0)`, cap the opposing column's width to `cur_other_w.min(side_budget.saturating_sub(target_focused_w))`, convert that capped opposing width to its delta relative to `base_other`, and resolve `new_cols = column_layout_for(area, resolved_list_cand, resolved_detail_cand)`.
+         - If `step <= 0`: resolve `new_cols = column_layout_for(area, ...)` using `cand_focused_delta` and `cur_other_delta` so narrowing the focused pane gives freed columns to the canvas and never widens the unfocused pane.
+       - Normalize and store **both** `self.list_width_delta` and `self.detail_width_delta` from `new_cols[0].width - base_cols[0].width` and `new_cols[2].width - base_cols[2].width` (clamped/converted safely to `i16`).
+       - Set `self.status_message` to `format!("Components width: {} cols", new_cols[0].width)` (for `List`) or `format!("Details width: {} cols", new_cols[2].width)` (for `Detail`).
+       - Guaranteed invariants for all `body_w: u16` (including `0`, `40`, `60`, `80`, `120`, `140`):
+         - Exact idempotence: `column_layout_for(area, self.list_width_delta, self.detail_width_delta) == new_cols`.
+         - Monotonicity: `step > 0` guarantees `new_focused_w >= cur_focused_w`; `step < 0` guarantees `new_focused_w <= cur_focused_w` and `new_other_w <= cur_other_w`.
+         - Symmetry: at `80x24`, widening `List` to max (`[40, 20, 20]`) then repeatedly pressing `+` on `Detail` steps `Detail` up to `[20, 20, 40]` in clean `4`-col increments without stalling or shrinking; widening `Detail` to max (`[15, 20, 40]`) then pressing `+` on `List` steps `List` up to `[40, 20, 20]` symmetrically.
+     - When `self.last_body_width` is `None`: keep existing pre-render fallback clamping (`list: -12..=34`, `detail: -18..=42`) and `"Components width: default"` / `"Details width: default"` / `"{:+} cols"` status messages unchanged.
+  2. `src/tui/app/mod.rs`:
+     - Add unit test `scale_keys_under_side_budget_contention_and_post_shrink_stay_idempotent`.
+  3. `src/tui/ui.rs`:
+     - Add rendered `TestBackend` unit test `render_column_scaling_contention_and_post_shrink_match_status_message` (no production code changes in `src/tui/ui.rs`).
+
+Must still work:
+  - `scale_keys_are_focus_aware_for_list_canvas_and_detail`, `column_layout_for_scales_side_columns_and_protects_canvas_across_widths`, `render_focus_aware_column_scaling_updates_rendered_borders_and_hints`, and `e2e_focus_aware_column_width_scaling_and_canvas_zoom` all continue to pass.
+  - Zero dead-keypress debt after clamping at max or min width on either side column.
+  - Ultra-narrow widths (`area.width == 0`, `30`, `40`, `60`) never panic or violate `cols[0].width + cols[1].width + cols[2].width == area.width`.
+
+Drops: none
+
+Tests:
+  - `scale_keys_under_side_budget_contention_and_post_shrink_stay_idempotent` (`src/tui/app/mod.rs`):
+    - At `body_w = 80`: widen `List` to max (`40/20/20`), Tab to `Detail`, press `+` repeatedly -> each press produces `new_detail >= cur_detail`, `column_layout_for` is idempotent on `(list_width_delta, detail_width_delta)`, `status_message` equals `format!("Details width: {} cols", cols[2].width)`, and `Detail` reaches `40` (`[20, 20, 40]`) with zero dead-keypress debt on the subsequent `-`.
+    - At `body_w = 80`: widen `Detail` to max (`15/20/40`), Tab to `List`, press `+` 4 times, Tab back to `Detail`, press `+` -> `Detail` grows (never shrinks) and `status_message` matches rendered `cols[2].width`.
+    - Post-shrink `140 -> 60`: widen both panels to max at `140`, set `last_body_width = Some(60)`, record `pre_cols`, press `+` on `List` -> `List` width `>= pre_cols[0].width` and idempotent; then press `-` on `List` -> `List` shrinks while `Detail` does not widen and `Canvas` expands.
+  - `render_column_scaling_contention_and_post_shrink_match_status_message` (`src/tui/ui.rs`):
+    - Drives real `ui::render` + `App::handle_key` through `80x24` contention (`List` max -> `Detail` `+` presses) and `140x36 -> 60x24` resize followed by `+` and `-` on `List`, verifying every frame's rendered vertical border column (`│`) matches `column_layout_for(body, app.list_width_delta, app.detail_width_delta)` and `app.status_message` matches the rendered column width.
+
+[POST_GATE]
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && grep -qE 'fn scale_keys_under_side_budget_contention_and_post_shrink_stay_idempotent\b' src/tui/app/mod.rs && grep -qE 'fn render_column_scaling_contention_and_post_shrink_match_status_message\b' src/tui/ui.rs
+
+[HALT_INVARIANT]
+Halt immediately after POST_GATE exits 0 and report verification status.
+```
+
+### STEP 34B: Escalate `HierarchyDrift` to Error & Add `--fail-on-warnings` to `rktb audit` (`FEAT-0017`)
+
+* **Recommended Command:** `/goal`
+
+```text
+[STEP_ID]
+STEP 34B: Escalate `FindingKind::HierarchyDrift` to `FindingSeverity::Error` in `src/audit.rs`, add `--fail-on-warnings` to `Command::Audit` in `src/cli.rs`, and update affected callers/tests in `src/cli.rs` and `tests/e2e.rs`.
+
+[SCOPE_LOCK]
+ALLOWED_FILES:
+  - src/audit.rs
+  - src/cli.rs
+  - tests/e2e.rs
+READ_ONLY_REFS:
+  - src/audit.rs:190-280 (audit_project HierarchyDrift checks)
+  - src/audit.rs:485-530 (audit_detects_duplicates_cycles_missing_parent_self_edge_overlap_and_drift)
+  - src/cli.rs:34-120 (Command::Audit and execute_command Audit arm)
+  - tests/e2e.rs:206-211,315-320 (existing Command::Audit struct literals)
+FORBIDDEN_SCOPE:
+  - Any file not listed in ALLOWED_FILES, including src/model.rs, src/storage.rs, src/tui/*, scripts/*, and STEPPED_IMPLEMENTATION_PLAN.md.
+  - Do not change `FindingKind::UnpushedFeatures` severity (it must remain `FindingSeverity::Warning`).
+
+[PRE_GATE]
+true
+
+[MUTATION_SPEC]
+Advances: FEAT-0017
+Goal: `rktb audit --strict` automatically catches half-wired sub-components (`HierarchyDrift`) with `[ERROR]` output and exit code `1`, and `rktb audit --fail-on-warnings` exits `1` whenever any `[ERROR]` or `[WARN]` finding (such as `UnpushedFeatures`) is present.
+
+Contract & Behavior:
+  1. `src/audit.rs`:
+     - Both `FindingKind::HierarchyDrift` emission sites (`parent_id` without matching `EdgeKind::Contains` connection, and `EdgeKind::Contains` connection without matching child `parent_id`) must emit `FindingSeverity::Error` (keeping their existing `kind`, `component_id`, and message wording unchanged).
+     - `FindingKind::UnpushedFeatures` remains `FindingSeverity::Warning`.
+     - Update the existing assertion in `audit_detects_duplicates_cycles_missing_parent_self_edge_overlap_and_drift` for `FindingKind::HierarchyDrift` to expect `FindingSeverity::Error`.
+  2. `src/cli.rs`:
+     - Extend `Command::Audit` to:
+       `Audit { #[arg(long)] strict: bool, #[arg(long)] fail_on_warnings: bool }`
+     - Exit code rules in `execute_command` for `Command::Audit { strict, fail_on_warnings }`:
+       - If `fail_on_warnings` is `true`: exit code `1` if `!findings.is_empty()` (any `Error` or `Warning`), `0` if `findings.is_empty()`.
+       - Else if `strict` is `true`: exit code `1` if any finding has `FindingSeverity::Error` (which now includes `HierarchyDrift`), `0` if only `Warning` findings exist or workspace is clean.
+       - Else (`strict == false && fail_on_warnings == false`): exit code `0` (report-only, printing all `[ERROR]` and `[WARN]` findings or `"No audit findings.\n"`).
+     - Update existing `Command::Audit` struct literals in `src/cli.rs` unit tests to pass `fail_on_warnings: false`.
+     - Add unit test `cli_audit_strict_fails_on_hierarchy_drift_and_fail_on_warnings_fails_on_warnings`.
+  3. `tests/e2e.rs`:
+     - Update the existing `Command::Audit { strict: true }` struct literals (`tests/e2e.rs:207` and `tests/e2e.rs:316`) to include `fail_on_warnings: false`.
+
+Must still work:
+  - Existing `rktb audit` (no flags) remains report-only (`exit_code = 0`).
+  - Existing `rktb audit --strict` continues to exit `0` when only `UnpushedFeatures` (`[WARN]`) exists and exits `1` on any structural `[ERROR]`.
+  - All existing `audit.rs`, `cli.rs`, `regression.rs`, and `e2e.rs` tests pass.
+
+Drops: none
+
+Tests:
+  - `audit_detects_duplicates_cycles_missing_parent_self_edge_overlap_and_drift` (`src/audit.rs`): asserts `FindingKind::HierarchyDrift` has `FindingSeverity::Error`.
+  - `cli_audit_strict_fails_on_hierarchy_drift_and_fail_on_warnings_fails_on_warnings` (`src/cli.rs`):
+    - Half-wired sub-component (`parent_id` set without `Contains` edge, and separately `Contains` edge without `parent_id`) -> `strict: false, fail_on_warnings: false` exits `0` with `[ERROR]`; `strict: true, fail_on_warnings: false` exits `1` with `[ERROR]`.
+    - Warning-only workspace (`UnpushedFeatures` only) -> `strict: true, fail_on_warnings: false` exits `0` with `[WARN]`; `strict: false, fail_on_warnings: true` exits `1` with `[WARN]`; `strict: true, fail_on_warnings: true` exits `1` with `[WARN]`.
+    - Error-only workspace (gap component) -> `strict: false, fail_on_warnings: true` exits `1` with `[ERROR]`.
+    - Clean workspace -> `strict: true, fail_on_warnings: true` exits `0` with `"No audit findings."`.
+    - Clap parsing check: `Cli::try_parse_from(["rktb", "audit", "--fail-on-warnings"])` and `["rktb", "audit", "--strict", "--fail-on-warnings"]` both succeed with expected boolean fields.
+
+[POST_GATE]
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && grep -qE 'fail_on_warnings:\s*bool' src/cli.rs && grep -qE 'fn cli_audit_strict_fails_on_hierarchy_drift_and_fail_on_warnings_fails_on_warnings\b' src/cli.rs
+
+[HALT_INVARIANT]
+Halt immediately after POST_GATE exits 0 and report verification status.
+```
+
+### STEP 34C: Add `rktb component add|edit|remove` CLI Subcommands with Hierarchy & Grid Sync (`FEAT-0016`)
+
+* **Recommended Command:** `/boost`
+
+```text
+[STEP_ID]
+STEP 34C: Add `rktb component add|edit|remove` subcommands to `src/cli.rs` with automatic `parent_id` <-> `EdgeKind::Contains` sync, global free-grid assignment/auto-expansion, validation, and atomic rollback.
+
+[SCOPE_LOCK]
+ALLOWED_FILES:
+  - src/cli.rs
+READ_ONLY_REFS:
+  - src/model.rs:11-39,87-179 (ComponentKind, EdgeKind, Component, Connection, GridConfig, GridPos, Project)
+  - src/archetype.rs:76-140 (scaffold_component, scaffold_sub_component)
+  - src/storage.rs:16-28,203-295 (validate_component_id, save_project_config, save_component, delete_component, load_project)
+  - src/tui/app/actions.rs:188-320,636-740 (TUI CreateComponent and DeleteComponent parent_id/Contains sync and rollback patterns)
+  - src/error.rs:1-54 (RbError variants)
+FORBIDDEN_SCOPE:
+  - Any file not listed in ALLOWED_FILES, including src/model.rs, src/storage.rs, src/archetype.rs, src/tui/*, tests/*, scripts/*, and STEPPED_IMPLEMENTATION_PLAN.md.
+  - Do not change existing CLI subcommand names, flags, or output formats (`init`, `audit`, `export`, `push`, `pull`).
+
+[PRE_GATE]
+grep -qE 'fail_on_warnings:\s*bool' src/cli.rs
+
+[MUTATION_SPEC]
+Advances: FEAT-0016
+Goal: Agents and scripts can create, edit, reparent, detach, and remove `.rocket/` components and sub-components via `rktb component add|edit|remove` without hand-editing TOML files, while maintaining zero `HierarchyDrift` and zero grid overlaps.
+
+Contract & Behavior:
+  1. `src/cli.rs` (public CLI types):
+     - Define `pub enum ComponentKindArg` deriving `Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum` with `#[value(rename_all = "snake_case")]` covering all 11 `ComponentKind` variants (`Concept`, `Interface`, `Logic`, `Data`, `Integration`, `UiView`, `DataStream`, `ServiceCore`, `CliTool`, `Storage`, `Custom`) and converting 1-to-1 to `ComponentKind`.
+     - Define `pub enum ComponentCommand` deriving `Debug, clap::Subcommand` with variants:
+       - `Add`:
+         - `--id <ID>` (`String`, required)
+         - `--name <NAME>` (`String`, required)
+         - `--kind <KIND>` (`ComponentKindArg`, default `Concept`)
+         - `--parent <PARENT_ID>` (`Option<String>`)
+         - `--description <DESC>` (`Option<String>`)
+         - `--relative-path <PATH>` (`Option<String>`)
+         - `--col <U16>` (`Option<u16>`), `--row <U16>` (`Option<u16>`)
+         - `--tag <TAG>` (`Vec<String>`, repeatable), `--tech <TECH>` (`Vec<String>`, repeatable), `--file <FILE>` (`Vec<String>`, repeatable), `--feature <TITLE>` (`Vec<String>`, repeatable)
+       - `Edit`:
+         - positional `id: String`
+         - `--name <NAME>` (`Option<String>`)
+         - `--kind <KIND>` (`Option<ComponentKindArg>`)
+         - `--parent <PARENT_ID>` (`Option<String>`, `conflicts_with = "clear_parent"`)
+         - `--clear-parent` (`bool`, `conflicts_with = "parent"`)
+         - `--description <DESC>` (`Option<String>`)
+         - `--relative-path <PATH>` (`Option<String>`, `conflicts_with = "clear_relative_path"`)
+         - `--clear-relative-path` (`bool`, `conflicts_with = "relative_path"`)
+         - `--col <U16>` (`Option<u16>`), `--row <U16>` (`Option<u16>`)
+         - `--add-feature <TITLE>` (`Vec<String>`, repeatable)
+       - `Remove`:
+         - positional `id: String`
+     - Add `Command::Component { #[command(subcommand)] action: ComponentCommand }`.
+  2. `ComponentCommand::Add` behavior:
+     - Validate `storage::validate_component_id(&id)?`; trim `--name` and reject blank (`RbError::InvalidArgument`); reject duplicate ID (`RbError::AlreadyExists`).
+     - Validate `--col`/`--row`: supplying only one without the other returns `RbError::InvalidArgument`. If explicit `(col, row)` is provided, reject if occupied by any existing component (`RbError::Validation`), and expand `candidate_config.grid` (`cols = cols.max(col + 1)`, `rows = rows.max(row + 1)`) if outside current bounds.
+     - If `--col`/`--row` are omitted, assign a globally unoccupied `GridPos` (checking all `project.components` positions):
+       - With `--parent <pid>`: pick the nearest free cell to the parent's `position` by Manhattan distance (tie-breaking deterministically by `(row, col)`); if all cells in current `grid` are occupied, expand `grid.rows += 1` (ensuring `grid.cols >= 1`) and place at `(parent_pos.col.min(grid.cols - 1), old_rows)`.
+       - Without `--parent`: pick the first globally unoccupied cell deterministically within `0..grid.rows` x `0..grid.cols`; if full, expand `grid.rows += 1` (ensuring `grid.cols >= 1`) and place at `(0, old_rows)`.
+     - If `--parent <pid>` is given: reject `pid == id` (`RbError::Validation`); reject missing parent (`RbError::NotFound`); scaffold with `archetype::scaffold_sub_component(&id, trimmed_name, kind, pos, &pid)`; ensure `Connection { from: pid, to: id, kind: EdgeKind::Contains, label: None }` is present in `candidate_config.connections`.
+     - Otherwise scaffold with `archetype::scaffold_component(&id, trimmed_name, kind, pos)`.
+     - Apply optional fields: `--description` overrides archetype default; `--relative-path` trims to `Some(non_empty)` or `None`; non-empty `--tag` values (trimmed, dropping empties) replace archetype default tags when provided; `--tech` and `--file` populate `tech_stack` and `files` (trimmed, dropping empties); each `--feature` trims and rejects blank (`RbError::InvalidArgument`), appending `FeatureItem { id: format!("{id}_f{n}"), title, pushed: false, external_id: None }` with unique `n`.
+     - Atomic persistence: save component via `storage::save_component`, then save `candidate_config` via `storage::save_project_config` if grid or connections changed; if `save_project_config` fails, roll back by calling `storage::delete_component(root, &id)` before returning the error.
+     - Return `CliOutput { stdout: ..., exit_code: 0 }` containing the component ID and assigned `(col, row)`.
+  3. `ComponentCommand::Edit` behavior:
+     - Load project and locate existing component `id` (`RbError::NotFound` if missing).
+     - Validate `--name` (if provided, trim and reject blank -> `RbError::InvalidArgument`), `--col`/`--row` pairing (`InvalidArgument` if only one given; `Validation` if occupied by another component; auto-expand `grid` if outside bounds), and `--add-feature` titles (reject blank -> `InvalidArgument`, append unique `{id}_f{n}` `FeatureItem`s).
+     - Parent updates:
+       - `--parent <new_pid>`: reject `new_pid == id` (`RbError::Validation`), reject missing `new_pid` (`RbError::NotFound`), reject cycles where walking `parent_id` ancestors from `new_pid` reaches `id` (`RbError::Validation`); remove any stale `EdgeKind::Contains` edges where `c.to == id && c.from != new_pid`; ensure `Contains` edge `(new_pid -> id)` exists; set `candidate.parent_id = Some(new_pid)`.
+       - `--clear-parent`: remove all `EdgeKind::Contains` edges where `c.to == id`; set `candidate.parent_id = None`.
+     - Apply `--kind`, `--description`, `--relative-path` (trimmed; empty becomes `None`), `--clear-relative-path` (`None`).
+     - Atomic persistence: save updated component, then save config if changed; on config save failure, roll back previous component before returning the error.
+     - Return `CliOutput { stdout: ..., exit_code: 0 }` naming the updated component ID.
+  4. `ComponentCommand::Remove` behavior:
+     - Locate existing component `id` (`RbError::NotFound` if missing).
+     - Detach every direct child whose `parent_id.as_deref() == Some(id.as_str())` (`parent_id = None`), saving each detached child with rollback of already-written children on failure.
+     - Remove all connections where `c.from == id || c.to == id` from `candidate_config.connections` and save config if changed (rolling back detached children on failure).
+     - Call `storage::delete_component(root, &id)` (rolling back config and detached children on failure).
+     - Return `CliOutput { stdout: ..., exit_code: 0 }` naming the removed component ID.
+
+Must still work:
+  - Existing `rktb init`, `audit`, `export`, `push`, and `pull` commands and tests remain unchanged.
+  - Projects created or mutated by `rktb component add|edit|remove` pass `audit::audit_project` with zero `HierarchyDrift`, zero `InvalidParent`, and zero `InvalidGrid` findings.
+
+Drops: none
+
+Tests:
+  - `cli_component_add_edit_remove_syncs_hierarchy_and_grid` (`src/cli.rs`):
+    - Initializes workspace, adds top-level `core` (`--kind logic`, `--feature`), adds sub-component `worker` (`--parent core`, `--feature`, omitted `--col`/`--row`), adds second parent `ui`, verifies distinct grid positions, `parent_id = Some("core")`, matching `Contains` edge, and zero `HierarchyDrift`/`InvalidGrid` audit errors.
+    - Fills a small `2x1` grid and adds another component without `--col`/`--row` -> verifies automatic grid expansion and zero overlap.
+    - Runs `component edit worker --parent ui --add-feature "Handle jobs"` -> verifies `worker.parent_id == Some("ui")`, old `core -> worker` `Contains` edge removed, new `ui -> worker` `Contains` edge present, unique feature appended, and zero `HierarchyDrift`.
+    - Runs `component edit worker --clear-parent` -> verifies `parent_id == None` and `Contains` edge removed.
+    - Reparents `worker` under `ui`, then runs `component remove ui` -> verifies `ui` files deleted, `worker.parent_id` detached to `None`, all `ui` edges removed, and zero `HierarchyDrift`/`DanglingConnection`/`InvalidParent`.
+  - `cli_component_crud_rejects_invalid_parent_cycles_overlaps_and_bad_args` (`src/cli.rs`):
+    - Rejects invalid ID (`../bad`), duplicate ID, blank `--name`, missing `--parent`, self-parent, 2-hop parent cycle (`a -> b`, then edit `a --parent b`), lone `--col` without `--row`, occupied explicit `--col`/`--row`, blank `--feature`, and removing/editing a missing component ID, while verifying on-disk project state remains uncorrupted.
+
+[POST_GATE]
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && grep -qE 'pub enum ComponentCommand\b' src/cli.rs && grep -qE 'fn cli_component_add_edit_remove_syncs_hierarchy_and_grid\b' src/cli.rs && grep -qE 'fn cli_component_crud_rejects_invalid_parent_cycles_overlaps_and_bad_args\b' src/cli.rs
+
+[HALT_INVARIANT]
+Halt immediately after POST_GATE exits 0 and report verification status.
+```
+
+### STEP 34D: Add `rktb connect add|remove` CLI Subcommands with `Contains` Sync (`FEAT-0016`)
+
+* **Recommended Command:** `/goal`
+
+```text
+[STEP_ID]
+STEP 34D: Add `rktb connect add|remove` subcommands to `src/cli.rs` keeping `EdgeKind::Contains` edges and child `parent_id` synchronized with cycle/duplicate/missing validation and atomic rollback.
+
+[SCOPE_LOCK]
+ALLOWED_FILES:
+  - src/cli.rs
+READ_ONLY_REFS:
+  - src/model.rs:28-39,77-86 (EdgeKind, Connection)
+  - src/tui/app/actions.rs:491-603 (TUI UpdateConnection Contains sync and rollback pattern)
+  - src/error.rs:1-54 (RbError variants)
+FORBIDDEN_SCOPE:
+  - Any file not listed in ALLOWED_FILES, including src/model.rs, src/storage.rs, src/audit.rs, src/tui/*, tests/*, scripts/*, and STEPPED_IMPLEMENTATION_PLAN.md.
+  - Do not alter `ComponentCommand` or existing CLI subcommand interfaces.
+
+[PRE_GATE]
+grep -qE 'pub enum ComponentCommand\b' src/cli.rs
+
+[MUTATION_SPEC]
+Advances: FEAT-0016
+Goal: Agents and scripts can add and remove component connections via `rktb connect add|remove` with automatic `EdgeKind::Contains` <-> `parent_id` synchronization, cycle prevention, and clean error reporting.
+
+Contract & Behavior:
+  1. `src/cli.rs` (public CLI types):
+     - Define `pub enum EdgeKindArg` deriving `Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum` with `#[value(rename_all = "snake_case")]` covering all 6 `EdgeKind` variants (`DependsOn`, `DataFlow`, `Renders`, `Invokes`, `Contains`, `Custom`) and converting 1-to-1 to `EdgeKind`.
+     - Define `pub enum ConnectCommand` deriving `Debug, clap::Subcommand` with variants:
+       - `Add`:
+         - `--from <FROM_ID>` (`String`, required)
+         - `--to <TO_ID>` (`String`, required)
+         - `--kind <KIND>` (`EdgeKindArg`, default `DependsOn`)
+         - `--label <LABEL>` (`Option<String>`)
+       - `Remove`:
+         - `--from <FROM_ID>` (`String`, required)
+         - `--to <TO_ID>` (`String`, required)
+         - `--kind <KIND>` (`Option<EdgeKindArg>`)
+     - Add `Command::Connect { #[command(subcommand)] action: ConnectCommand }`.
+  2. `ConnectCommand::Add` behavior:
+     - Reject self-connection (`from == to`) -> `RbError::Validation`.
+     - Reject missing `from` or `to` component -> `RbError::NotFound`.
+     - Reject duplicate connection with the same `(from, to, kind)` -> `RbError::AlreadyExists`.
+     - Trim `--label`; store `None` if omitted or whitespace-only.
+     - When `kind == EdgeKind::Contains`:
+       - Reject cycles where walking `parent_id` ancestors from `from` reaches `to` (`RbError::Validation`).
+       - Remove any existing `EdgeKind::Contains` edge pointing to `to` from a different parent (`c.kind == EdgeKind::Contains && c.to == to && c.from != from`) so `to` never has competing `Contains` parents.
+       - Push `Connection { from, to, kind: EdgeKind::Contains, label }` onto `candidate_config.connections`.
+       - Set `to` component's `parent_id = Some(from.clone())`.
+       - Atomic persistence: save `candidate_config` via `storage::save_project_config`, then save updated `to` component via `storage::save_component`; if `save_component` fails, roll back `project.config` before returning the error.
+     - For non-`Contains` kinds: push `Connection { from, to, kind, label }` and save `candidate_config`.
+     - Return `CliOutput { stdout: ..., exit_code: 0 }` summarizing the added connection (`from -> to`).
+  3. `ConnectCommand::Remove` behavior:
+     - Filter `project.config.connections` removing entries where `c.from == from && c.to == to` and (when `--kind` is `Some(k)`) `c.kind == k`.
+     - If zero connections matched -> `RbError::NotFound`.
+     - If any removed connection had `kind == EdgeKind::Contains` and `to` component exists with `parent_id.as_deref() == Some(from.as_str())`, clear `to.parent_id = None`.
+     - Atomic persistence: save `candidate_config` via `storage::save_project_config`, then save updated `to` component if cleared; if `save_component` fails, roll back `project.config` before returning the error.
+     - Return `CliOutput { stdout: ..., exit_code: 0 }` summarizing the removed connection(s) and count.
+
+Must still work:
+  - A parent and child can hold both a `Contains` edge and a functional edge (e.g., `Invokes` or `DependsOn`) simultaneously; `connect remove --from <p> --to <c> --kind invokes` removes only `Invokes` without clearing `parent_id` or `Contains`.
+  - Projects mutated by `rktb connect add|remove` pass `audit::audit_project` with zero `HierarchyDrift` and zero `InvalidParent` errors.
+
+Drops: none
+
+Tests:
+  - `cli_connect_add_and_remove_syncs_contains_parent_id_and_edges` (`src/cli.rs`):
+    - Adds `depends_on` and `invokes` edges with labels (verifying whitespace-only label normalizes to `None`).
+    - Adds `contains` edge `parent_a -> child` -> verifies `child.parent_id == Some("parent_a")` and zero `HierarchyDrift`; adds `invokes` edge `parent_a -> child` simultaneously -> removes `--kind invokes` and verifies `Contains` and `parent_id` remain intact.
+    - Adds `contains` edge `parent_b -> child` -> verifies stale `parent_a -> child` `Contains` edge is replaced, `child.parent_id == Some("parent_b")`, and zero `HierarchyDrift`.
+    - Removes `contains` edge `parent_b -> child` -> verifies `child.parent_id == None`, edge removed, and zero `HierarchyDrift`.
+    - Adds two functional edges between `a` and `b`, removes without `--kind` -> verifies both edges removed.
+  - `cli_connect_rejects_self_missing_duplicate_cycle_and_absent_remove` (`src/cli.rs`):
+    - Rejects self-connection, missing `from`, missing `to`, duplicate `(from, to, kind)`, `Contains` cycle (`a` contains `b`, then `connect add --from b --to a --kind contains`), and `connect remove` for a non-existent edge, verifying on-disk state stays untouched.
+
+[POST_GATE]
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && grep -qE 'pub enum ConnectCommand\b' src/cli.rs && grep -qE 'fn cli_connect_add_and_remove_syncs_contains_parent_id_and_edges\b' src/cli.rs && grep -qE 'fn cli_connect_rejects_self_missing_duplicate_cycle_and_absent_remove\b' src/cli.rs
+
+[HALT_INVARIANT]
+Halt immediately after POST_GATE exits 0 and report verification status.
+```
+
+### STEP 34E: Add E2E Scaling Contention & CLI CRUD/Audit Binary Tests + Update `README.md` (`TASK-0178`, `FEAT-0016`, `FEAT-0017`)
+
+* **Recommended Command:** `/goal`
+
+```text
+[STEP_ID]
+STEP 34E: Add E2E tests in `tests/e2e.rs` for column-scaling contention/post-shrink/status parity and `rktb` CLI component/connect CRUD + `audit --fail-on-warnings`, and document the new CLI options and subcommands in `README.md`.
+
+[SCOPE_LOCK]
+ALLOWED_FILES:
+  - tests/e2e.rs
+  - README.md
+READ_ONLY_REFS:
+  - tests/e2e.rs:1470-1565 (existing CARGO_BIN_EXE_rktb CLI binary test helpers)
+  - tests/e2e.rs:2312-2443 (e2e_focus_aware_column_width_scaling_and_canvas_zoom)
+  - src/cli.rs:1-220 (Command, ComponentCommand, ConnectCommand, Audit flags)
+  - README.md:85-105 (existing CLI subcommand table)
+FORBIDDEN_SCOPE:
+  - Any file not listed in ALLOWED_FILES, including src/*, tests/ci_parity.rs, tests/regression.rs, scripts/*, and STEPPED_IMPLEMENTATION_PLAN.md.
+  - Do not alter or weaken any existing E2E tests in `tests/e2e.rs`.
+
+[PRE_GATE]
+grep -qE 'fn render_column_scaling_contention_and_post_shrink_match_status_message\b' src/tui/ui.rs && grep -qE 'pub enum ConnectCommand\b' src/cli.rs
+
+[MUTATION_SPEC]
+Advances: TASK-0178, FEAT-0016, FEAT-0017
+Goal: End-to-end TUI and compiled-binary CLI tests prove contention/post-shrink column scaling parity, `rktb audit --strict` / `--fail-on-warnings` exit behavior, and full `rktb component` / `rktb connect` workflows, and `README.md` accurately documents the updated CLI surface.
+
+Contract & Behavior:
+  1. `tests/e2e.rs`:
+     - Add `e2e_column_scaling_contention_post_shrink_and_status_parity`:
+       - Initializes a workspace with reserved placeholders (`testuser@example.com`), loads `App`, and drives real `render_app` + `App::handle_key`:
+         - At `80x24`: widen `Components` (`List`) to max, Tab to `Detail`, press `+` repeatedly -> verify every `+` keeps `Detail` width `>=` previous rendered width, reaches `40` cols, keeps `Snap Grid` `>= 20` cols, aligns rendered `│`/`┌`/`┐` borders with `column_layout_for`, and keeps `app.status_message` matching actual rendered column width after every press.
+         - At `140x36`: widen both `List` and `Detail` to max, then render at `60x24` (`app.last_body_width == Some(60)`), press `+` on `List` -> verify `List` never shrinks and `status_message` matches rendered `List` width on the next frame; press `-` on `List` -> verify `List` shrinks by 4 while `Detail` stays unchanged and `Snap Grid` expands.
+     - Add `e2e_cli_component_connect_crud_and_audit_fail_on_warnings`:
+       - Runs the compiled `CARGO_BIN_EXE_rktb` binary end-to-end against a tempdir workspace:
+         - `rktb --path <dir> init --name rktb-crud-e2e --description "CLI CRUD E2E"` -> exit `0`.
+         - `rktb --path <dir> component add --id core --name "Core Service" --kind logic --feature "Core logic"` and `rktb --path <dir> component add --id worker --name "Worker" --kind logic --parent core --feature "Run jobs"` (omitting `--col`/`--row` to verify automatic non-overlapping coordinates) -> both exit `0`.
+         - `rktb --path <dir> audit --strict` -> exit `0` (only `UnpushedFeatures` `[WARN]`, zero `HierarchyDrift`); `rktb --path <dir> audit --fail-on-warnings` -> exit `1` with `[WARN]` in stdout.
+         - `rktb --path <dir> component add --id ui --name "UI" --kind interface --feature "Render"` + `rktb --path <dir> component edit worker --parent ui` + `rktb --path <dir> connect add --from ui --to core --kind invokes --label "calls"` + `rktb --path <dir> connect add --from core --to worker --kind contains` -> all exit `0`, `worker.parent_id == Some("core")`, and `rktb --path <dir> audit --strict` exits `0`.
+         - Corrupt hierarchy on disk (save a component with `parent_id = Some("ui")` without a `Contains` edge) -> `rktb --path <dir> audit --strict` exits `1` with `[ERROR]` in stdout; repair via `rktb --path <dir> connect add --from ui --to <id> --kind contains` -> `rktb --path <dir> audit --strict` returns to exit `0`.
+         - `rktb --path <dir> connect remove --from ui --to core --kind invokes` and `rktb --path <dir> component remove core` -> both exit `0`, `worker.parent_id` detached to `None`, `core` files removed, and `rktb --path <dir> audit --strict` exits `0`.
+  2. `README.md`:
+     - Update the CLI subcommands table (`README.md:92-97`) to document:
+       - `rktb audit [--strict] [--fail-on-warnings]` (noting `--strict` fails on `[ERROR]` including `HierarchyDrift`, and `--fail-on-warnings` fails on any `[ERROR]` or `[WARN]` finding).
+       - `rktb component add|edit|remove ...` (brief accurate summary of ID/name/kind/parent/grid/feature flags and automatic `parent_id` <-> `Contains` sync).
+       - `rktb connect add|remove ...` (brief accurate summary of `--from`, `--to`, `--kind`, `--label` and automatic `Contains` <-> `parent_id` sync).
+
+Must still work:
+  - All existing `tests/e2e.rs`, `tests/regression.rs`, and `tests/ci_parity.rs` tests pass unchanged.
+
+Drops: none
+
+Tests:
+  - `e2e_column_scaling_contention_post_shrink_and_status_parity` (`tests/e2e.rs`): verifies `80x24` contention and `140x36 -> 60x24` post-shrink `+`/`-` scaling with rendered border and `status_message` parity.
+  - `e2e_cli_component_connect_crud_and_audit_fail_on_warnings` (`tests/e2e.rs`): verifies compiled `rktb` binary end-to-end across `component add|edit|remove`, `connect add|remove`, `audit --strict` (`HierarchyDrift` exit `1`), and `audit --fail-on-warnings` (`UnpushedFeatures` exit `1`).
+
+[POST_GATE]
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && grep -qE 'fn e2e_column_scaling_contention_post_shrink_and_status_parity\b' tests/e2e.rs && grep -qE 'fn e2e_cli_component_connect_crud_and_audit_fail_on_warnings\b' tests/e2e.rs && grep -q -- '--fail-on-warnings' README.md && grep -q 'rktb component' README.md && grep -q 'rktb connect' README.md
 
 [HALT_INVARIANT]
 Halt immediately after POST_GATE exits 0 and report verification status.

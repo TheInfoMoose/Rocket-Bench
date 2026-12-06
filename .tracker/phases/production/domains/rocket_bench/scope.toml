@@ -15,3 +15,31 @@ title = "Add CLI subcommands for component, sub-component, and connection CRUD k
 status = "pending"
 severity = "medium"
 created_at = "2026-12-06T18:48:52Z"
+
+[[items.tasks]]
+id = "TASK-0180"
+title = "audit"
+status = "open"
+severity = "medium"
+created_at = "2026-12-06T22:06:12Z"
+
+[[items.tasks]]
+id = "TASK-0181"
+title = "cli"
+status = "open"
+severity = "medium"
+created_at = "2026-12-06T22:06:12Z"
+
+[[items.tasks]]
+id = "TASK-0182"
+title = "cli"
+status = "open"
+severity = "medium"
+created_at = "2026-12-06T22:06:12Z"
+
+[[items.tasks]]
+id = "TASK-0183"
+title = "tests"
+status = "open"
+severity = "medium"
+created_at = "2026-12-06T22:06:12Z"

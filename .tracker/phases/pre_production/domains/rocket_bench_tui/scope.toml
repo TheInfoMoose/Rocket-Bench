@@ -179,7 +179,7 @@ created_at = "2026-12-06T17:49:10Z"
 [[items.tasks]]
 id = "TASK-0175"
 title = "tui"
-status = "open"
+status = "pending"
 severity = "medium"
 created_at = "2026-12-06T17:49:10Z"
 
@@ -189,3 +189,10 @@ title = "ui"
 status = "open"
 severity = "medium"
 created_at = "2026-12-06T17:49:10Z"
+
+[[items.tasks]]
+id = "TASK-0177"
+title = "Update render_component_list_shows_expand_collapse_indicators_and_nested_indentation in src/tui/ui.rs for focus-aware +/- dispatch"
+status = "pending"
+severity = "high"
+created_at = "2026-12-06T18:05:06Z"

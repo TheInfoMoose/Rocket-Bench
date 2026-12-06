@@ -1,10 +1,15 @@
+use std::collections::HashSet;
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 use crate::adapter;
+use crate::archetype;
 use crate::audit::{self, FindingSeverity};
 use crate::error::{RbError, RbResult};
 use crate::export;
+use crate::model::{
+    Component, ComponentKind, Connection, EdgeKind, FeatureItem, GridConfig, GridPos,
+};
 use crate::storage;
 
 #[derive(Debug, clap::Parser)]
@@ -29,6 +34,96 @@ pub enum ExportKind {
     Manifest,
     Roadmap,
     Json,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+#[value(rename_all = "snake_case")]
+pub enum ComponentKindArg {
+    Concept,
+    Interface,
+    Logic,
+    Data,
+    Integration,
+    UiView,
+    DataStream,
+    ServiceCore,
+    CliTool,
+    Storage,
+    Custom,
+}
+
+impl From<ComponentKindArg> for ComponentKind {
+    fn from(value: ComponentKindArg) -> Self {
+        match value {
+            ComponentKindArg::Concept => ComponentKind::Concept,
+            ComponentKindArg::Interface => ComponentKind::Interface,
+            ComponentKindArg::Logic => ComponentKind::Logic,
+            ComponentKindArg::Data => ComponentKind::Data,
+            ComponentKindArg::Integration => ComponentKind::Integration,
+            ComponentKindArg::UiView => ComponentKind::UiView,
+            ComponentKindArg::DataStream => ComponentKind::DataStream,
+            ComponentKindArg::ServiceCore => ComponentKind::ServiceCore,
+            ComponentKindArg::CliTool => ComponentKind::CliTool,
+            ComponentKindArg::Storage => ComponentKind::Storage,
+            ComponentKindArg::Custom => ComponentKind::Custom,
+        }
+    }
+}
+
+#[derive(Debug, clap::Subcommand)]
+pub enum ComponentCommand {
+    Add {
+        #[arg(long)]
+        id: String,
+        #[arg(long)]
+        name: String,
+        #[arg(long, value_enum, default_value_t = ComponentKindArg::Concept)]
+        kind: ComponentKindArg,
+        #[arg(long)]
+        parent: Option<String>,
+        #[arg(long)]
+        description: Option<String>,
+        #[arg(long)]
+        relative_path: Option<String>,
+        #[arg(long)]
+        col: Option<u16>,
+        #[arg(long)]
+        row: Option<u16>,
+        #[arg(long)]
+        tag: Vec<String>,
+        #[arg(long)]
+        tech: Vec<String>,
+        #[arg(long)]
+        file: Vec<String>,
+        #[arg(long)]
+        feature: Vec<String>,
+    },
+    Edit {
+        id: String,
+        #[arg(long)]
+        name: Option<String>,
+        #[arg(long, value_enum)]
+        kind: Option<ComponentKindArg>,
+        #[arg(long, conflicts_with = "clear_parent")]
+        parent: Option<String>,
+        #[arg(long, conflicts_with = "parent")]
+        clear_parent: bool,
+        #[arg(long)]
+        description: Option<String>,
+        #[arg(long, conflicts_with = "clear_relative_path")]
+        relative_path: Option<String>,
+        #[arg(long, conflicts_with = "relative_path")]
+        clear_relative_path: bool,
+        #[arg(long)]
+        col: Option<u16>,
+        #[arg(long)]
+        row: Option<u16>,
+        #[arg(long)]
+        add_feature: Vec<String>,
+    },
+    Remove {
+        id: String,
+    },
 }
 
 #[derive(Debug, clap::Subcommand)]
@@ -60,6 +155,10 @@ pub enum Command {
     Pull {
         #[arg(long)]
         adapter: Option<String>,
+    },
+    Component {
+        #[command(subcommand)]
+        action: ComponentCommand,
     },
 }
 
@@ -201,6 +300,450 @@ pub fn execute_command(root: &Path, adapters_path: &Path, command: Command) -> R
                     report.tasks_synced,
                     report.features_linked
                 ),
+                exit_code: 0,
+            })
+        }
+        Command::Component { action } => execute_component_command(root, action),
+    }
+}
+
+fn next_feature_id(comp: &Component) -> String {
+    let mut n: usize = comp.features.len() + 1;
+    loop {
+        let candidate = format!("{}_f{n}", comp.id);
+        if !comp.features.iter().any(|f| f.id == candidate) {
+            return candidate;
+        }
+        n += 1;
+    }
+}
+
+fn append_features(comp: &mut Component, titles: Vec<String>) -> RbResult<()> {
+    for raw_title in titles {
+        let title = raw_title.trim();
+        if title.is_empty() {
+            return Err(RbError::InvalidArgument(
+                "feature title must not be blank".into(),
+            ));
+        }
+        let next_id = next_feature_id(comp);
+        comp.features.push(FeatureItem {
+            id: next_id,
+            title: title.to_string(),
+            pushed: false,
+            external_id: None,
+        });
+    }
+    Ok(())
+}
+
+fn resolve_add_grid_pos(
+    grid: &mut GridConfig,
+    occupied: &HashSet<GridPos>,
+    explicit_pos: Option<GridPos>,
+    parent_pos: Option<GridPos>,
+) -> RbResult<GridPos> {
+    if let Some(pos) = explicit_pos {
+        if occupied.contains(&pos) {
+            return Err(RbError::Validation(format!(
+                "grid position ({}, {}) is already occupied",
+                pos.col, pos.row
+            )));
+        }
+        let min_cols = pos
+            .col
+            .checked_add(1)
+            .ok_or_else(|| RbError::Validation("grid column limit reached".into()))?;
+        let min_rows = pos
+            .row
+            .checked_add(1)
+            .ok_or_else(|| RbError::Validation("grid row limit reached".into()))?;
+        grid.cols = grid.cols.max(min_cols);
+        grid.rows = grid.rows.max(min_rows);
+        return Ok(pos);
+    }
+
+    grid.cols = grid.cols.max(1);
+
+    if let Some(p_pos) = parent_pos {
+        let mut best: Option<(u32, u16, u16)> = None;
+        for r in 0..grid.rows {
+            for c in 0..grid.cols {
+                let cand = GridPos { col: c, row: r };
+                if !occupied.contains(&cand) {
+                    let dist = u32::from(c.abs_diff(p_pos.col)) + u32::from(r.abs_diff(p_pos.row));
+                    let key = (dist, r, c);
+                    if best.is_none_or(|b| key < b) {
+                        best = Some(key);
+                    }
+                }
+            }
+        }
+        if let Some((_, row, col)) = best {
+            return Ok(GridPos { col, row });
+        }
+        let old_rows = grid.rows;
+        grid.rows = old_rows
+            .checked_add(1)
+            .ok_or_else(|| RbError::Validation("grid row limit reached".into()))?;
+        return Ok(GridPos {
+            col: p_pos.col.min(grid.cols - 1),
+            row: old_rows,
+        });
+    }
+
+    for r in 0..grid.rows {
+        for c in 0..grid.cols {
+            let cand = GridPos { col: c, row: r };
+            if !occupied.contains(&cand) {
+                return Ok(cand);
+            }
+        }
+    }
+
+    let old_rows = grid.rows;
+    grid.rows = old_rows
+        .checked_add(1)
+        .ok_or_else(|| RbError::Validation("grid row limit reached".into()))?;
+    Ok(GridPos {
+        col: 0,
+        row: old_rows,
+    })
+}
+
+fn execute_component_command(root: &Path, action: ComponentCommand) -> RbResult<CliOutput> {
+    match action {
+        ComponentCommand::Add {
+            id,
+            name,
+            kind,
+            parent,
+            description,
+            relative_path,
+            col,
+            row,
+            tag,
+            tech,
+            file,
+            feature,
+        } => {
+            storage::validate_component_id(&id)?;
+            let trimmed_name = name.trim();
+            if trimmed_name.is_empty() {
+                return Err(RbError::InvalidArgument(
+                    "component name must not be blank".into(),
+                ));
+            }
+
+            let explicit_pos = match (col, row) {
+                (Some(c), Some(r)) => Some(GridPos { col: c, row: r }),
+                (None, None) => None,
+                _ => {
+                    return Err(RbError::InvalidArgument(
+                        "--col and --row must be provided together".into(),
+                    ));
+                }
+            };
+
+            let project = storage::load_project(root)?;
+            if project.component(&id).is_some() {
+                return Err(RbError::AlreadyExists(format!("component '{id}'")));
+            }
+
+            let parent_pos = if let Some(ref pid) = parent {
+                if pid == &id {
+                    return Err(RbError::Validation(format!(
+                        "component '{id}' cannot be its own parent"
+                    )));
+                }
+                let p = project
+                    .component(pid)
+                    .ok_or_else(|| RbError::NotFound(format!("parent component '{pid}'")))?;
+                Some(p.position)
+            } else {
+                None
+            };
+
+            let occupied: HashSet<GridPos> =
+                project.components.iter().map(|c| c.position).collect();
+            let mut candidate_config = project.config.clone();
+            let pos = resolve_add_grid_pos(
+                &mut candidate_config.grid,
+                &occupied,
+                explicit_pos,
+                parent_pos,
+            )?;
+
+            let mut comp = if let Some(ref pid) = parent {
+                let already_contains = candidate_config
+                    .connections
+                    .iter()
+                    .any(|c| c.from == *pid && c.to == id && c.kind == EdgeKind::Contains);
+                if !already_contains {
+                    candidate_config.connections.push(Connection {
+                        from: pid.clone(),
+                        to: id.clone(),
+                        kind: EdgeKind::Contains,
+                        label: None,
+                    });
+                }
+                archetype::scaffold_sub_component(&id, trimmed_name, kind.into(), pos, pid)
+            } else {
+                archetype::scaffold_component(&id, trimmed_name, kind.into(), pos)
+            };
+
+            if let Some(desc) = description {
+                comp.description = desc;
+            }
+            if let Some(rel) = relative_path {
+                let trimmed = rel.trim();
+                comp.relative_path = (!trimmed.is_empty()).then(|| trimmed.to_string());
+            }
+            let cleaned_tags: Vec<String> = tag
+                .into_iter()
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty())
+                .collect();
+            if !cleaned_tags.is_empty() {
+                comp.tags = cleaned_tags;
+            }
+            comp.tech_stack = tech
+                .into_iter()
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty())
+                .collect();
+            comp.files = file
+                .into_iter()
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty())
+                .collect();
+            append_features(&mut comp, feature)?;
+
+            let config_changed = candidate_config != project.config;
+            storage::save_component(root, &comp)?;
+            if config_changed {
+                if let Err(err) = storage::save_project_config(root, &candidate_config) {
+                    let _ = storage::delete_component(root, &comp.id);
+                    return Err(err);
+                }
+            }
+
+            Ok(CliOutput {
+                stdout: format!(
+                    "Added component '{}' at ({}, {}).\n",
+                    comp.id, comp.position.col, comp.position.row
+                ),
+                exit_code: 0,
+            })
+        }
+        ComponentCommand::Edit {
+            id,
+            name,
+            kind,
+            parent,
+            clear_parent,
+            description,
+            relative_path,
+            clear_relative_path,
+            col,
+            row,
+            add_feature,
+        } => {
+            storage::validate_component_id(&id)?;
+            if parent.is_some() && clear_parent {
+                return Err(RbError::InvalidArgument(
+                    "--parent and --clear-parent cannot be used together".into(),
+                ));
+            }
+            if relative_path.is_some() && clear_relative_path {
+                return Err(RbError::InvalidArgument(
+                    "--relative-path and --clear-relative-path cannot be used together".into(),
+                ));
+            }
+
+            let project = storage::load_project(root)?;
+            let existing = project
+                .component(&id)
+                .ok_or_else(|| RbError::NotFound(format!("component '{id}'")))?;
+            let previous = existing.clone();
+            let mut candidate = existing.clone();
+            let mut candidate_config = project.config.clone();
+
+            if let Some(raw_name) = name {
+                let trimmed = raw_name.trim();
+                if trimmed.is_empty() {
+                    return Err(RbError::InvalidArgument(
+                        "component name must not be blank".into(),
+                    ));
+                }
+                candidate.name = trimmed.to_string();
+            }
+
+            match (col, row) {
+                (Some(c), Some(r)) => {
+                    let pos = GridPos { col: c, row: r };
+                    let occupied_by_other = project
+                        .components
+                        .iter()
+                        .any(|other| other.id != id && other.position == pos);
+                    if occupied_by_other {
+                        return Err(RbError::Validation(format!(
+                            "grid position ({c}, {r}) is already occupied"
+                        )));
+                    }
+                    let min_cols = c
+                        .checked_add(1)
+                        .ok_or_else(|| RbError::Validation("grid column limit reached".into()))?;
+                    let min_rows = r
+                        .checked_add(1)
+                        .ok_or_else(|| RbError::Validation("grid row limit reached".into()))?;
+                    candidate_config.grid.cols = candidate_config.grid.cols.max(min_cols);
+                    candidate_config.grid.rows = candidate_config.grid.rows.max(min_rows);
+                    candidate.position = pos;
+                }
+                (None, None) => {}
+                _ => {
+                    return Err(RbError::InvalidArgument(
+                        "--col and --row must be provided together".into(),
+                    ));
+                }
+            }
+
+            append_features(&mut candidate, add_feature)?;
+
+            if let Some(new_pid) = parent {
+                if new_pid == id {
+                    return Err(RbError::Validation(format!(
+                        "component '{id}' cannot be its own parent"
+                    )));
+                }
+                if project.component(&new_pid).is_none() {
+                    return Err(RbError::NotFound(format!("parent component '{new_pid}'")));
+                }
+
+                let mut cursor: Option<&str> = Some(new_pid.as_str());
+                let mut visited = HashSet::new();
+                while let Some(curr_id) = cursor {
+                    if curr_id == id {
+                        return Err(RbError::Validation(format!(
+                            "reparenting '{id}' under '{new_pid}' would create a parent cycle"
+                        )));
+                    }
+                    if !visited.insert(curr_id) {
+                        break;
+                    }
+                    cursor = project
+                        .component(curr_id)
+                        .and_then(|c| c.parent_id.as_deref());
+                }
+
+                candidate_config
+                    .connections
+                    .retain(|c| !(c.kind == EdgeKind::Contains && c.to == id && c.from != new_pid));
+                let has_contains = candidate_config
+                    .connections
+                    .iter()
+                    .any(|c| c.kind == EdgeKind::Contains && c.from == new_pid && c.to == id);
+                if !has_contains {
+                    candidate_config.connections.push(Connection {
+                        from: new_pid.clone(),
+                        to: id.clone(),
+                        kind: EdgeKind::Contains,
+                        label: None,
+                    });
+                }
+                candidate.parent_id = Some(new_pid);
+            } else if clear_parent {
+                candidate_config
+                    .connections
+                    .retain(|c| !(c.kind == EdgeKind::Contains && c.to == id));
+                candidate.parent_id = None;
+            }
+
+            if let Some(k) = kind {
+                candidate.kind = k.into();
+            }
+            if let Some(desc) = description {
+                candidate.description = desc;
+            }
+            if clear_relative_path {
+                candidate.relative_path = None;
+            } else if let Some(rel) = relative_path {
+                let trimmed = rel.trim();
+                candidate.relative_path = (!trimmed.is_empty()).then(|| trimmed.to_string());
+            }
+
+            let config_changed = candidate_config != project.config;
+            storage::save_component(root, &candidate)?;
+            if config_changed {
+                if let Err(err) = storage::save_project_config(root, &candidate_config) {
+                    let _ = storage::save_component(root, &previous);
+                    return Err(err);
+                }
+            }
+
+            Ok(CliOutput {
+                stdout: format!("Updated component '{}'.\n", candidate.id),
+                exit_code: 0,
+            })
+        }
+        ComponentCommand::Remove { id } => {
+            storage::validate_component_id(&id)?;
+            let project = storage::load_project(root)?;
+            if project.component(&id).is_none() {
+                return Err(RbError::NotFound(format!("component '{id}'")));
+            }
+
+            let detached_children: Vec<(Component, Component)> = project
+                .components
+                .iter()
+                .filter(|c| c.id != id && c.parent_id.as_deref() == Some(id.as_str()))
+                .map(|c| {
+                    let previous = c.clone();
+                    let mut detached = previous.clone();
+                    detached.parent_id = None;
+                    (previous, detached)
+                })
+                .collect();
+
+            let mut written_children: Vec<usize> = Vec::new();
+            for (idx, (_, detached)) in detached_children.iter().enumerate() {
+                if let Err(err) = storage::save_component(root, detached) {
+                    for prev_idx in written_children.into_iter().rev() {
+                        let _ = storage::save_component(root, &detached_children[prev_idx].0);
+                    }
+                    return Err(err);
+                }
+                written_children.push(idx);
+            }
+
+            let mut candidate_config = project.config.clone();
+            candidate_config
+                .connections
+                .retain(|c| c.from != id && c.to != id);
+            let config_changed = candidate_config != project.config;
+
+            if config_changed {
+                if let Err(err) = storage::save_project_config(root, &candidate_config) {
+                    for prev_idx in written_children.into_iter().rev() {
+                        let _ = storage::save_component(root, &detached_children[prev_idx].0);
+                    }
+                    return Err(err);
+                }
+            }
+
+            if let Err(err) = storage::delete_component(root, &id) {
+                if config_changed {
+                    let _ = storage::save_project_config(root, &project.config);
+                }
+                for prev_idx in written_children.into_iter().rev() {
+                    let _ = storage::save_component(root, &detached_children[prev_idx].0);
+                }
+                return Err(err);
+            }
+
+            Ok(CliOutput {
+                stdout: format!("Removed component '{id}'.\n"),
                 exit_code: 0,
             })
         }
@@ -926,5 +1469,692 @@ mod tests {
                 fail_on_warnings: true
             })
         ));
+    }
+
+    #[test]
+    fn cli_component_add_edit_remove_syncs_hierarchy_and_grid() {
+        use crate::audit::FindingKind;
+        use clap::Parser as _;
+
+        let dir = tempfile::tempdir().expect("create tempdir");
+        let adapters = dir.path().join("adapters.toml");
+
+        execute_command(
+            dir.path(),
+            &adapters,
+            Command::Init {
+                name: "apollo".into(),
+                description: "Component CRUD hierarchy & grid test".into(),
+            },
+        )
+        .expect("init workspace");
+
+        // Add top-level core via clap parsing
+        let add_core_cli = Cli::try_parse_from([
+            "rktb",
+            "component",
+            "add",
+            "--id",
+            "core",
+            "--name",
+            "Core Engine",
+            "--kind",
+            "logic",
+            "--feature",
+            "Process tasks",
+        ])
+        .expect("parse component add core");
+        let core_out = execute_command(
+            dir.path(),
+            &adapters,
+            add_core_cli.command.expect("core command"),
+        )
+        .expect("add core");
+        assert_eq!(core_out.exit_code, 0);
+        assert!(core_out.stdout.contains("core"));
+        assert!(core_out.stdout.contains("(0, 0)"));
+
+        // Add sub-component worker under core with omitted --col/--row
+        let add_worker_cli = Cli::try_parse_from([
+            "rktb",
+            "component",
+            "add",
+            "--id",
+            "worker",
+            "--name",
+            "Background Worker",
+            "--kind",
+            "service_core",
+            "--parent",
+            "core",
+            "--feature",
+            "Drain queue",
+        ])
+        .expect("parse component add worker");
+        let worker_out = execute_command(
+            dir.path(),
+            &adapters,
+            add_worker_cli.command.expect("worker command"),
+        )
+        .expect("add worker");
+        assert_eq!(worker_out.exit_code, 0);
+        assert!(worker_out.stdout.contains("worker"));
+
+        // Add second parent ui
+        let add_ui_cli = Cli::try_parse_from([
+            "rktb",
+            "component",
+            "add",
+            "--id",
+            "ui",
+            "--name",
+            "Console UI",
+            "--kind",
+            "ui_view",
+            "--feature",
+            "Render status",
+        ])
+        .expect("parse component add ui");
+        let ui_out = execute_command(
+            dir.path(),
+            &adapters,
+            add_ui_cli.command.expect("ui command"),
+        )
+        .expect("add ui");
+        assert_eq!(ui_out.exit_code, 0);
+
+        let project = storage::load_project(dir.path()).expect("load project");
+        let core = project.component("core").expect("core exists");
+        let worker = project.component("worker").expect("worker exists");
+        let ui = project.component("ui").expect("ui exists");
+
+        assert_eq!(core.kind, ComponentKind::Logic);
+        assert_eq!(worker.kind, ComponentKind::ServiceCore);
+        assert_eq!(ui.kind, ComponentKind::UiView);
+        assert_eq!(worker.parent_id.as_deref(), Some("core"));
+        assert_ne!(core.position, worker.position);
+        assert_ne!(core.position, ui.position);
+        assert_ne!(worker.position, ui.position);
+        assert!(project
+            .config
+            .connections
+            .iter()
+            .any(|c| { c.from == "core" && c.to == "worker" && c.kind == EdgeKind::Contains }));
+
+        let findings = audit::audit_project(&project);
+        assert!(
+            !findings.iter().any(|f| matches!(
+                f.kind,
+                FindingKind::HierarchyDrift | FindingKind::InvalidGrid | FindingKind::InvalidParent
+            )),
+            "unexpected audit findings after adds: {findings:?}"
+        );
+
+        // Reparent worker under ui and add a feature
+        let edit_reparent_cli = Cli::try_parse_from([
+            "rktb",
+            "component",
+            "edit",
+            "worker",
+            "--parent",
+            "ui",
+            "--add-feature",
+            "Handle jobs",
+        ])
+        .expect("parse component edit worker --parent ui");
+        let edit_out = execute_command(
+            dir.path(),
+            &adapters,
+            edit_reparent_cli.command.expect("edit command"),
+        )
+        .expect("reparent worker under ui");
+        assert_eq!(edit_out.exit_code, 0);
+        assert!(edit_out.stdout.contains("worker"));
+
+        let project = storage::load_project(dir.path()).expect("reload after reparent");
+        let worker = project.component("worker").expect("worker exists");
+        assert_eq!(worker.parent_id.as_deref(), Some("ui"));
+        assert!(
+            !project
+                .config
+                .connections
+                .iter()
+                .any(|c| c.from == "core" && c.to == "worker" && c.kind == EdgeKind::Contains),
+            "stale core -> worker Contains edge should be removed"
+        );
+        assert!(project
+            .config
+            .connections
+            .iter()
+            .any(|c| { c.from == "ui" && c.to == "worker" && c.kind == EdgeKind::Contains }));
+        assert!(worker.features.iter().any(|f| f.title == "Handle jobs"));
+        let feature_ids: HashSet<&str> = worker.features.iter().map(|f| f.id.as_str()).collect();
+        assert_eq!(feature_ids.len(), worker.features.len());
+
+        let findings = audit::audit_project(&project);
+        assert!(
+            !findings
+                .iter()
+                .any(|f| f.kind == FindingKind::HierarchyDrift),
+            "unexpected HierarchyDrift after reparent: {findings:?}"
+        );
+
+        // Clear worker parent
+        let clear_parent_cli =
+            Cli::try_parse_from(["rktb", "component", "edit", "worker", "--clear-parent"])
+                .expect("parse component edit worker --clear-parent");
+        execute_command(
+            dir.path(),
+            &adapters,
+            clear_parent_cli.command.expect("clear parent command"),
+        )
+        .expect("clear worker parent");
+
+        let project = storage::load_project(dir.path()).expect("reload after clear-parent");
+        let worker = project.component("worker").expect("worker exists");
+        assert_eq!(worker.parent_id, None);
+        assert!(!project
+            .config
+            .connections
+            .iter()
+            .any(|c| c.to == "worker" && c.kind == EdgeKind::Contains));
+
+        // Reparent worker under ui again, then remove ui
+        let reparent_again =
+            Cli::try_parse_from(["rktb", "component", "edit", "worker", "--parent", "ui"])
+                .expect("parse reparent again");
+        execute_command(
+            dir.path(),
+            &adapters,
+            reparent_again.command.expect("reparent again command"),
+        )
+        .expect("reparent worker under ui again");
+
+        let remove_ui_cli = Cli::try_parse_from(["rktb", "component", "remove", "ui"])
+            .expect("parse component remove ui");
+        let remove_out = execute_command(
+            dir.path(),
+            &adapters,
+            remove_ui_cli.command.expect("remove ui command"),
+        )
+        .expect("remove ui");
+        assert_eq!(remove_out.exit_code, 0);
+        assert!(remove_out.stdout.contains("ui"));
+
+        assert!(!dir.path().join(".rocket/components/ui.toml").exists());
+        assert!(!dir.path().join(".rocket/components/ui.md").exists());
+
+        let project = storage::load_project(dir.path()).expect("reload after remove ui");
+        assert!(project.component("ui").is_none());
+        let worker = project.component("worker").expect("worker still exists");
+        assert_eq!(worker.parent_id, None);
+        assert!(!project
+            .config
+            .connections
+            .iter()
+            .any(|c| c.from == "ui" || c.to == "ui"));
+
+        let findings = audit::audit_project(&project);
+        assert!(
+            !findings.iter().any(|f| matches!(
+                f.kind,
+                FindingKind::HierarchyDrift
+                    | FindingKind::DanglingConnection
+                    | FindingKind::InvalidParent
+            )),
+            "unexpected audit findings after remove: {findings:?}"
+        );
+
+        // Small 2x1 grid auto-expansion test
+        let small_dir = tempfile::tempdir().expect("create small grid tempdir");
+        let small_adapters = small_dir.path().join("adapters.toml");
+        execute_command(
+            small_dir.path(),
+            &small_adapters,
+            Command::Init {
+                name: "tight-grid".into(),
+                description: "Auto-expand 2x1 grid".into(),
+            },
+        )
+        .expect("init small grid workspace");
+
+        let mut small_project = storage::load_project(small_dir.path()).expect("load small");
+        small_project.config.grid = GridConfig { cols: 2, rows: 1 };
+        storage::save_project_config(small_dir.path(), &small_project.config)
+            .expect("save 2x1 grid");
+
+        for (id, name) in [("c1", "One"), ("c2", "Two"), ("c3", "Three")] {
+            let cli = Cli::try_parse_from([
+                "rktb",
+                "component",
+                "add",
+                "--id",
+                id,
+                "--name",
+                name,
+                "--feature",
+                "Init",
+            ])
+            .expect("parse small grid add");
+            execute_command(
+                small_dir.path(),
+                &small_adapters,
+                cli.command.expect("small grid add cmd"),
+            )
+            .expect("add small grid component");
+        }
+
+        let expanded = storage::load_project(small_dir.path()).expect("reload expanded");
+        assert_eq!(expanded.config.grid, GridConfig { cols: 2, rows: 2 });
+        let positions: HashSet<GridPos> = expanded.components.iter().map(|c| c.position).collect();
+        assert_eq!(positions.len(), 3);
+        let findings = audit::audit_project(&expanded);
+        assert!(
+            !findings.iter().any(|f| f.kind == FindingKind::InvalidGrid),
+            "unexpected InvalidGrid after auto-expansion: {findings:?}"
+        );
+    }
+
+    #[test]
+    fn cli_component_crud_rejects_invalid_parent_cycles_overlaps_and_bad_args() {
+        let dir = tempfile::tempdir().expect("create tempdir");
+        let adapters = dir.path().join("adapters.toml");
+
+        execute_command(
+            dir.path(),
+            &adapters,
+            Command::Init {
+                name: "apollo".into(),
+                description: "Component CRUD validation test".into(),
+            },
+        )
+        .expect("init workspace");
+
+        // Seed valid parent `a` and child `b` (a -> b)
+        execute_command(
+            dir.path(),
+            &adapters,
+            Command::Component {
+                action: ComponentCommand::Add {
+                    id: "a".into(),
+                    name: "Alpha".into(),
+                    kind: ComponentKindArg::Logic,
+                    parent: None,
+                    description: None,
+                    relative_path: None,
+                    col: Some(0),
+                    row: Some(0),
+                    tag: Vec::new(),
+                    tech: Vec::new(),
+                    file: Vec::new(),
+                    feature: vec!["Alpha work".into()],
+                },
+            },
+        )
+        .expect("add a");
+
+        execute_command(
+            dir.path(),
+            &adapters,
+            Command::Component {
+                action: ComponentCommand::Add {
+                    id: "b".into(),
+                    name: "Beta".into(),
+                    kind: ComponentKindArg::Data,
+                    parent: Some("a".into()),
+                    description: None,
+                    relative_path: None,
+                    col: Some(1),
+                    row: Some(0),
+                    tag: Vec::new(),
+                    tech: Vec::new(),
+                    file: Vec::new(),
+                    feature: vec!["Beta work".into()],
+                },
+            },
+        )
+        .expect("add b");
+
+        let baseline = storage::load_project(dir.path()).expect("load baseline");
+
+        // 1. Invalid ID (../bad)
+        let err = execute_command(
+            dir.path(),
+            &adapters,
+            Command::Component {
+                action: ComponentCommand::Add {
+                    id: "../bad".into(),
+                    name: "Bad".into(),
+                    kind: ComponentKindArg::Concept,
+                    parent: None,
+                    description: None,
+                    relative_path: None,
+                    col: None,
+                    row: None,
+                    tag: Vec::new(),
+                    tech: Vec::new(),
+                    file: Vec::new(),
+                    feature: Vec::new(),
+                },
+            },
+        )
+        .expect_err("invalid id should fail");
+        assert!(matches!(err, RbError::InvalidComponentId(_)));
+
+        // 2. Duplicate ID
+        let err = execute_command(
+            dir.path(),
+            &adapters,
+            Command::Component {
+                action: ComponentCommand::Add {
+                    id: "a".into(),
+                    name: "Duplicate".into(),
+                    kind: ComponentKindArg::Concept,
+                    parent: None,
+                    description: None,
+                    relative_path: None,
+                    col: None,
+                    row: None,
+                    tag: Vec::new(),
+                    tech: Vec::new(),
+                    file: Vec::new(),
+                    feature: Vec::new(),
+                },
+            },
+        )
+        .expect_err("duplicate id should fail");
+        assert!(matches!(err, RbError::AlreadyExists(_)));
+
+        // 3. Blank --name
+        let err = execute_command(
+            dir.path(),
+            &adapters,
+            Command::Component {
+                action: ComponentCommand::Add {
+                    id: "c".into(),
+                    name: "   ".into(),
+                    kind: ComponentKindArg::Concept,
+                    parent: None,
+                    description: None,
+                    relative_path: None,
+                    col: None,
+                    row: None,
+                    tag: Vec::new(),
+                    tech: Vec::new(),
+                    file: Vec::new(),
+                    feature: Vec::new(),
+                },
+            },
+        )
+        .expect_err("blank name should fail");
+        assert!(matches!(err, RbError::InvalidArgument(_)));
+
+        // 4. Missing --parent
+        let err = execute_command(
+            dir.path(),
+            &adapters,
+            Command::Component {
+                action: ComponentCommand::Add {
+                    id: "c".into(),
+                    name: "Gamma".into(),
+                    kind: ComponentKindArg::Concept,
+                    parent: Some("missing_parent".into()),
+                    description: None,
+                    relative_path: None,
+                    col: None,
+                    row: None,
+                    tag: Vec::new(),
+                    tech: Vec::new(),
+                    file: Vec::new(),
+                    feature: Vec::new(),
+                },
+            },
+        )
+        .expect_err("missing parent should fail");
+        assert!(matches!(err, RbError::NotFound(_)));
+
+        // 5. Self-parent on add and edit
+        let err = execute_command(
+            dir.path(),
+            &adapters,
+            Command::Component {
+                action: ComponentCommand::Add {
+                    id: "self_comp".into(),
+                    name: "Self".into(),
+                    kind: ComponentKindArg::Concept,
+                    parent: Some("self_comp".into()),
+                    description: None,
+                    relative_path: None,
+                    col: None,
+                    row: None,
+                    tag: Vec::new(),
+                    tech: Vec::new(),
+                    file: Vec::new(),
+                    feature: Vec::new(),
+                },
+            },
+        )
+        .expect_err("self-parent on add should fail");
+        assert!(matches!(err, RbError::Validation(_)));
+
+        let err = execute_command(
+            dir.path(),
+            &adapters,
+            Command::Component {
+                action: ComponentCommand::Edit {
+                    id: "a".into(),
+                    name: None,
+                    kind: None,
+                    parent: Some("a".into()),
+                    clear_parent: false,
+                    description: None,
+                    relative_path: None,
+                    clear_relative_path: false,
+                    col: None,
+                    row: None,
+                    add_feature: Vec::new(),
+                },
+            },
+        )
+        .expect_err("self-parent on edit should fail");
+        assert!(matches!(err, RbError::Validation(_)));
+
+        // 6. 2-hop parent cycle (a -> b, edit a --parent b)
+        let err = execute_command(
+            dir.path(),
+            &adapters,
+            Command::Component {
+                action: ComponentCommand::Edit {
+                    id: "a".into(),
+                    name: None,
+                    kind: None,
+                    parent: Some("b".into()),
+                    clear_parent: false,
+                    description: None,
+                    relative_path: None,
+                    clear_relative_path: false,
+                    col: None,
+                    row: None,
+                    add_feature: Vec::new(),
+                },
+            },
+        )
+        .expect_err("2-hop parent cycle should fail");
+        assert!(matches!(err, RbError::Validation(_)));
+
+        // 7. Lone --col without --row (add and edit)
+        let err = execute_command(
+            dir.path(),
+            &adapters,
+            Command::Component {
+                action: ComponentCommand::Add {
+                    id: "c".into(),
+                    name: "Gamma".into(),
+                    kind: ComponentKindArg::Concept,
+                    parent: None,
+                    description: None,
+                    relative_path: None,
+                    col: Some(2),
+                    row: None,
+                    tag: Vec::new(),
+                    tech: Vec::new(),
+                    file: Vec::new(),
+                    feature: Vec::new(),
+                },
+            },
+        )
+        .expect_err("lone --col on add should fail");
+        assert!(matches!(err, RbError::InvalidArgument(_)));
+
+        let err = execute_command(
+            dir.path(),
+            &adapters,
+            Command::Component {
+                action: ComponentCommand::Edit {
+                    id: "a".into(),
+                    name: None,
+                    kind: None,
+                    parent: None,
+                    clear_parent: false,
+                    description: None,
+                    relative_path: None,
+                    clear_relative_path: false,
+                    col: Some(2),
+                    row: None,
+                    add_feature: Vec::new(),
+                },
+            },
+        )
+        .expect_err("lone --col on edit should fail");
+        assert!(matches!(err, RbError::InvalidArgument(_)));
+
+        // 8. Occupied explicit --col/--row (add and edit)
+        let err = execute_command(
+            dir.path(),
+            &adapters,
+            Command::Component {
+                action: ComponentCommand::Add {
+                    id: "c".into(),
+                    name: "Gamma".into(),
+                    kind: ComponentKindArg::Concept,
+                    parent: None,
+                    description: None,
+                    relative_path: None,
+                    col: Some(0),
+                    row: Some(0),
+                    tag: Vec::new(),
+                    tech: Vec::new(),
+                    file: Vec::new(),
+                    feature: Vec::new(),
+                },
+            },
+        )
+        .expect_err("occupied cell on add should fail");
+        assert!(matches!(err, RbError::Validation(_)));
+
+        let err = execute_command(
+            dir.path(),
+            &adapters,
+            Command::Component {
+                action: ComponentCommand::Edit {
+                    id: "a".into(),
+                    name: None,
+                    kind: None,
+                    parent: None,
+                    clear_parent: false,
+                    description: None,
+                    relative_path: None,
+                    clear_relative_path: false,
+                    col: Some(1),
+                    row: Some(0),
+                    add_feature: Vec::new(),
+                },
+            },
+        )
+        .expect_err("occupied cell on edit should fail");
+        assert!(matches!(err, RbError::Validation(_)));
+
+        // 9. Blank --feature on add and --add-feature on edit
+        let err = execute_command(
+            dir.path(),
+            &adapters,
+            Command::Component {
+                action: ComponentCommand::Add {
+                    id: "c".into(),
+                    name: "Gamma".into(),
+                    kind: ComponentKindArg::Concept,
+                    parent: None,
+                    description: None,
+                    relative_path: None,
+                    col: None,
+                    row: None,
+                    tag: Vec::new(),
+                    tech: Vec::new(),
+                    file: Vec::new(),
+                    feature: vec!["   ".into()],
+                },
+            },
+        )
+        .expect_err("blank feature on add should fail");
+        assert!(matches!(err, RbError::InvalidArgument(_)));
+
+        let err = execute_command(
+            dir.path(),
+            &adapters,
+            Command::Component {
+                action: ComponentCommand::Edit {
+                    id: "a".into(),
+                    name: None,
+                    kind: None,
+                    parent: None,
+                    clear_parent: false,
+                    description: None,
+                    relative_path: None,
+                    clear_relative_path: false,
+                    col: None,
+                    row: None,
+                    add_feature: vec!["\t".into()],
+                },
+            },
+        )
+        .expect_err("blank add-feature on edit should fail");
+        assert!(matches!(err, RbError::InvalidArgument(_)));
+
+        // 10. Removing and editing missing component ID
+        let err = execute_command(
+            dir.path(),
+            &adapters,
+            Command::Component {
+                action: ComponentCommand::Edit {
+                    id: "ghost".into(),
+                    name: Some("Ghost".into()),
+                    kind: None,
+                    parent: None,
+                    clear_parent: false,
+                    description: None,
+                    relative_path: None,
+                    clear_relative_path: false,
+                    col: None,
+                    row: None,
+                    add_feature: Vec::new(),
+                },
+            },
+        )
+        .expect_err("edit missing component should fail");
+        assert!(matches!(err, RbError::NotFound(_)));
+
+        let err = execute_command(
+            dir.path(),
+            &adapters,
+            Command::Component {
+                action: ComponentCommand::Remove { id: "ghost".into() },
+            },
+        )
+        .expect_err("remove missing component should fail");
+        assert!(matches!(err, RbError::NotFound(_)));
+
+        // Verify on-disk project state remains uncorrupted
+        let after = storage::load_project(dir.path()).expect("load project after rejected ops");
+        assert_eq!(after, baseline);
     }
 }

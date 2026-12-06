@@ -18,7 +18,7 @@
 - **Coder (`Neon Medium` for routine `/goal` steps, escalating to `Neon High` on `/boost` or Strike-1 retry; `Carbon` only when flagged complex/escalation)** executes one step inside `ALLOWED_FILES`. It never commits, never edits this plan or forbidden paths, and files bugs or scope lapses as **pending** Nebulous items.
 - **Two code-fault failures** on one step, or an unamendable scope lapse → the step is deferred (`phased:step_defer`: saves attempt patch, restores step files, parks the task). A step whose `PRE_GATE` fails is deferred without dispatching an agent. Deferrals exceeding `max(2, ⌈steps/3⌉)` stop the phase early.
 
-**Phase goal (Phase 32):** Resolve all Phase 31 review follow-up regressions and test gaps in `rocket_bench_tui` (`src/tui/ui.rs`): fix `ModalState::Help` right-column alignment, refresh-key prefix alignment, and `< 80` col right-border padding (`BUG-0088`), fix `render_header` width budgeting to truncate only the project title so `MODE` and `GAPS: N` (with `gap_style`) stay intact on narrow widths and medium/long project names (`BUG-0089`), and lock in narrow-width, alignment, and long-project-name UI regression tests (`TASK-0169`), while keeping `scripts/*` in `**Forbidden paths:**` and `BUG-0082`–`BUG-0085` + `BUG-0090` parked in `backlog`.
+**Phase goal (Phase 33):** Resolve all 3 active-phase (`pre_production/rocket_bench_tui`) TUI bugs and feature items (`BUG-0092`, `BUG-0093`, `FEAT-0015`): replace ambiguous/emoji-width Unicode triangle arrowheads (`▶`, `◀`, `▼`, `▲`) in `src/tui/canvas.rs` with strictly 1-cell ASCII arrowheads (`>`, `<`, `v`, `^`) so horizontal connection arrows never shift subsequent card or Component Details borders (`BUG-0092`); move `r/S sync` and `push` inline into `render_top_utility_bar` left of `settings  ? help` and unify `render_header` width budgeting on `inner_w` (`BUG-0093`, also subsuming backlog `BUG-0091`); and add focus-aware `+/-` column width scaling for `Components` (`FocusColumn::List`) and `Component Details` (`FocusColumn::Detail`) while gating `Snap Grid` zoom to `FocusColumn::Canvas` with updated border hints, Help modal, and unit/E2E tests (`FEAT-0015`), keeping `scripts/*` in `**Forbidden paths:**` and `BUG-0082`–`BUG-0085` + `BUG-0090` parked in `backlog`.
 
 **Side findings, bugs and scope lapses** become **pending neb items**, reviewed once at phase end. Every Up Next row has a neb task (`source_ref` = `STEP <ID>`); commits start with `[<TASK-ID>](<scope>)`.
 
@@ -26,8 +26,11 @@
 
 | # | Step | Command | Scope | Target Files | Waits on |
 | :---: | :--- | :---: | :--- | :--- | :--- |
-| 1 | **STEP 32A** | `/goal` | ui | `src/tui/ui.rs` | — |
-| 2 | **STEP 32B** | `/goal` | ui | `src/tui/ui.rs` | STEP 32A |
+| 1 | **STEP 33A** | `/goal` | canvas | `src/tui/canvas.rs`, `src/tui/ui.rs`, `tests/e2e.rs` | — |
+| 2 | **STEP 33B** | `/goal` | ui | `src/tui/ui.rs` | STEP 33A |
+| 3 | **STEP 33C** | `/goal` | tui | `src/tui/ui.rs`, `src/tui/app/state.rs` | STEP 33B |
+| 4 | **STEP 33D** | `/boost` | tui | `src/tui/app/actions.rs`, `src/tui/app/mod.rs`, `src/tui/canvas.rs`, `tests/e2e.rs` | STEP 33C |
+| 5 | **STEP 33E** | `/goal` | ui | `src/tui/ui.rs` | STEP 33D |
 
 ### Completed
 
@@ -151,6 +154,8 @@
 | **STEP 31D** | Done (`0a673e9`) | `/goal` | editor | `src/tui/terminal.rs` |
 | **STEP 31E** | Done (`a3e8253`) | `/goal` | modal | `src/tui/modal.rs`, `src/tui/app/actions.rs`, `src/tui/ui.rs` |
 | **STEP 31F** | Done (`7111001`) | `/boost` | ui | `src/tui/ui.rs`, `src/tui/canvas.rs`, `tests/regression.rs` |
+| **STEP 32A** | Done (`bb2cc36`) | `/goal` | ui | `src/tui/ui.rs` |
+| **STEP 32B** | Done (`cd18c0e`) | `/goal` | ui | `src/tui/ui.rs` |
 
 ### Future phases
 
@@ -174,6 +179,7 @@
 - **Decisions (2026-12-03, Phase 30):** Keep `scripts/*` in `**Forbidden paths:**` and leave `BUG-0082`–`BUG-0085` parked in `backlog/docs`. Schedule a 1-step Phase 30 (`STEP 30A`) fixing the live GitHub Actions resolution failure in `Security Audit & Script Checks` (`actions/cache@d4323d4df104b026c6a166049fb557cb5d0bedfc` does not exist; pin GitHub-verified `v4.3.0` commit `0057852bfaa89a56745cba8c7296529d2fc39830`) and proactively fixing the same garbled-SHA defect found in `.github/workflows/release.yml` (`actions/download-artifact@fa0a91b85d4f404e4b4e05b3ab75d946bc9376a8` does not exist; pin GitHub-verified `v4.3.0` commit `d3f86a106a0bac45b974a628896c90dbdf5c8093`), plus updating `tests/ci_parity.rs` fixtures and SHA parity assertions.
 - **Decisions (2026-12-04, Phase 31):** Keep `scripts/*` in `**Forbidden paths:**` and leave `BUG-0082`–`BUG-0085` parked in `backlog/docs`. Schedule a 6-step Phase 31 (`STEP 31A`–`STEP 31F`) resolving all 6 `rocket_bench_tui` items (`BUG-0086`, `BUG-0087`, `FEAT-0011`–`FEAT-0014`): card-avoiding orthogonal canvas routing across all zoom scales, Help modal alignment and opaque bleed-through fix, `Ctrl+L`/`F5` terminal buffer refresh, `nano` default editor fallback replacing `vi`, `s` `Settings` modal housing Theme selection (keeping `t` as secondary shortcut), and header/`Snap Grid`-border/clustered-footer keybind reorganization.
 - **Decisions (2026-12-05, Phase 32):** Keep `scripts/*` in `**Forbidden paths:**` and leave `BUG-0082`–`BUG-0085` (`backlog/docs`) and `BUG-0090` (`backlog/rocket_bench_tui`) parked in `backlog`. Schedule a 2-step Phase 32 fix pass (`STEP 32A`–`STEP 32B`, both in `src/tui/ui.rs`) resolving all 3 active-phase (`pre_production/rocket_bench_tui`) Phase 31 review follow-ups (`BUG-0088`, `BUG-0089`, `TASK-0169`) as two focused single-concern `/goal` steps (Help modal column/padding alignment, then Header `MODE`/`GAPS` width budgeting and style preservation). Under the sub-phase drift guardrail, this is the single fix sub-phase for Phase 31.
+- **Decisions (2026-12-06, Phase 33):** Keep `scripts/*` in `**Forbidden paths:**` and leave `BUG-0082`–`BUG-0085` (`backlog/docs`) and `BUG-0090` (`backlog/rocket_bench_tui`) parked in `backlog`. Schedule a 5-step Phase 33 (`STEP 33A`–`STEP 33E`) resolving all 3 active-phase (`pre_production/rocket_bench_tui`) items (`BUG-0092`, `BUG-0093`, `FEAT-0015`): use strictly 1-cell ASCII arrowheads (`>`, `<`, `v`, `^`) in `src/tui/canvas.rs` to eliminate terminal border shifts across all zoom scales (`BUG-0092`); move `r/S sync` and `push` inline onto `render_top_utility_bar` (`y = 0`) left of `settings  ? help` with a 3-space cluster gap and unify `render_header` (`y = 1..=2`) width budgeting on `inner_w` (`BUG-0093`, naturally subsuming backlog `BUG-0091`); and add focus-aware `+/-` stepped column width scaling (`COLUMN_WIDTH_STEP = 4`, canvas-protected bounds, dead-keypress-free clamping) for `FocusColumn::List` and `FocusColumn::Detail` while gating `Snap Grid` zoom to `FocusColumn::Canvas`, with border hints and updated Help modal (`FEAT-0015`).
 
 #### Phase 18: TUI, Canvas & Responsiveness Fixes (Done)
 - **Goal:** Fix Phase 17 follow-up bugs (`BUG-0054`–`BUG-0056`), fix all TUI, canvas, and terminal bugs (`BUG-0024`–`BUG-0032`, `BUG-0040`–`BUG-0043`), and eliminate UI-thread blocking and idle redraw/allocation overhead (`TASK-0074`, `TASK-0075`, `TASK-0077`).
@@ -247,10 +253,15 @@
 - **Done looks like:** Orthogonal connection lines and labels never cut through component cards or corrupt intersections across `Expanded`, `Normal`, and `Compact` zoom scales; the Keyboard Help modal is cleanly aligned with right-border breathing room and zero canvas bleed-through; `Ctrl+L`/`F5` forces a full terminal buffer clear and redraw; `view MD` defaults to `nano` when `$EDITOR` is unset; `s` opens a `Settings` modal housing Theme selection (with `t` retained as a secondary shortcut); and keybind hints are organized into a right-aligned top bar (`settings`, `? help`), right-aligned `ROCKET BENCH` bar (`r/S sync`, `push`), `Snap Grid` border (`+/- zoom`, `filter`), and clustered bottom bar (`Tab focus` on left, card/edge actions clustered in middle, `quit` right-aligned).
 - **Steps:** `STEP 31A`–`STEP 31F` (completed).
 
-#### Phase 32: TUI Help Modal Alignment & Header Width Budgeting Polish (Active)
+#### Phase 32: TUI Help Modal Alignment & Header Width Budgeting Polish (Done)
 - **Goal:** Resolve all 3 Phase 31 review follow-ups (`BUG-0088`, `BUG-0089`, `TASK-0169`) in `rocket_bench_tui` (`src/tui/ui.rs`), with `scripts/*` kept in `**Forbidden paths:**` and `BUG-0082`–`BUG-0085` + `BUG-0090` parked in `backlog`.
 - **Done looks like:** Every right-column row in `ModalState::Help` starts at the exact same x-coordinate across `60x24`, `68x24`, `79x24`, `80x24`, and `120x30` with uniform 7-column right-key description alignment, preserved `"Connect (A depends on B)"` wording, and right-border padding without wrapping; `render_header` preserves `MODE: <mode>` and `GAPS: <n>` (including bold `alert_error` `gap_style`) on narrow widths (`60x24`–`74x24`) and medium/long project names (`80x24`) by truncating only `title_text` first; and unit tests in `src/tui/ui.rs` lock in both fixes.
-- **Steps:** `STEP 32A`–`STEP 32B` (see `### Up Next` and `## Phase 32 Step Blocks`).
+- **Steps:** `STEP 32A`–`STEP 32B` (completed).
+
+#### Phase 33: TUI ASCII Arrowheads, Inline Top Utility Bar & Focus-Aware Column Width Scaling (Active)
+- **Goal:** Resolve `BUG-0092`, `BUG-0093`, and `FEAT-0015` in `rocket_bench_tui` (`src/tui/`), with `scripts/*` kept in `**Forbidden paths:**` and `BUG-0082`–`BUG-0085` + `BUG-0090` parked in `backlog`.
+- **Done looks like:** Canvas connection arrowheads use strictly 1-cell ASCII glyphs (`>`, `<`, `v`, `^`) so horizontal arrows never shift component card or `Component Details` borders on any terminal across `Compact`, `Normal`, and `Expanded` zoom scales; `r/S sync` and `push` sit inline on the top utility row (`y = 0`) left of right-aligned `settings  ? help`, giving `render_header` the full `inner_w` width with a single unified width-tier ladder (preserving `GAPS: N` across `16..=22` cols as well); and `+`/`=`/`-` scales the focused `Components` (`List`) or `Component Details` (`Detail`) column width within canvas-protected min/max bounds while `Snap Grid` zoom requires `FocusColumn::Canvas`, with updated panel border hints, Keyboard Help modal, and unit/E2E tests.
+- **Steps:** `STEP 33A`–`STEP 33E` (see `### Up Next` and `## Phase 33 Step Blocks`).
 
 _Note (`TASK-0060`): the 117-column footer layout is accepted as-is because it keeps `? help` and `q quit` visible at 80 columns._
 
@@ -7246,6 +7257,347 @@ Tests:
 
 [POST_GATE]
 cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && grep -qE 'fn render_header_preserves_mode_and_gap_alert_on_narrow_and_long_names\b' src/tui/ui.rs
+
+[HALT_INVARIANT]
+Halt immediately after POST_GATE exits 0 and report verification status.
+```
+
+
+---
+
+## Phase 33 Step Blocks
+
+### STEP 33A: Replace Ambiguous Unicode Canvas Arrowheads with Strictly 1-Cell ASCII Arrowheads (`BUG-0092`)
+
+* **Recommended Command:** `/goal`
+
+```text
+[STEP_ID]
+STEP 33A: Replace Unicode triangle arrowheads (`▶`, `◀`, `▼`, `▲`) in `src/tui/canvas.rs` with strictly 1-cell ASCII arrowheads (`>`, `<`, `v`, `^`) so horizontal connections never shift subsequent card or Component Details borders, and update/add border-alignment tests across `src/tui/canvas.rs`, `src/tui/ui.rs`, and `tests/e2e.rs` (`BUG-0092`).
+
+[SCOPE_LOCK]
+ALLOWED_FILES:
+  - src/tui/canvas.rs
+  - src/tui/ui.rs
+  - tests/e2e.rs
+READ_ONLY_REFS:
+  - src/tui/canvas.rs:255-316 (is_arrow, merge_corridor_glyph)
+  - src/tui/canvas.rs:394-438 (primary_edge_endpoints)
+  - src/tui/canvas.rs:816-847 (candidate_end_anchors)
+  - src/tui/canvas.rs:1078-1085 (place_label_for_edge)
+  - src/tui/canvas.rs:1219-1251 (alternate_label_candidates)
+  - src/tui/ui.rs:1405-1424 (render_canvas_column_displays_connected_cards_progress_and_arrow)
+  - tests/e2e.rs:379-390 (e2e_cli_and_tui_pull_sync_and_render_with_mock_adapter)
+FORBIDDEN_SCOPE:
+  - Any file not listed in ALLOWED_FILES, including src/tui/app/*, src/tui/modal.rs, src/tui/style.rs, src/tui/terminal.rs, scripts/*, and STEPPED_IMPLEMENTATION_PLAN.md.
+  - Do not modify `forbidden_canvas_chars` in `src/tui/ui.rs:2635` (Help modal legitimately contains `'v'` and `'^'`).
+
+[PRE_GATE]
+true
+
+[MUTATION_SPEC]
+Advances: BUG-0092
+Goal: Every canvas connection arrowhead uses a guaranteed 1-cell-wide ASCII glyph (`'>'`, `'<'`, `'v'`, `'^'`) instead of emoji/ambiguous-width Unicode triangles (`'▶'`, `'◀'`, `'▼'`, `'▲'`), eliminating right-shift corruption on subsequent component card borders and the `Component Details` panel border across all zoom scales.
+
+Contract & Behavior:
+  1. `src/tui/canvas.rs`:
+     - Replace `'▶'` -> `'>'`, `'◀'` -> `'<'`, `'▼'` -> `'v'`, and `'▲'` -> `'^'` in:
+       - `is_arrow`
+       - `primary_edge_endpoints` (`RouteDir::Right` -> `'>'`, `RouteDir::Left` -> `'<'`, `RouteDir::Down` -> `'v'`, `RouteDir::Up` -> `'^'`)
+       - `candidate_end_anchors` (same directional mapping)
+       - `place_label_for_edge` (`is_horizontal_seg` matches `'─' | '>' | '<'`)
+       - `alternate_label_candidates` (horizontal matches `'─' | '>' | '<'`, vertical matches `'│' | 'v' | '^'`)
+     - Preserve all existing orthogonal routing, card-avoidance, intersection-merging (`merge_corridor_glyph` keeps arrowheads over box-drawing corridors), and label placement rules.
+     - Update existing unit tests in `src/tui/canvas.rs` asserting `'▶'`, `'◀'`, `'▼'`, `'▲'` to assert `'>'`, `'<'`, `'v'`, `'^'`.
+     - Add unit test `horizontal_and_vertical_arrows_use_single_cell_ascii_and_keep_borders_aligned`.
+  2. `src/tui/ui.rs`:
+     - Update `render_canvas_column_displays_connected_cards_progress_and_arrow` (`src/tui/ui.rs:1422`) to assert `text.contains('>')`.
+  3. `tests/e2e.rs`:
+     - Update `e2e_cli_and_tui_pull_sync_and_render_with_mock_adapter` (`tests/e2e.rs:385`) to assert `snapshot.contains('>')`.
+
+Must still work:
+  - Card-avoiding orthogonal routing, corridor merging (`├`, `┤`, `┬`, `┴`, `┼`), and label placement across `Compact`, `Normal`, and `Expanded` zoom scales.
+  - `render_help_modal_blocks_canvas_bleed_through_and_keeps_right_padding` and all existing E2E and regression tests.
+
+Drops: none
+
+Tests:
+  - `horizontal_and_vertical_arrows_use_single_cell_ascii_and_keep_borders_aligned` (`src/tui/canvas.rs`): builds a multi-card `App` with horizontal (`left -> right` and `right -> left`) and vertical (`top -> bottom` and `bottom -> top`) connections on shared rows/columns and renders via `crate::tui::ui::render` at `140x36` across `ZoomLevel::Compact`, `ZoomLevel::Normal`, and `ZoomLevel::Expanded` -> asserts routed segments and buffer cells contain ASCII arrowheads (`'>'`, `'<'`, `'v'`, `'^'`) at target anchor positions, asserts zero occurrences of `'▶'`, `'◀'`, `'▼'`, `'▲'` anywhere in the rendered buffer, and asserts every card right border (`│`/`║`) and the `Component Details` left/right borders sit at their exact expected x-coordinates on rows shared with horizontal arrows.
+
+[POST_GATE]
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && grep -qE 'fn horizontal_and_vertical_arrows_use_single_cell_ascii_and_keep_borders_aligned\b' src/tui/canvas.rs
+
+[HALT_INVARIANT]
+Halt immediately after POST_GATE exits 0 and report verification status.
+```
+
+---
+
+### STEP 33B: Move `r/S sync` and `push` Inline into Top Utility Bar & Unify Header Width Budgeting (`BUG-0093`)
+
+* **Recommended Command:** `/goal`
+
+```text
+[STEP_ID]
+STEP 33B: Place `r/S sync` and `push` inline to the left of right-aligned `settings  ? help` in `render_top_utility_bar`, remove right-aligned keybinds from `render_header` with a single unified `inner_w` width-tier ladder, and update/add UI tests in `src/tui/ui.rs` (`BUG-0093`).
+
+[SCOPE_LOCK]
+ALLOWED_FILES:
+  - src/tui/ui.rs
+READ_ONLY_REFS:
+  - src/tui/ui.rs:146-317 (mnemonic_key_style, push_mnemonic_item, render_top_utility_bar, render_header)
+  - src/tui/ui.rs:1524-1829 (render_footer_uses_real_case_underlined_mnemonics_and_fits_80_cols, render_reorganized_keybind_bars_across_header_canvas_and_footer, render_header_preserves_mode_and_gap_alert_on_narrow_and_long_names)
+FORBIDDEN_SCOPE:
+  - Any file not listed in ALLOWED_FILES, including src/tui/canvas.rs, src/tui/app/*, src/tui/modal.rs, src/tui/terminal.rs, tests/*, scripts/*, and STEPPED_IMPLEMENTATION_PLAN.md.
+
+[PRE_GATE]
+grep -qE 'fn horizontal_and_vertical_arrows_use_single_cell_ascii_and_keep_borders_aligned\b' src/tui/canvas.rs
+
+[MUTATION_SPEC]
+Advances: BUG-0093
+Goal: `r/S sync` and `push` render inline on row `y = 0` immediately left of far-right `settings  ? help` instead of stacking below them in row `y = 1`, while `render_header` uses the entire `area.width` budget for project title, `MODE`, `GAPS: N`, and `status_message` with no width discontinuities.
+
+Contract & Behavior:
+  1. `src/tui/ui.rs` (`render_top_utility_bar`, `y = 0`):
+     - Right-align utility hints using `mnemonic_key_style` (underlined accent) for `r`, `S`, `p`, `s`, `?` and `muted_style` for labels:
+       - Sync cluster: `r/S sync  push` (14 display cols: `r/S sync` + 2 spaces + `push`).
+       - Inter-cluster gap: 3 spaces (`"   "`), matching `render_footer`'s cluster spacing.
+       - Right cluster: `settings  ? help ` (17 display cols: `settings` + 2 spaces + `? help` + trailing space).
+       - Combined inline line width: 34 display cols (`r/S sync  push   settings  ? help `).
+     - Width handling:
+       - If `usize::from(area.width) >= 34`: render `r/S sync  push   settings  ? help ` right-aligned on `y = 0`.
+       - Else (including `17..=33` and `< 17`): omit `r/S sync  push` and render `settings  ? help ` right-aligned on `y = 0` so `? help` stays intact down to width `17` and clips cleanly without panicking below `17`.
+  2. `src/tui/ui.rs` (`render_header`, `y = 1..=2`):
+     - Remove `right_spans` (`r/S sync` and `push`) completely from `render_header`.
+     - Budget the full `inner_w = usize::from(area.width)` with a single unified width-tier ladder (never concatenating `title_text` and `gaps_text` into one style before truncation):
+       a. If `title_w + mode_w + gaps_w <= inner_w`: render full `title_text` (`header_style`), `mode_text` (`base`), and `gaps_text` (`gap_style`); if `!status_text.is_empty()` and `3 + status_w <= inner_w - (title_w + mode_w + gaps_w)`, append `" | {status_text}"` (`base`), else store `overflow_status = Some(status_text)` for `y = 2`.
+       b. Else if `inner_w >= mode_w + gaps_w + 12`: render `truncate_text(&title_text, inner_w - mode_w - gaps_w)` (`header_style`), full `mode_text` (`base`), and full `gaps_text` (`gap_style`); overflow any non-empty `status_text` to `y = 2`.
+       c. Else if `inner_w >= 6 + gaps_w` (ensuring `>= 3` title columns so at least `" R…"` appears rather than a content-free `"… | "`/`" … | "` prefix): render `truncate_text(&title_text, inner_w - 3 - gaps_w)` (`header_style`), `" | "` (`base`), and full `gaps_text` (`gap_style`); overflow any non-empty `status_text` to `y = 2`.
+       d. Else: render `truncate_text(&gaps_text, inner_w)` (`gap_style`); overflow any non-empty `status_text` to `y = 2`.
+  3. `src/tui/ui.rs` (unit tests):
+     - Update `render_footer_uses_real_case_underlined_mnemonics_and_fits_80_cols` so `r/S sync` and `push` (and underlined `r`, `S`, `p`) are verified on `y = 0` (`utility_row`) and absent from `y = 1` (`header_row`).
+     - Update `render_reorganized_keybind_bars_across_header_canvas_and_footer` so `y = 0` contains `r/S sync`, `push`, `settings`, `? help` in strict left-to-right order (`sync_pos < push_pos < settings_pos < help_pos`, `utility_row.trim_end().ends_with("? help")`) and `y = 1` contains title, `MODE: Navigate`, `GAPS: 1` without `r/S sync` or `push`.
+     - Update `render_header_preserves_mode_and_gap_alert_on_narrow_and_long_names` so `r/S sync` and `push` are asserted on `y = 0` (at widths `>= 34`) and absent from `y = 1`, and verify `GAPS: 1` with bold `alert_error` styling remains intact across every ultra-narrow width `16..=22` as well as `40x16`.
+     - Add `render_top_utility_bar_places_sync_and_push_inline_left_of_settings_and_help`.
+
+Must still work:
+  - `settings` and `? help` remain far right on `y = 0` (so `tests/regression.rs:873` continues to pass).
+  - `MODE` and `GAPS: N` (with bold `alert_error` styling when `gap_count > 0`, `base` when `0`) and bottom-border `status_message` overflow on `y = 2` continue working across narrow and long-project-name terminals.
+  - Bottom footer row (`y = h - 1`) and `Snap Grid` border hints remain unchanged.
+
+Drops: none
+
+Tests:
+  - `render_top_utility_bar_places_sync_and_push_inline_left_of_settings_and_help`: renders `App` at `120x30`, `80x24`, `60x24`, `34x24`, `24x16`, and `16x16` -> at `>= 34` cols asserts `y = 0` ends with `"r/S sync  push   settings  ? help "` with underlined `r`, `S`, `p`, `s`, `?` and `y = 1` omits `"r/S sync"` and `"push"`; at `24x16` asserts `y = 0` omits `"r/S sync"` and `"push"` while keeping `"settings  ? help "` intact at far right; at `16x16` asserts no panic and `y = 1` keeps `"GAPS: 1"` intact.
+  - `render_header_preserves_mode_and_gap_alert_on_narrow_and_long_names`: verifies `GAPS: 1` (bold `alert_error`) across every width `16..=22`, `40x16`, `60x24`–`74x24`, and `80x24` with medium/long names, with zero `"r/S sync"` / `"push"` on `y = 1`.
+
+[POST_GATE]
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && grep -qE 'fn render_top_utility_bar_places_sync_and_push_inline_left_of_settings_and_help\b' src/tui/ui.rs
+
+[HALT_INVARIANT]
+Halt immediately after POST_GATE exits 0 and report verification status.
+```
+
+---
+
+### STEP 33C: Add Canvas-Protected Column Width Scaling Layout & `App` State Methods (`FEAT-0015`)
+
+* **Recommended Command:** `/goal`
+
+```text
+[STEP_ID]
+STEP 33C: Add `column_layout_for` and column-width bounds in `src/tui/ui.rs` plus `App` column-width delta state and focus-aware `scale_focused_up`/`scale_focused_down` methods in `src/tui/app/state.rs`, wired into `render()` with layout/clamping unit tests (`FEAT-0015`).
+
+[SCOPE_LOCK]
+ALLOWED_FILES:
+  - src/tui/ui.rs
+  - src/tui/app/state.rs
+READ_ONLY_REFS:
+  - src/tui/ui.rs:34-75 (column_layout, render)
+  - src/tui/app/state.rs:48-120 (App, App::new, zoom_in, zoom_out)
+FORBIDDEN_SCOPE:
+  - Any file not listed in ALLOWED_FILES, including src/tui/app/actions.rs, src/tui/app/mod.rs, src/tui/canvas.rs, tests/*, scripts/*, and STEPPED_IMPLEMENTATION_PLAN.md.
+  - Do not change `pub fn column_layout(area: Rect) -> [Rect; 3]` signature or its default `(0, 0)` widths.
+  - Do not change `App::zoom_in` or `App::zoom_out` behavior.
+
+[PRE_GATE]
+grep -qE 'fn render_top_utility_bar_places_sync_and_push_inline_left_of_settings_and_help\b' src/tui/ui.rs
+
+[MUTATION_SPEC]
+Advances: FEAT-0015
+Goal: `App` tracks independent width deltas for `Components` and `Component Details`, `render()` computes three-column rects through a canvas-protected `column_layout_for`, and `App::scale_focused_up` / `App::scale_focused_down` step the focused column cleanly with dead-keypress-free clamping and safe resize behavior.
+
+Contract & Behavior:
+  1. `src/tui/ui.rs`:
+     - Export constants:
+       - `pub const COLUMN_WIDTH_STEP: i16 = 4;`
+       - `pub const MIN_LIST_WIDTH: u16 = 10;`
+       - `pub const MAX_LIST_WIDTH: u16 = 48;`
+       - `pub const MIN_DETAIL_WIDTH: u16 = 12;`
+       - `pub const MAX_DETAIL_WIDTH: u16 = 60;`
+       - `pub const MIN_CANVAS_WIDTH: u16 = 20;`
+     - Add `pub fn column_layout_for(area: Rect, list_width_delta: i16, detail_width_delta: i16) -> [Rect; 3]` and have `pub fn column_layout(area: Rect) -> [Rect; 3]` delegate to `column_layout_for(area, 0, 0)`:
+       - Base widths remain `base_left = ((u32::from(area.width) * 19 / 100) as u16).clamp(14, 22).min(area.width / 3)` and `base_right = ((u32::from(area.width) * 25 / 100) as u16).clamp(18, 30).min(area.width / 3)`.
+       - When `list_width_delta == 0 && detail_width_delta == 0`, return the exact default split `(base_left, remaining, base_right)`.
+       - Otherwise clamp `left_w` to `[MIN_LIST_WIDTH.min(base_left), MAX_LIST_WIDTH.min(area.width / 2).max(base_left)]` and `right_w` to `[MIN_DETAIL_WIDTH.min(base_right), MAX_DETAIL_WIDTH.min(area.width / 2).max(base_right)]`.
+       - Protect center canvas: `min_canvas = MIN_CANVAS_WIDTH.min(area.width / 3)` and `side_budget = area.width.saturating_sub(min_canvas)`. If `left_w.saturating_add(right_w) > side_budget`, trim excess first from any positive expansion above `(base_left, base_right)` (proportionally / deterministically) and if still above `side_budget` down toward `(min_left, min_right)` until `left_w + right_w <= side_budget`, guaranteeing `cols[1].width >= min_canvas`, non-overlapping columns, and `cols[0].width + cols[1].width + cols[2].width == area.width` with zero underflow/panic for all `area.width` including `0`.
+     - In `render(frame, app)`: set `app.last_body_width = Some(chunks[2].width)` and call `column_layout_for(chunks[2], app.list_width_delta, app.detail_width_delta)`.
+  2. `src/tui/app/state.rs`:
+     - Add public fields on `App` initialized in `App::new`:
+       - `pub list_width_delta: i16` (`0`)
+       - `pub detail_width_delta: i16` (`0`)
+       - `pub last_body_width: Option<u16>` (`None`)
+     - Add `pub fn scale_focused_up(&mut self)` and `pub fn scale_focused_down(&mut self)`:
+       - `FocusColumn::Canvas`: delegates to `self.zoom_in()` / `self.zoom_out()`.
+       - `FocusColumn::List`: computes candidate delta (`saturating_add`/`saturating_sub(COLUMN_WIDTH_STEP)`). When `self.last_body_width` is `Some(body_w)`, evaluates `column_layout_for` at `Rect::new(0, 0, body_w, 1)` against default `(0, 0)` and stores the achieved `i16` delta `(new_left - base_left)` so repeated presses past min/max accumulate zero dead-keypress debt, setting `self.status_message = format!("Components width: {} cols", new_cols[0].width)`. When `self.last_body_width` is `None`, clamps delta to `-12..=34` and sets `self.status_message` to `"Components width: default"` (if `0`) or `format!("Components width: {delta:+} cols")`.
+       - `FocusColumn::Detail`: identical logic for `self.detail_width_delta`, `new_cols[2].width`, headless clamp `-18..=42`, and `self.status_message` `"Details width: {} cols"` / `"Details width: default"` / `format!("Details width: {delta:+} cols")`.
+  3. `src/tui/ui.rs` (unit tests):
+     - Add `column_layout_for_scales_side_columns_and_protects_canvas_across_widths`.
+
+Must still work:
+  - `column_layout(area)` returns identical rects to prior behavior (including `>= 60%` canvas width at `140` cols and 4x4 Compact capacity at `114x26`).
+  - Existing `+`/`=`/`-` key handling in `actions.rs` and all existing unit/E2E/regression tests continue to pass until `STEP 33D` wires key dispatch.
+
+Drops: none
+
+Tests:
+  - `column_layout_for_scales_side_columns_and_protects_canvas_across_widths` (`src/tui/ui.rs`): calls `column_layout_for` at widths `140`, `120`, `80`, `60`, `40`, and `0` with default `(0, 0)`, positive/negative `list_width_delta`, positive/negative `detail_width_delta`, and extreme simultaneous deltas `(+200, +200)` / `(-200, -200)` -> asserts `(0, 0)` matches `column_layout(area)`, positive deltas widen the target column up to max bounds, negative deltas narrow it down to min bounds, center canvas width is always `>= MIN_CANVAS_WIDTH.min(width / 3)`, rects never overlap, and widths always sum to `area.width`.
+
+[POST_GATE]
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && grep -qE 'pub fn column_layout_for\b' src/tui/ui.rs && grep -qE 'pub fn scale_focused_up\b' src/tui/app/state.rs && grep -qE 'fn column_layout_for_scales_side_columns_and_protects_canvas_across_widths\b' src/tui/ui.rs
+
+[HALT_INVARIANT]
+Halt immediately after POST_GATE exits 0 and report verification status.
+```
+
+---
+
+### STEP 33D: Wire Focus-Aware `+/-` Key Dispatch & Update/Add Zoom and Column-Scaling Tests (`FEAT-0015`)
+
+* **Recommended Command:** `/boost`
+
+```text
+[STEP_ID]
+STEP 33D: Route `+`/`=`/`-` in `App::handle_key` (`src/tui/app/actions.rs`) to `scale_focused_up`/`scale_focused_down` so canvas zoom requires `FocusColumn::Canvas` while `List`/`Detail` focus scales column width, update existing canvas-zoom tests in `src/tui/app/mod.rs`, `src/tui/canvas.rs`, and `tests/e2e.rs`, and add focus-aware scaling tests (`FEAT-0015`).
+
+[SCOPE_LOCK]
+ALLOWED_FILES:
+  - src/tui/app/actions.rs
+  - src/tui/app/mod.rs
+  - src/tui/canvas.rs
+  - tests/e2e.rs
+READ_ONLY_REFS:
+  - src/tui/app/state.rs:105-160 (zoom_in, zoom_out, scale_focused_up, scale_focused_down)
+  - src/tui/app/actions.rs:860-880 (handle_key)
+  - src/tui/app/mod.rs:1638-1671 (zoom_keys_cycle_between_compact_normal_and_expanded)
+  - src/tui/canvas.rs:2100-2145 (zoom_out_pulls_scroll_back_to_show_all_fitting_cards)
+  - tests/e2e.rs:1145-1206 (e2e_canvas_zoom_levels_and_compact_4x4_capacity)
+  - tests/e2e.rs:1320-1374 (e2e_vertical_scroll_and_minimum_4x4_compact_canvas)
+FORBIDDEN_SCOPE:
+  - Any file not listed in ALLOWED_FILES, including src/tui/ui.rs, src/tui/modal.rs, src/tui/terminal.rs, scripts/*, and STEPPED_IMPLEMENTATION_PLAN.md.
+
+[PRE_GATE]
+grep -qE 'pub fn scale_focused_up\b' src/tui/app/state.rs && grep -qE 'pub fn column_layout_for\b' src/tui/ui.rs
+
+[MUTATION_SPEC]
+Advances: FEAT-0015
+Goal: Pressing `+`/`=` or `-` scales the currently focused column (`Components` when `FocusColumn::List`, `Snap Grid` zoom when `FocusColumn::Canvas`, `Component Details` when `FocusColumn::Detail`), verified end-to-end across unit and integration tests.
+
+Contract & Behavior:
+  1. `src/tui/app/actions.rs`:
+     - In `App::handle_key`, route `KeyCode::Char('+') | KeyCode::Char('=')` to `self.scale_focused_up()` and `KeyCode::Char('-')` to `self.scale_focused_down()`.
+  2. `src/tui/app/mod.rs`:
+     - Update `zoom_keys_cycle_between_compact_normal_and_expanded` to switch focus to `FocusColumn::Canvas` (via `KeyCode::Tab`) before testing `+`/`=`/`-` canvas zoom transitions.
+     - Add unit test `scale_keys_are_focus_aware_for_list_canvas_and_detail`.
+  3. `src/tui/canvas.rs`:
+     - Update `zoom_out_pulls_scroll_back_to_show_all_fitting_cards` (`src/tui/canvas.rs:2120`) to focus `FocusColumn::Canvas` (via `KeyCode::Tab`) before pressing `+`/`-`.
+  4. `tests/e2e.rs`:
+     - Update `e2e_canvas_zoom_levels_and_compact_4x4_capacity` and `e2e_vertical_scroll_and_minimum_4x4_compact_canvas` to focus `FocusColumn::Canvas` (via `KeyCode::Tab`) before pressing `+`/`=`/`-` for canvas zoom, switching back to `FocusColumn::List` (`KeyCode::BackTab`) around `select_component_by_id` (which navigates linearly with `Down`/`Up`), then returning to `FocusColumn::Canvas` (`KeyCode::Tab`) before `-`/`-`.
+     - Add E2E test `e2e_focus_aware_column_width_scaling_and_canvas_zoom`.
+
+Must still work:
+  - Modal text input (`+`, `=`, `-` inside modals) remains captured by the active modal before `handle_key` reaches column/zoom dispatch.
+  - `Tab` / `BackTab` focus cycling (`List -> Canvas -> Detail -> List`) and directional navigation (`hjkl`/arrows) behave identically.
+  - `App::zoom_in()` and `App::zoom_out()` direct methods continue to zoom the canvas unconditionally.
+
+Drops:
+  - Pressing `+`/`=`/`-` while focused on `FocusColumn::List` or `FocusColumn::Detail` no longer zooms the `Snap Grid` canvas; it now expands/contracts the focused side column instead, and canvas zoom requires `FocusColumn::Canvas` (`FEAT-0015`).
+
+Tests:
+  - `scale_keys_are_focus_aware_for_list_canvas_and_detail` (`src/tui/app/mod.rs`): starts on `FocusColumn::List`, exercises `+`, `=`, `-` (verifying `list_width_delta` changes while `viewport.zoom == ZoomLevel::Compact` and `detail_width_delta == 0`), presses `Tab` to `FocusColumn::Canvas` and exercises `+`/`-` (verifying `viewport.zoom` changes while deltas stay constant), presses `Tab` to `FocusColumn::Detail` and exercises `+`/`-` (verifying `detail_width_delta` changes while `viewport.zoom` and `list_width_delta` stay constant), and sets `last_body_width = Some(80)` then presses `+` repeatedly past max followed by a single `-` to prove zero dead-keypress debt.
+  - `e2e_focus_aware_column_width_scaling_and_canvas_zoom` (`tests/e2e.rs`): creates a workspace `App`, renders at `120x30`, widens `Components` on `List` focus (`+`/`+`) and verifies the rendered buffer's `Components` column expands while `Snap Grid` stays `[Compact]`, tabs to `Canvas` and verifies `+` transitions `[Compact]` -> `[Normal]` without altering side column widths, tabs to `Detail` and widens/narrows `Component Details` verifying its rendered border moves accordingly, then re-renders at `60x24` to prove safe canvas-protected clamping on terminal shrink.
+
+[POST_GATE]
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && grep -qE 'scale_focused_up' src/tui/app/actions.rs && grep -qE 'fn scale_keys_are_focus_aware_for_list_canvas_and_detail\b' src/tui/app/mod.rs && grep -qE 'fn e2e_focus_aware_column_width_scaling_and_canvas_zoom\b' tests/e2e.rs
+
+[HALT_INVARIANT]
+Halt immediately after POST_GATE exits 0 and report verification status.
+```
+
+---
+
+### STEP 33E: Add Column Width Border Hints, Update Keyboard Help Modal & Add Rendered UI Tests (`FEAT-0015`)
+
+* **Recommended Command:** `/goal`
+
+```text
+[STEP_ID]
+STEP 33E: Add `+/- width` bottom-border hints on `Components` and `Component Details` panels, update `ModalState::Help` right-column zoom/width wording while preserving 19-row height and 7-column alignment, and add rendered column-scaling UI tests in `src/tui/ui.rs` (`FEAT-0015`).
+
+[SCOPE_LOCK]
+ALLOWED_FILES:
+  - src/tui/ui.rs
+READ_ONLY_REFS:
+  - src/tui/canvas.rs:1281-1300 (Snap Grid bottom-border hint styling)
+  - src/tui/ui.rs:395-510 (render_component_list, render_detail_panel)
+  - src/tui/ui.rs:1007-1117 (ModalState::Help)
+  - src/tui/ui.rs:1584-1707 (render_reorganized_keybind_bars_across_header_canvas_and_footer)
+  - src/tui/ui.rs:1832-1864 (render_help_modal_fits_80x24_without_wrapping_or_footer_clipping)
+  - src/tui/ui.rs:2735-2876 (render_help_modal_aligns_right_column_across_narrow_and_wide_widths)
+FORBIDDEN_SCOPE:
+  - Any file not listed in ALLOWED_FILES, including src/tui/canvas.rs, src/tui/app/*, src/tui/modal.rs, src/tui/terminal.rs, tests/*, scripts/*, and STEPPED_IMPLEMENTATION_PLAN.md.
+
+[PRE_GATE]
+grep -qE 'fn e2e_focus_aware_column_width_scaling_and_canvas_zoom\b' tests/e2e.rs
+
+[MUTATION_SPEC]
+Advances: FEAT-0015
+Goal: Users see discoverable `+/- width` hints on the `Components` and `Component Details` panel borders (paralleling `+/- zoom  filter` on `Snap Grid`) and updated focus-aware `Zoom & Width` descriptions in the Keyboard Help modal without regressing Help alignment or narrow-terminal rendering.
+
+Contract & Behavior:
+  1. `src/tui/ui.rs` (`render_component_list` and `render_detail_panel`):
+     - Attach a right-aligned `.title_bottom(...)` hint using `mnemonic_key_style(&app.theme)` on `"+/-"` and `style::muted_style(&app.theme)` on surrounding spaces/`" width "` (matching `Snap Grid`'s border hint styling):
+       - When `area.width >= 13`: `" +/- width "` (11 cols, fits inside `area.width - 2 >= 11`).
+       - When `7 <= area.width < 13`: `" +/- "` (5 cols, fits cleanly even when narrowed to `MIN_LIST_WIDTH = 10` or `MIN_DETAIL_WIDTH = 12`).
+       - When `area.width < 7`: omit the bottom border hint.
+  2. `src/tui/ui.rs` (`ModalState::Help`):
+     - Update only the first 3 rows of `right_rows` (preserving 15 total rows, 19-row modal height, 7-column key prefix alignment, zero wrapping, and `>= 1` blank space before right border across `60x24`, `68x24`, `79x24`, `80x24`, and `120x30`):
+       - Narrow (`area.width < 80`, max right width `<= 23` cols):
+         - `("Zoom & Width", true)`
+         - `("+ / =  Zoom in / widen", false)`
+         - `("-      Zoom out/narrow", false)`
+       - Wide (`area.width >= 80`, max right width `<= 39` cols):
+         - `("Zoom & Width", true)`
+         - `("+ / =  Zoom in / widen pane", false)`
+         - `("-      Zoom out / narrow pane", false)`
+     - Notice both narrow and wide variants preserve `"Zoom in"` and `"Zoom out"` substrings so existing Help modal tests in `src/tui/ui.rs` and `tests/e2e.rs` remain satisfied.
+  3. `src/tui/ui.rs` (unit tests):
+     - Update `render_help_modal_aligns_right_column_across_narrow_and_wide_widths` (`expected_right_rows` rows 0–2) to assert the updated `Zoom & Width` heading and descriptions across all 5 terminal sizes (`60x24`, `68x24`, `79x24`, `80x24`, `120x30`).
+     - Extend `render_reorganized_keybind_bars_across_header_canvas_and_footer` to assert `+/- width` appears on both `Components` and `Component Details` bottom borders at `80x24` and `120x30` (and stays absent from the bottom footer bar).
+     - Add `render_focus_aware_column_scaling_updates_rendered_borders_and_hints`.
+
+Must still work:
+  - `render_help_modal_fits_80x24_without_wrapping_or_footer_clipping`, `render_help_modal_blocks_canvas_bleed_through_and_keeps_right_padding`, and `tests/e2e.rs` Help modal assertions all continue to pass.
+  - `Snap Grid` keeps its `+/- zoom  filter` bottom-border hint unchanged.
+  - Narrow terminals (`60x24`, `40x16`) and minimized side columns (`10` / `12` cols) render cleanly without panic or border corruption.
+
+Drops: none
+
+Tests:
+  - `render_focus_aware_column_scaling_updates_rendered_borders_and_hints`: renders `App` at `80x24` and `120x30` -> verifies default `Components` and `Component Details` bottom borders display `+/- width`; sends `+` on `List` focus and verifies the rendered `Components` right border (`│`) shifts right by 4 cols while `Snap Grid` stays `[Compact]`; narrows `Components` to `MIN_LIST_WIDTH` (`10` cols) and verifies its bottom border cleanly falls back to `+/-` without panic; tabs to `Detail`, sends `+`, and verifies the rendered `Component Details` left border (`│`) shifts left by 4 cols while `Components` stays unchanged.
+
+[POST_GATE]
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && grep -qE 'fn render_focus_aware_column_scaling_updates_rendered_borders_and_hints\b' src/tui/ui.rs
 
 [HALT_INVARIANT]
 Halt immediately after POST_GATE exits 0 and report verification status.

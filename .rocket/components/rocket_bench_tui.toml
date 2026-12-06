@@ -53,6 +53,12 @@ title = "Clear Connect Component Direction (<A> depends on <target>)"
 pushed = true
 external_id = "FEAT-0004"
 
+[[features]]
+id = "focus_aware_column_scaling"
+title = "Add focus-aware column width scaling (+/-) for Components and Component Details columns"
+pushed = true
+external_id = "FEAT-0015"
+
 [[external_tasks]]
 external_id = "STEPS-rocket_bench_tui"
 title = "Completed 8 implementation steps"
@@ -79,6 +85,11 @@ title = "Relocate and reorganize TUI keybind bar across header, Snap Grid border
 status = "complete"
 
 [[external_tasks]]
+external_id = "FEAT-0015"
+title = "Add focus-aware column width scaling (+/-) for Components and Component Details columns"
+status = "pending"
+
+[[external_tasks]]
 external_id = "BUG-0086"
 title = "Connection routing and line intersections corrupt TUI canvas at all zoom scales"
 status = "complete"
@@ -97,3 +108,13 @@ status = "complete"
 external_id = "BUG-0089"
 title = "Header drops MODE early and truncates GAPS: N on narrow widths or medium/long project names"
 status = "complete"
+
+[[external_tasks]]
+external_id = "BUG-0092"
+title = "Horizontal connection arrows shift subsequent component card and Component Details borders right on the same row"
+status = "pending"
+
+[[external_tasks]]
+external_id = "BUG-0093"
+title = "Place sync and push inline to the left of settings and help instead of stacking in the top-right corner"
+status = "pending"

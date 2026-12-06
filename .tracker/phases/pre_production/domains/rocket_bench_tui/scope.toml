@@ -25,14 +25,14 @@ created_at = "2026-12-03T19:19:35Z"
 [[items.bugs]]
 id = "BUG-0088"
 title = "Help modal row 13 shifts 'q      Quit' 8 columns right across all widths"
-status = "pending"
+status = "closed"
 severity = "medium"
 created_at = "2026-12-04T13:33:40Z"
 
 [[items.bugs]]
 id = "BUG-0089"
 title = "Header drops MODE early and truncates GAPS: N on narrow widths or medium/long project names"
-status = "pending"
+status = "closed"
 severity = "medium"
 created_at = "2026-12-04T13:33:41Z"
 
@@ -116,7 +116,7 @@ created_at = "2026-12-04T12:44:01Z"
 [[items.tasks]]
 id = "TASK-0169"
 title = "Add Help right-column alignment, <80 col layout, and long-project-name header tests in src/tui/ui.rs"
-status = "pending"
+status = "closed"
 severity = "low"
 created_at = "2026-12-04T13:33:42Z"
 

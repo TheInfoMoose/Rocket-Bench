@@ -2,11 +2,11 @@
 id = "BUG-0088"
 type = "bug"
 title = "Help modal row 13 shifts 'q      Quit' 8 columns right across all widths"
-status = "pending"
+status = "closed"
 severity = "medium"
 scope_ref = "rocket_bench_tui"
 created_at = "2026-12-04T13:33:40Z"
-updated_at = "2026-12-04T13:34:11Z"
+updated_at = "2026-12-06T02:57:00Z"
 
 [effort]
 logged_time_minutes = 0
@@ -14,4 +14,8 @@ iteration_count = 1
 
 [history]
 recurrence_count = 0
-previous_fixes = []
+
+[[history.previous_fixes]]
+date = "2026-12-06"
+commit = "bb2cc36"
+summary = "Fixed Help modal right-column alignment, 7-col right-key prefix, and <80 col padding in STEP 32A"

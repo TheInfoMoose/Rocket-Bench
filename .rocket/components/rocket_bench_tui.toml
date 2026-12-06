@@ -55,7 +55,7 @@ external_id = "FEAT-0004"
 
 [[external_tasks]]
 external_id = "STEPS-rocket_bench_tui"
-title = "Completed 6 implementation steps"
+title = "Completed 8 implementation steps"
 status = "complete"
 
 [[external_tasks]]
@@ -91,14 +91,9 @@ status = "complete"
 [[external_tasks]]
 external_id = "BUG-0088"
 title = "Help modal row 13 shifts 'q      Quit' 8 columns right across all widths"
-status = "pending"
+status = "complete"
 
 [[external_tasks]]
 external_id = "BUG-0089"
 title = "Header drops MODE early and truncates GAPS: N on narrow widths or medium/long project names"
-status = "pending"
-
-[[external_tasks]]
-external_id = "TASK-0169"
-title = "Add Help right-column alignment, <80 col layout, and long-project-name header tests in src/tui/ui.rs"
-status = "pending"
+status = "complete"

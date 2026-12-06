@@ -204,8 +204,15 @@ fn e2e_cli_lifecycle_and_mock_adapter_roundtrip() {
     storage::save_project_config(dir.path(), &project.config).expect("save project config");
 
     // 3. Audit --strict exits non-zero while `data_stream` is a gap
-    let audit_before = execute_command(dir.path(), &adapters_path, Command::Audit { strict: true })
-        .expect("run strict audit before sync");
+    let audit_before = execute_command(
+        dir.path(),
+        &adapters_path,
+        Command::Audit {
+            strict: true,
+            fail_on_warnings: false,
+        },
+    )
+    .expect("run strict audit before sync");
     assert_eq!(audit_before.exit_code, 1);
     assert!(audit_before.stdout.contains("data_stream"));
 
@@ -313,8 +320,15 @@ fn e2e_cli_lifecycle_and_mock_adapter_roundtrip() {
     assert_eq!(synced_stream.external_tasks[0].status, TaskStatus::Complete);
 
     // 6. Audit --strict exits 0 now that all gaps are closed and features pushed
-    let audit_after = execute_command(dir.path(), &adapters_path, Command::Audit { strict: true })
-        .expect("run strict audit after sync");
+    let audit_after = execute_command(
+        dir.path(),
+        &adapters_path,
+        Command::Audit {
+            strict: true,
+            fail_on_warnings: false,
+        },
+    )
+    .expect("run strict audit after sync");
     assert_eq!(audit_after.exit_code, 0);
     assert!(audit_after.stdout.contains("No audit findings."));
 }

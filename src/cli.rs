@@ -42,6 +42,8 @@ pub enum Command {
     Audit {
         #[arg(long)]
         strict: bool,
+        #[arg(long)]
+        fail_on_warnings: bool,
     },
     Export {
         #[arg(long, value_enum)]
@@ -88,7 +90,10 @@ pub fn execute_command(root: &Path, adapters_path: &Path, command: Command) -> R
                 exit_code: 0,
             })
         }
-        Command::Audit { strict } => {
+        Command::Audit {
+            strict,
+            fail_on_warnings,
+        } => {
             let project = storage::load_project(root)?;
             let findings = audit::audit_project(&project);
 
@@ -109,7 +114,13 @@ pub fn execute_command(root: &Path, adapters_path: &Path, command: Command) -> R
             let has_error = findings
                 .iter()
                 .any(|finding| finding.severity == FindingSeverity::Error);
-            let exit_code = if strict && has_error { 1 } else { 0 };
+            let exit_code = if fail_on_warnings {
+                i32::from(!findings.is_empty())
+            } else if strict && has_error {
+                1
+            } else {
+                0
+            };
 
             Ok(CliOutput { stdout, exit_code })
         }
@@ -277,8 +288,15 @@ mod tests {
         };
         storage::save_component(dir.path(), &view_box).expect("save view_box");
 
-        let out = execute_command(dir.path(), &adapters, Command::Audit { strict: true })
-            .expect("audit workspace");
+        let out = execute_command(
+            dir.path(),
+            &adapters,
+            Command::Audit {
+                strict: true,
+                fail_on_warnings: false,
+            },
+        )
+        .expect("audit workspace");
         assert_eq!(out.exit_code, 1);
         assert!(out.stdout.contains("view_box"));
     }
@@ -644,11 +662,269 @@ mod tests {
         ));
         assert!(!log_a.exists());
 
-        let audit_out =
-            execute_command(dir.path(), &adapters_path, Command::Audit { strict: false })
-                .expect("non-strict audit workspace");
+        let audit_out = execute_command(
+            dir.path(),
+            &adapters_path,
+            Command::Audit {
+                strict: false,
+                fail_on_warnings: false,
+            },
+        )
+        .expect("non-strict audit workspace");
         assert_eq!(audit_out.exit_code, 0);
         assert!(audit_out.stdout.contains("[ERROR]"));
         assert!(audit_out.stdout.contains("view_box"));
+    }
+
+    #[test]
+    fn cli_audit_strict_fails_on_hierarchy_drift_and_fail_on_warnings_fails_on_warnings() {
+        use crate::model::{Connection, EdgeKind};
+        use clap::Parser as _;
+
+        let tracked_component = |id: &str, name: &str, pos: GridPos| {
+            let mut comp = scaffold_component(id, name, ComponentKind::UiView, pos);
+            comp.features.push(FeatureItem {
+                id: format!("{id}_f1"),
+                title: format!("Tracked feature for {id}"),
+                pushed: true,
+                external_id: Some(format!("EXT-{id}")),
+            });
+            comp
+        };
+
+        // 1. Half-wired sub-component: parent_id set without Contains edge
+        {
+            let dir = tempfile::tempdir().expect("create tempdir");
+            let adapters = dir.path().join("adapters.toml");
+            storage::init_workspace(dir.path(), "drift-parent", "Parent-only drift")
+                .expect("init workspace");
+
+            let parent =
+                tracked_component("parent_svc", "Parent Service", GridPos { col: 0, row: 0 });
+            let mut child =
+                tracked_component("child_svc", "Child Service", GridPos { col: 1, row: 0 });
+            child.parent_id = Some("parent_svc".to_string());
+            storage::save_component(dir.path(), &parent).expect("save parent");
+            storage::save_component(dir.path(), &child).expect("save child");
+
+            let non_strict = execute_command(
+                dir.path(),
+                &adapters,
+                Command::Audit {
+                    strict: false,
+                    fail_on_warnings: false,
+                },
+            )
+            .expect("audit non-strict parent drift");
+            assert_eq!(non_strict.exit_code, 0);
+            assert!(non_strict.stdout.contains("[ERROR]"));
+            assert!(non_strict
+                .stdout
+                .contains("without matching Contains connection"));
+
+            let strict = execute_command(
+                dir.path(),
+                &adapters,
+                Command::Audit {
+                    strict: true,
+                    fail_on_warnings: false,
+                },
+            )
+            .expect("audit strict parent drift");
+            assert_eq!(strict.exit_code, 1);
+            assert!(strict.stdout.contains("[ERROR]"));
+            assert!(strict
+                .stdout
+                .contains("without matching Contains connection"));
+        }
+
+        // 2. Half-wired sub-component: Contains edge without parent_id
+        {
+            let dir = tempfile::tempdir().expect("create tempdir");
+            let adapters = dir.path().join("adapters.toml");
+            storage::init_workspace(dir.path(), "drift-edge", "Contains-only drift")
+                .expect("init workspace");
+
+            let parent =
+                tracked_component("parent_svc", "Parent Service", GridPos { col: 0, row: 0 });
+            let child = tracked_component("child_svc", "Child Service", GridPos { col: 1, row: 0 });
+            storage::save_component(dir.path(), &parent).expect("save parent");
+            storage::save_component(dir.path(), &child).expect("save child");
+
+            let mut project = storage::load_project(dir.path()).expect("load project");
+            project.config.connections.push(Connection {
+                from: "parent_svc".to_string(),
+                to: "child_svc".to_string(),
+                kind: EdgeKind::Contains,
+                label: None,
+            });
+            storage::save_project_config(dir.path(), &project.config).expect("save project config");
+
+            let non_strict = execute_command(
+                dir.path(),
+                &adapters,
+                Command::Audit {
+                    strict: false,
+                    fail_on_warnings: false,
+                },
+            )
+            .expect("audit non-strict edge drift");
+            assert_eq!(non_strict.exit_code, 0);
+            assert!(non_strict.stdout.contains("[ERROR]"));
+            assert!(non_strict.stdout.contains("does not match child parent_id"));
+
+            let strict = execute_command(
+                dir.path(),
+                &adapters,
+                Command::Audit {
+                    strict: true,
+                    fail_on_warnings: false,
+                },
+            )
+            .expect("audit strict edge drift");
+            assert_eq!(strict.exit_code, 1);
+            assert!(strict.stdout.contains("[ERROR]"));
+            assert!(strict.stdout.contains("does not match child parent_id"));
+        }
+
+        // 3. Warning-only workspace (UnpushedFeatures only)
+        {
+            let dir = tempfile::tempdir().expect("create tempdir");
+            let adapters = dir.path().join("adapters.toml");
+            storage::init_workspace(dir.path(), "warn-only", "Warning only")
+                .expect("init workspace");
+
+            let mut hud = scaffold_component(
+                "hud",
+                "HUD",
+                ComponentKind::UiView,
+                GridPos { col: 0, row: 0 },
+            );
+            hud.features.push(FeatureItem {
+                id: "hud_f1".to_string(),
+                title: "Pending feature".to_string(),
+                pushed: false,
+                external_id: None,
+            });
+            storage::save_component(dir.path(), &hud).expect("save hud");
+
+            let strict_only = execute_command(
+                dir.path(),
+                &adapters,
+                Command::Audit {
+                    strict: true,
+                    fail_on_warnings: false,
+                },
+            )
+            .expect("audit strict on warnings");
+            assert_eq!(strict_only.exit_code, 0);
+            assert!(strict_only.stdout.contains("[WARN]"));
+
+            let fail_warn = execute_command(
+                dir.path(),
+                &adapters,
+                Command::Audit {
+                    strict: false,
+                    fail_on_warnings: true,
+                },
+            )
+            .expect("audit fail-on-warnings on warnings");
+            assert_eq!(fail_warn.exit_code, 1);
+            assert!(fail_warn.stdout.contains("[WARN]"));
+
+            let strict_and_warn = execute_command(
+                dir.path(),
+                &adapters,
+                Command::Audit {
+                    strict: true,
+                    fail_on_warnings: true,
+                },
+            )
+            .expect("audit strict + fail-on-warnings on warnings");
+            assert_eq!(strict_and_warn.exit_code, 1);
+            assert!(strict_and_warn.stdout.contains("[WARN]"));
+        }
+
+        // 4. Error-only workspace (gap component)
+        {
+            let dir = tempfile::tempdir().expect("create tempdir");
+            let adapters = dir.path().join("adapters.toml");
+            storage::init_workspace(dir.path(), "err-only", "Error only").expect("init workspace");
+
+            let gap = Component {
+                id: "gap_box".to_string(),
+                name: "Gap Box".to_string(),
+                kind: ComponentKind::UiView,
+                parent_id: None,
+                description: String::new(),
+                relative_path: None,
+                position: GridPos { col: 0, row: 0 },
+                tags: Vec::new(),
+                tech_stack: Vec::new(),
+                files: Vec::new(),
+                flags: Vec::new(),
+                features: Vec::new(),
+                external_tasks: Vec::new(),
+                markdown_body: String::new(),
+            };
+            storage::save_component(dir.path(), &gap).expect("save gap");
+
+            let fail_warn = execute_command(
+                dir.path(),
+                &adapters,
+                Command::Audit {
+                    strict: false,
+                    fail_on_warnings: true,
+                },
+            )
+            .expect("audit fail-on-warnings on error");
+            assert_eq!(fail_warn.exit_code, 1);
+            assert!(fail_warn.stdout.contains("[ERROR]"));
+            assert!(fail_warn.stdout.contains("gap_box"));
+        }
+
+        // 5. Clean workspace
+        {
+            let dir = tempfile::tempdir().expect("create tempdir");
+            let adapters = dir.path().join("adapters.toml");
+            storage::init_workspace(dir.path(), "clean", "Clean workspace")
+                .expect("init workspace");
+
+            let clean = tracked_component("core", "Core", GridPos { col: 0, row: 0 });
+            storage::save_component(dir.path(), &clean).expect("save core");
+
+            let out = execute_command(
+                dir.path(),
+                &adapters,
+                Command::Audit {
+                    strict: true,
+                    fail_on_warnings: true,
+                },
+            )
+            .expect("audit clean workspace");
+            assert_eq!(out.exit_code, 0);
+            assert!(out.stdout.contains("No audit findings."));
+        }
+
+        // 6. Clap parsing checks
+        let parsed_warn = Cli::try_parse_from(["rktb", "audit", "--fail-on-warnings"])
+            .expect("parse --fail-on-warnings");
+        assert!(matches!(
+            parsed_warn.command,
+            Some(Command::Audit {
+                strict: false,
+                fail_on_warnings: true
+            })
+        ));
+
+        let parsed_both = Cli::try_parse_from(["rktb", "audit", "--strict", "--fail-on-warnings"])
+            .expect("parse --strict --fail-on-warnings");
+        assert!(matches!(
+            parsed_both.command,
+            Some(Command::Audit {
+                strict: true,
+                fail_on_warnings: true
+            })
+        ));
     }
 }

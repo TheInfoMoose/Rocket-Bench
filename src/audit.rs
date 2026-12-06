@@ -194,7 +194,7 @@ pub fn audit_project(project: &Project) -> Vec<AuditFinding> {
                     && !contains_edges.contains(&(parent_id, component.id.as_str()))
                 {
                     findings.push(AuditFinding {
-                        severity: FindingSeverity::Warning,
+                        severity: FindingSeverity::Error,
                         kind: FindingKind::HierarchyDrift,
                         component_id: Some(component.id.clone()),
                         message: format!(
@@ -265,7 +265,7 @@ pub fn audit_project(project: &Project) -> Vec<AuditFinding> {
             && parent_by_id.get(conn.to.as_str()).copied() != Some(conn.from.as_str())
         {
             findings.push(AuditFinding {
-                severity: FindingSeverity::Warning,
+                severity: FindingSeverity::Error,
                 kind: FindingKind::HierarchyDrift,
                 component_id: Some(conn.to.clone()),
                 message: format!(
@@ -520,7 +520,7 @@ mod tests {
         }));
         assert!(findings.iter().any(|finding| {
             finding.kind == FindingKind::HierarchyDrift
-                && finding.severity == FindingSeverity::Warning
+                && finding.severity == FindingSeverity::Error
                 && finding.component_id.as_deref() == Some("drift_target")
         }));
     }

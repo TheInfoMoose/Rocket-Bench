@@ -1,0 +1,32 @@
+# Changelog
+
+All notable changes to Rocket Bench (`rktb`) are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [0.1.0] - 2026-12-06
+
+Initial tagged release of Rocket Bench (`rktb`), a retro-futuristic Rust TUI (`ratatui`) and CLI architecture planning workbench backed by `.rocket/` TOML manifests, Markdown component specs, RON themes, and external command-based adapters.
+
+### Added
+
+- **Workspace Storage & Data Model (`.rocket/`)**
+  - Project configuration (`.rocket/project.toml`), component manifests (`.rocket/components/<id>.toml`), and Markdown specifications (`.rocket/components/<id>.md`) with atomic write-then-rename persistence and symlink containment guards.
+  - Component hierarchy (`parent_id` + `EdgeKind::Contains`), prototyping archetypes (`concept`, `interface`, `logic`, `data`, `integration`, `custom` plus backwards-compatible legacy kinds), features, and external task tracking.
+- **Interactive TUI (`rktb`)**
+  - Three-pane layout (Component List, Snap Grid Canvas, Component Details) with focus-aware `+/-` scaling (canvas zoom `Compact` / `Normal` / `Expanded` and canvas-protected side-pane width scaling).
+  - Orthogonal connection routing with card avoidance and strictly 1-cell ASCII arrowheads.
+  - Full component, sub-component, and edge lifecycle modals (`n`, `a`, `e`, `E`, `d`, `D`, `m`, `c`), transactional save rollback on disk failure, and automatic `Contains` deduplication/reparenting.
+  - Sub-component expand/collapse (`Space`/`Enter`) with collision shifting, Gaps Only filter (`f`), Settings modal (`s`), RON theme switcher (`t`) with built-in `crt_amber` theme, full view/buffer refresh (`Ctrl+L` / `F5`), `$EDITOR` Markdown editing (`v`, defaulting to `nano`), and adaptive keyboard help modal (`?`).
+  - Background adapter push/pull (`p`, `r`/`S`), `--auto-pull`, and optional periodic polling via `RKTB_POLL_INTERVAL_SECS`.
+- **CLI Subcommands**
+  - `rktb init` to scaffold a `.rocket/` workspace.
+  - `rktb component add|edit|remove` and `rktb connect add|remove` for non-interactive CRUD with automatic `parent_id`, `Contains` edge, and grid bounds synchronization.
+  - `rktb audit [--strict] [--fail-on-warnings]` covering missing files, broken/self-loop connections, cycles, and `HierarchyDrift` (error severity).
+  - `rktb export --format <manifest|roadmap|json>` for TOML manifests, Markdown roadmaps, and JSON project exports.
+  - `rktb push` and `rktb pull` for external tracker synchronization via `adapters.toml`.
+- **CI, Security & Release Automation**
+  - Cross-platform GitHub Actions CI (`ubuntu-latest`, `macos-latest`, `windows-latest`) running formatting, clippy (`-D warnings`), tests, rustdoc (`-D warnings`), `cargo package --locked`, `cargo audit --deny warnings`, shell script checks, and Linux git-install smoke tests.
+  - Tagged release workflow (`.github/workflows/release.yml`) publishing Linux (`x86_64-unknown-linux-gnu`), macOS (`aarch64-apple-darwin`), and Windows (`x86_64-pc-windows-msvc`) release archives with `.sha256` checksums.
+
+[0.1.0]: https://github.com/TheInfoMoose/Rocket-Bench/releases/tag/v0.1.0

@@ -11,6 +11,14 @@ Rocket Bench is a Rust terminal user interface (`ratatui`) and CLI tool for plan
 
 ### Install directly from Git (recommended)
 
+Install the latest tagged release (`v0.1.0`):
+
+```bash
+cargo install --git https://github.com/TheInfoMoose/Rocket-Bench.git --tag v0.1.0 --locked
+```
+
+Or install the latest `master` commit:
+
 ```bash
 cargo install --git https://github.com/TheInfoMoose/Rocket-Bench.git --locked
 ```
@@ -102,7 +110,7 @@ Running `rktb` without a subcommand opens the interactive TUI.
 | Variable | Behavior |
 | :--- | :--- |
 | `RKTB_POLL_INTERVAL_SECS` | Positive integer interval in seconds for automatic `pull` sync in the TUI when `active_adapters` is non-empty and no modal is open. Disabled when unset, invalid, or `0`. |
-| `EDITOR` | External editor command launched when pressing `v` in the TUI to edit `.rocket/components/<id>.md`. Split on ASCII whitespace into program and arguments; falls back to `vi` when unset or blank. |
+| `EDITOR` | External editor command launched when pressing `v` in the TUI to edit `.rocket/components/<id>.md`. Split on ASCII whitespace into program and arguments; falls back to `nano` when unset or blank. |
 
 ## TUI Keyboard Reference
 
@@ -136,11 +144,13 @@ The TUI layout consists of a header bar, three columns (Component List, Snap Gri
 
 | Key | Action |
 | :--- | :--- |
-| `+` / `=` | Zoom in (`Compact` → `Normal` → `Expanded`; defaults to `Compact`, fitting `>= 4×4` cards on `>= 114x26` terminals) |
-| `-` | Zoom out (`Expanded` → `Normal` → `Compact`) |
+| `+` / `=` | Focus-aware: zoom in on the Canvas (`Compact` → `Normal` → `Expanded`; defaults to `Compact`, fitting `>= 4×4` cards on `>= 114x26` terminals), or widen the focused List / Detail pane while preserving minimum canvas width |
+| `-` | Focus-aware: zoom out on the Canvas (`Expanded` → `Normal` → `Compact`), or narrow the focused List / Detail pane |
 | `r` / `S` | Pull status from active adapters |
 | `p` | Push selected component & features |
 | `t` | Switch RON theme |
+| `s` | Open Settings modal |
+| `Ctrl+L` / `F5` | Refresh TUI view and terminal buffer |
 
 ### General
 
@@ -158,6 +168,7 @@ The TUI layout consists of a header bar, three columns (Component List, Snap Gri
   - `e` (Edit Component) supports changing component archetypes (`kind`) and includes an `Add Sub-component` action.
   - `E` (Edit Edge) supports `EdgeKind::Contains` (`contains`) to ingest existing cards as sub-components or detach them when changed away. When multiple matching connections exist, the modal opens with the first matching connection selected: cycle candidates with `[` / `]` or `PgUp` / `PgDn` on the Kind field, and with `PgUp` / `PgDn` on the Label field (where `[` / `]` type literal characters).
 - **Delete confirmation (`d`, `D`)**: `Enter` or `y` confirms deletion, `Esc` or `n` cancels. When `D` matches multiple connections, it opens with the first matching connection selected and `↑` / `↓` selects among candidates.
+- **Settings (`s`)**: `↑`/`↓` or `j`/`k` selects an entry, `Enter` opens it (such as the RON Theme switcher), `Esc` cancels.
 - **Theme switcher (`t`)**: `↑`/`↓` or `j`/`k` selects a theme, `Enter` applies and saves to `.rocket/project.toml`, `Esc` cancels.
 - **Keyboard help (`?`)**: `Esc`, `?`, `Enter`, or `q` closes the modal.
 
@@ -332,11 +343,22 @@ RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --workspace --locked
 
 ## Releases
 
-Pushing a `v*` Git tag (or dispatching the Release workflow manually) triggers `.github/workflows/release.yml`, which builds release binaries and packages platform archives alongside `.sha256` checksum files for:
+Release history is tracked in [CHANGELOG.md](CHANGELOG.md) and published on [GitHub Releases](https://github.com/TheInfoMoose/Rocket-Bench/releases).
 
-- **Linux** (`x86_64-unknown-linux-gnu`, `.tar.gz` + `.sha256`)
-- **macOS** (`aarch64-apple-darwin`, `.tar.gz` + `.sha256`)
-- **Windows** (`x86_64-pc-windows-msvc`, `.zip` + `.sha256`)
+- **Current release:** `v0.1.0`
+
+Pushing a `v*` Git tag (or dispatching the Release workflow manually) triggers `.github/workflows/release.yml`, which builds release binaries with `cargo build --release --locked` and packages platform archives alongside `.sha256` checksum files for:
+
+- **Linux** (`x86_64-unknown-linux-gnu`, `rktb-<tag>-x86_64-unknown-linux-gnu.tar.gz` + `.sha256`)
+- **macOS** (`aarch64-apple-darwin`, `rktb-<tag>-aarch64-apple-darwin.tar.gz` + `.sha256`)
+- **Windows** (`x86_64-pc-windows-msvc`, `rktb-<tag>-x86_64-pc-windows-msvc.zip` + `.sha256`)
+
+Verify a downloaded Unix archive before extracting:
+
+```bash
+sha256sum -c rktb-v0.1.0-x86_64-unknown-linux-gnu.tar.gz.sha256
+tar -xzf rktb-v0.1.0-x86_64-unknown-linux-gnu.tar.gz
+```
 
 ## Repository Layout
 

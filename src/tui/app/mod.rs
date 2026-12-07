@@ -2792,4 +2792,338 @@ args = ["-c", 'printf "%s" "{\"external_id\":\"FEAT-42\"}"']
         app.handle_key(key(KeyCode::Esc));
         assert_eq!(app.mode, InputMode::Navigate);
     }
+
+    #[test]
+    fn edit_connection_contains_reparents_without_hierarchy_drift_or_duplicates() {
+        use crate::audit::{FindingKind, FindingSeverity};
+        use crate::storage::{init_workspace, load_project, save_component};
+
+        let dir = tempfile::tempdir().expect("tempdir");
+        init_workspace(
+            dir.path(),
+            "Reparent Test",
+            "Reparent Contains without drift or duplicates",
+        )
+        .expect("init workspace");
+
+        let make_tracked = |id: &str, col: u16| {
+            let mut comp = make_component(id);
+            comp.position = GridPos { col, row: 0 };
+            comp.features.push(FeatureItem {
+                id: format!("{id}_f1"),
+                title: format!("{id} feature"),
+                pushed: false,
+                external_id: None,
+            });
+            comp
+        };
+
+        let parent_a = make_tracked("parent_a", 0);
+        let parent_b = make_tracked("parent_b", 1);
+        let mut child = make_tracked("child", 2);
+        child.parent_id = Some("parent_a".to_string());
+
+        save_component(dir.path(), &parent_a).expect("save parent_a");
+        save_component(dir.path(), &parent_b).expect("save parent_b");
+        save_component(dir.path(), &child).expect("save child");
+
+        let mut project = load_project(dir.path()).expect("load project");
+        project.config.connections = vec![
+            Connection {
+                from: "parent_a".to_string(),
+                to: "child".to_string(),
+                kind: EdgeKind::Contains,
+                label: None,
+            },
+            Connection {
+                from: "parent_a".to_string(),
+                to: "child".to_string(),
+                kind: EdgeKind::DependsOn,
+                label: Some("dep".to_string()),
+            },
+            Connection {
+                from: "parent_b".to_string(),
+                to: "child".to_string(),
+                kind: EdgeKind::Invokes,
+                label: Some("calls".to_string()),
+            },
+        ];
+        save_project_config(dir.path(), &project.config).expect("save config");
+
+        let project = load_project(dir.path()).expect("reload project");
+        let theme = default_theme().expect("default theme");
+        let mut app = App::new(dir.path().to_path_buf(), project, theme);
+
+        // Select parent_b (visible list: parent_a at 0, parent_b at 1)
+        app.handle_key(key(KeyCode::Char('j')));
+        assert_eq!(app.selected_component().expect("parent_b").id, "parent_b");
+
+        // Open EditConnection modal for parent_b -> child (Invokes), cycle to Contains, submit
+        app.handle_key(key(KeyCode::Char('E')));
+        assert_eq!(app.mode, InputMode::Modal);
+        app.handle_key(key(KeyCode::Right)); // Invokes (3) -> Contains (4)
+        app.handle_key(key(KeyCode::Enter));
+
+        assert_eq!(app.mode, InputMode::Navigate);
+        assert!(app.modal.is_none());
+
+        // Verify in-memory state
+        assert_eq!(
+            app.project
+                .component("child")
+                .expect("child in memory")
+                .parent_id
+                .as_deref(),
+            Some("parent_b")
+        );
+        let mem_contains: Vec<_> = app
+            .project
+            .config
+            .connections
+            .iter()
+            .filter(|c| c.kind == EdgeKind::Contains && c.to == "child")
+            .collect();
+        assert_eq!(mem_contains.len(), 1);
+        assert_eq!(mem_contains[0].from, "parent_b");
+        assert!(app.project.config.connections.iter().any(|c| {
+            c.from == "parent_a"
+                && c.to == "child"
+                && c.kind == EdgeKind::DependsOn
+                && c.label.as_deref() == Some("dep")
+        }));
+        assert!(
+            !app.audit_findings
+                .iter()
+                .any(|f| f.kind == FindingKind::HierarchyDrift),
+            "expected zero HierarchyDrift findings in memory: {:?}",
+            app.audit_findings
+        );
+        assert!(
+            !app.audit_findings
+                .iter()
+                .any(|f| f.severity == FindingSeverity::Error),
+            "expected zero Error audit findings in memory: {:?}",
+            app.audit_findings
+        );
+
+        // Verify on-disk state
+        let reloaded = load_project(dir.path()).expect("reload project");
+        assert_eq!(
+            reloaded
+                .component("child")
+                .expect("child on disk")
+                .parent_id
+                .as_deref(),
+            Some("parent_b")
+        );
+        let disk_contains: Vec<_> = reloaded
+            .config
+            .connections
+            .iter()
+            .filter(|c| c.kind == EdgeKind::Contains && c.to == "child")
+            .collect();
+        assert_eq!(disk_contains.len(), 1);
+        assert_eq!(disk_contains[0].from, "parent_b");
+        assert!(reloaded.config.connections.iter().any(|c| {
+            c.from == "parent_a"
+                && c.to == "child"
+                && c.kind == EdgeKind::DependsOn
+                && c.label.as_deref() == Some("dep")
+        }));
+        let reloaded_findings = audit_project(&reloaded);
+        assert!(
+            !reloaded_findings
+                .iter()
+                .any(|f| f.kind == FindingKind::HierarchyDrift),
+            "expected zero HierarchyDrift findings on disk: {:?}",
+            reloaded_findings
+        );
+        assert!(
+            !reloaded_findings
+                .iter()
+                .any(|f| f.severity == FindingSeverity::Error),
+            "expected zero Error audit findings on disk: {:?}",
+            reloaded_findings
+        );
+
+        // Add a second functional edge parent_b -> child (Invokes) on disk and reload App
+        let mut updated_config = reloaded.config.clone();
+        updated_config.connections.push(Connection {
+            from: "parent_b".to_string(),
+            to: "child".to_string(),
+            kind: EdgeKind::Invokes,
+            label: None,
+        });
+        save_project_config(dir.path(), &updated_config).expect("save config with Invokes");
+
+        let project = load_project(dir.path()).expect("reload project for duplicate test");
+        let theme = default_theme().expect("default theme");
+        let mut app = App::new(dir.path().to_path_buf(), project, theme);
+
+        // Select parent_b, open E, cycle to Invokes edge (]), switch to Contains, set label "owned", submit
+        app.handle_key(key(KeyCode::Char('j')));
+        assert_eq!(app.selected_component().expect("parent_b").id, "parent_b");
+        app.handle_key(key(KeyCode::Char('E')));
+        assert_eq!(app.mode, InputMode::Modal);
+        app.handle_key(key(KeyCode::Char(']')));
+        app.handle_key(key(KeyCode::Right)); // Invokes (3) -> Contains (4)
+        app.handle_key(key(KeyCode::Tab)); // Label field
+        for ch in "owned".chars() {
+            app.handle_key(key(KeyCode::Char(ch)));
+        }
+        app.handle_key(key(KeyCode::Enter));
+
+        assert_eq!(app.mode, InputMode::Navigate);
+        assert!(app.modal.is_none());
+
+        let reloaded_dup = load_project(dir.path()).expect("reload after duplicate conversion");
+        let dup_contains: Vec<_> = reloaded_dup
+            .config
+            .connections
+            .iter()
+            .filter(|c| c.kind == EdgeKind::Contains && c.to == "child")
+            .collect();
+        assert_eq!(dup_contains.len(), 1);
+        assert_eq!(dup_contains[0].from, "parent_b");
+        assert_eq!(dup_contains[0].label.as_deref(), Some("owned"));
+        let dup_findings = audit_project(&reloaded_dup);
+        assert!(
+            !dup_findings
+                .iter()
+                .any(|f| f.kind == FindingKind::HierarchyDrift),
+            "expected zero HierarchyDrift findings after duplicate conversion: {:?}",
+            dup_findings
+        );
+    }
+
+    #[test]
+    fn edit_connection_contains_reparent_rolls_back_on_component_save_failure() {
+        use crate::audit::FindingKind;
+        use crate::storage::{init_workspace, load_project, save_component};
+
+        let dir = tempfile::tempdir().expect("tempdir");
+        init_workspace(
+            dir.path(),
+            "Reparent Rollback",
+            "Rollback Contains reparent on component save failure",
+        )
+        .expect("init workspace");
+
+        let mut parent_a = make_component("parent_a");
+        parent_a.position = GridPos { col: 0, row: 0 };
+        let mut parent_b = make_component("parent_b");
+        parent_b.position = GridPos { col: 1, row: 0 };
+        let mut child = make_component("child");
+        child.position = GridPos { col: 2, row: 0 };
+        child.parent_id = Some("parent_a".to_string());
+
+        save_component(dir.path(), &parent_a).expect("save parent_a");
+        save_component(dir.path(), &parent_b).expect("save parent_b");
+        save_component(dir.path(), &child).expect("save child");
+
+        let mut project = load_project(dir.path()).expect("load project");
+        project.config.connections = vec![
+            Connection {
+                from: "parent_a".to_string(),
+                to: "child".to_string(),
+                kind: EdgeKind::Contains,
+                label: None,
+            },
+            Connection {
+                from: "parent_b".to_string(),
+                to: "child".to_string(),
+                kind: EdgeKind::DependsOn,
+                label: None,
+            },
+        ];
+        save_project_config(dir.path(), &project.config).expect("save config");
+
+        let project = load_project(dir.path()).expect("reload project");
+        let theme = default_theme().expect("default theme");
+        let mut app = App::new(dir.path().to_path_buf(), project, theme);
+
+        // Replace .rocket/components/child.toml with a directory so save_component fails cross-platform
+        let child_toml = dir
+            .path()
+            .join(ROCKET_DIR)
+            .join(COMPONENTS_DIR)
+            .join("child.toml");
+        let saved_child_bytes = std::fs::read(&child_toml).expect("read child.toml");
+        std::fs::remove_file(&child_toml).expect("remove child.toml");
+        std::fs::create_dir(&child_toml).expect("create blocking dir at child.toml");
+
+        // Select parent_b, press E, cycle DependsOn (0) -> Contains (4), submit
+        app.handle_key(key(KeyCode::Char('j')));
+        assert_eq!(app.selected_component().expect("parent_b").id, "parent_b");
+        app.handle_key(key(KeyCode::Char('E')));
+        assert_eq!(app.mode, InputMode::Modal);
+        for _ in 0..4 {
+            app.handle_key(key(KeyCode::Right));
+        }
+        app.handle_key(key(KeyCode::Enter));
+
+        // Modal stays open with error; in-memory state unchanged
+        assert_eq!(app.mode, InputMode::Modal);
+        if let Some(ModalState::EditConnection(ref form)) = app.modal {
+            assert!(form.error.is_some());
+        } else {
+            panic!("expected EditConnection modal to remain open");
+        }
+        assert!(
+            app.status_message
+                .contains("Failed to save component child"),
+            "unexpected status_message: {}",
+            app.status_message
+        );
+        assert_eq!(
+            app.project
+                .component("child")
+                .expect("child in memory")
+                .parent_id
+                .as_deref(),
+            Some("parent_a")
+        );
+        assert!(app
+            .project
+            .config
+            .connections
+            .iter()
+            .any(|c| { c.from == "parent_a" && c.to == "child" && c.kind == EdgeKind::Contains }));
+        assert!(app
+            .project
+            .config
+            .connections
+            .iter()
+            .any(|c| { c.from == "parent_b" && c.to == "child" && c.kind == EdgeKind::DependsOn }));
+
+        // Remove blocking directory and restore child.toml, then verify on-disk rollback
+        std::fs::remove_dir(&child_toml).expect("remove blocking dir");
+        std::fs::write(&child_toml, saved_child_bytes).expect("restore child.toml");
+
+        let reloaded = load_project(dir.path()).expect("reload after rollback");
+        assert_eq!(
+            reloaded
+                .component("child")
+                .expect("child on disk")
+                .parent_id
+                .as_deref(),
+            Some("parent_a")
+        );
+        assert!(reloaded
+            .config
+            .connections
+            .iter()
+            .any(|c| { c.from == "parent_a" && c.to == "child" && c.kind == EdgeKind::Contains }));
+        assert!(reloaded
+            .config
+            .connections
+            .iter()
+            .any(|c| { c.from == "parent_b" && c.to == "child" && c.kind == EdgeKind::DependsOn }));
+        assert!(
+            !audit_project(&reloaded)
+                .iter()
+                .any(|f| f.kind == FindingKind::HierarchyDrift),
+            "expected zero HierarchyDrift findings after rollback"
+        );
+    }
 }

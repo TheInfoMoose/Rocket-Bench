@@ -529,6 +529,15 @@ impl App {
                 conn.kind = kind;
                 conn.label = label;
 
+                if kind == EdgeKind::Contains {
+                    let mut idx = 0usize;
+                    candidate_config.connections.retain(|c| {
+                        let keep = idx == pos || !(c.kind == EdgeKind::Contains && c.to == to);
+                        idx += 1;
+                        keep
+                    });
+                }
+
                 let updated_to_comp = if kind == EdgeKind::Contains {
                     self.project.component(&to).map(|c| {
                         let mut updated = c.clone();

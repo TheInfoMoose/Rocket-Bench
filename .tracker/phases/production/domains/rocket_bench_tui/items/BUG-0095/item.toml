@@ -2,11 +2,11 @@
 id = "BUG-0095"
 type = "bug"
 title = "TUI UpdateConnection leaves dual Contains edges when reparenting (HierarchyDrift error)"
-status = "pending"
+status = "closed"
 severity = "medium"
 scope_ref = "rocket_bench_tui"
 created_at = "2026-12-06T23:29:53Z"
-updated_at = "2026-12-06T23:31:02Z"
+updated_at = "2026-12-07T00:57:56Z"
 
 [effort]
 logged_time_minutes = 0
@@ -14,4 +14,8 @@ iteration_count = 1
 
 [history]
 recurrence_count = 0
-previous_fixes = []
+
+[[history.previous_fixes]]
+date = "2026-12-07"
+commit = "97bfd0d"
+summary = "Fixed in STEP 35A: prune competing and duplicate Contains edges in ModalAction::UpdateConnection with rollback and unit tests"

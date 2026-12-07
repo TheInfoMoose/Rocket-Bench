@@ -61,7 +61,7 @@ external_id = "FEAT-0015"
 
 [[external_tasks]]
 external_id = "STEPS-rocket_bench_tui"
-title = "Completed 14 implementation steps"
+title = "Completed 15 implementation steps"
 status = "complete"
 
 [[external_tasks]]
@@ -97,4 +97,4 @@ status = "complete"
 [[external_tasks]]
 external_id = "BUG-0095"
 title = "TUI UpdateConnection leaves dual Contains edges when reparenting (HierarchyDrift error)"
-status = "pending"
+status = "complete"

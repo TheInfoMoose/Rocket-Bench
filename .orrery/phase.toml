@@ -1,7 +1,19 @@
 # Written by phased-step.sh new-phase from the plan's Up Next table.
 # Regenerated every phase; edits here are lost.
-phase = "35"
+phase = "36"
 
 [[queue]]
-step = "35A"
-item = "TASK-0184"
+step = "36A"
+item = "TASK-0185"
+
+[[queue]]
+step = "36B"
+item = "TASK-0186"
+
+[[queue]]
+step = "36C"
+item = "TASK-0187"
+
+[[queue]]
+user = "36D"
+title = "Push master, verify live CI green, then tag & push v0.1.1"

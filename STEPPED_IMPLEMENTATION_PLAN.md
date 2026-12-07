@@ -4,7 +4,7 @@
 
 **Workflow:** phased
 
-**Nebulous stage:** `production`
+**Nebulous stage:** `post_production`
 
 **Base gate:** `cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace`
 
@@ -20,7 +20,7 @@
 - **Coder (`Neon Medium` for routine `/goal` steps, escalating to `Neon High` on `/boost` or Strike-1 retry; `Carbon` only when flagged complex/escalation)** executes one step inside `ALLOWED_FILES`. It never commits, never edits this plan or forbidden paths, and files bugs or scope lapses as **pending** Nebulous items.
 - **Two code-fault failures** on one step, or an unamendable scope lapse → the step is deferred (`phased:step_defer`: saves attempt patch, restores step files, parks the task). A step whose `PRE_GATE` fails is deferred without dispatching an agent. Deferrals exceeding `max(2, ⌈steps/3⌉)` stop the phase early.
 
-**Phase goal (Phase 35):** Clear the sole active-phase (`production`) pending item (`BUG-0095`): fix `ModalAction::UpdateConnection` in `src/tui/app/actions.rs` so editing a connection to `EdgeKind::Contains` prunes competing prior-parent and duplicate `Contains` edges targeting `to` while preserving non-`Contains` edges, transactional rollback, and clean `audit_project` (zero `HierarchyDrift` errors), with unit tests in `src/tui/app/mod.rs` — keeping `scripts/*` in `**Forbidden paths:**`, `Nebulous stage` on `production`, and all 8 `backlog` low-severity items (`BUG-0082`–`BUG-0085`, `BUG-0090`, `BUG-0096`–`BUG-0098`) parked.
+**Phase goal (Phase 36):** Remediate the two scheduled CI failures from run `47884953024` (`serde_json` 1.0.154 `RUSTSEC-2026-0649` / `RUSTSEC-2026-0650` -> `>= 1.0.157` locked in `Cargo.toml`/`Cargo.lock`/`tests/ci_parity.rs`, and `Check (macos-latest)` Monday `:00` UTC arm64 runner acquisition timeout -> staggered non-zero-minute weekly cron in `.github/workflows/ci.yml` while keeping full `[ubuntu-latest, macos-latest, windows-latest]` coverage) and cut patch release `v0.1.1` (`Cargo.toml`, `Cargo.lock`, `CHANGELOG.md`, `README.md`, followed by `[USER] 36D` push/verify/tag) — transitioning Nebulous lifecycle stage `production -> post_production`, keeping `scripts/*` in `**Forbidden paths:**`, and leaving all 8 `backlog` low-severity items (`BUG-0082`–`BUG-0085`, `BUG-0090`, `BUG-0096`–`BUG-0098`) parked.
 
 **Side findings, bugs and scope lapses** become **pending neb items**, reviewed once at phase end. Every Up Next row has a neb task (`source_ref` = `STEP <ID>`); commits start with `[<TASK-ID>](<scope>)`.
 
@@ -28,7 +28,10 @@
 
 | # | Step | Command | Scope | Target Files | Waits on |
 | :---: | :--- | :---: | :--- | :--- | :--- |
-| 1 | **STEP 35A** | `/goal` | tui | `src/tui/app/actions.rs`, `src/tui/app/mod.rs` | — |
+| 1 | **STEP 36A** | `/goal` | packaging | `Cargo.toml`, `Cargo.lock`, `tests/ci_parity.rs` | — |
+| 2 | **STEP 36B** | `/goal` | ci | `.github/workflows/ci.yml`, `tests/ci_parity.rs` | — |
+| 3 | **STEP 36C** | `/goal` | packaging | `Cargo.toml`, `Cargo.lock`, `CHANGELOG.md`, `README.md` | STEP 36A, STEP 36B |
+| 4 | **[USER] 36D** | — | Push master, verify live CI green, then tag & push v0.1.1 | `git push origin master && git tag -a v0.1.1 -m "Release v0.1.1" && git push origin v0.1.1` | STEP 36C |
 
 ### Completed
 
@@ -164,6 +167,7 @@
 | **STEP 34C** | Done (`65aa304`) | `/boost` | cli | `src/cli.rs` |
 | **STEP 34D** | Done (`b3efa2e`) | `/goal` | cli | `src/cli.rs` |
 | **STEP 34E** | Done (`69f1565`) | `/goal` | tests | `tests/e2e.rs`, `README.md` |
+| **STEP 35A** | Done (`97bfd0d`) | `/goal` | tui | `src/tui/app/actions.rs`, `src/tui/app/mod.rs` |
 
 ### Future phases
 
@@ -190,6 +194,7 @@
 - **Decisions (2026-12-06, Phase 33):** Keep `scripts/*` in `**Forbidden paths:**` and leave `BUG-0082`–`BUG-0085` (`backlog/docs`) and `BUG-0090` (`backlog/rocket_bench_tui`) parked in `backlog`. Schedule a 5-step Phase 33 (`STEP 33A`–`STEP 33E`) resolving all 3 active-phase (`pre_production/rocket_bench_tui`) items (`BUG-0092`, `BUG-0093`, `FEAT-0015`): use strictly 1-cell ASCII arrowheads (`>`, `<`, `v`, `^`) in `src/tui/canvas.rs` to eliminate terminal border shifts across all zoom scales (`BUG-0092`); move `r/S sync` and `push` inline onto `render_top_utility_bar` (`y = 0`) left of `settings  ? help` with a 3-space cluster gap and unify `render_header` (`y = 1..=2`) width budgeting on `inner_w` (`BUG-0093`, naturally subsuming backlog `BUG-0091`); and add focus-aware `+/-` stepped column width scaling (`COLUMN_WIDTH_STEP = 4`, canvas-protected bounds, dead-keypress-free clamping) for `FocusColumn::List` and `FocusColumn::Detail` while gating `Snap Grid` zoom to `FocusColumn::Canvas`, with border hints and updated Help modal (`FEAT-0015`).
 - **Decisions (2026-12-06, Phase 34):** Record `**Nebulous stage:** \`production\`` in the plan header following the approved `pre_production -> production` transition at Phase 33 review; keep `scripts/*` in `**Forbidden paths:**` and leave `BUG-0082`–`BUG-0085` (`backlog/docs`) and `BUG-0090` (`backlog/rocket_bench_tui`) parked in `backlog`. Schedule a 5-step Phase 34 (`STEP 34A`–`STEP 34E`) clearing all 4 pending `production` items (`BUG-0094`, `TASK-0178`, `FEAT-0017`, `FEAT-0016`): normalize both side-column deltas with focused-column priority in `scale_list_by`/`scale_detail_by` so `+` never shrinks the focused pane and `status_message` matches rendered width (`BUG-0094`, `TASK-0178`); escalate `FindingKind::HierarchyDrift` to `FindingSeverity::Error` (making `rktb audit --strict` automatically catch half-wired sub-components) and add `--fail-on-warnings` to `rktb audit` (`FEAT-0017`); add `rktb component add|edit|remove` and `rktb connect add|remove` CLI subcommands preserving `parent_id` <-> `EdgeKind::Contains` parity, global grid uniqueness, and atomic rollback (`FEAT-0016`); and add end-to-end TUI/CLI tests plus `README.md` CLI documentation.
 - **Decisions (2026-12-06, Phase 35):** Keep `scripts/*` in `**Forbidden paths:**`, keep `**Nebulous stage:** \`production\``, and leave all 8 `backlog` low-severity items (`BUG-0082`–`BUG-0085`, `BUG-0090`, `BUG-0096`–`BUG-0098`) parked in `backlog`. Schedule a 1-step Phase 35 fix pass (`STEP 35A`) resolving the sole active-phase (`production/rocket_bench_tui`) pending item `BUG-0095` (`ModalAction::UpdateConnection` reparenting and duplicate `Contains` edge pruning with rollback preservation and unit tests). Under the sub-phase drift guardrail, this is the single fix sub-phase for Phase 34.
+- **Decisions (2026-12-07, Phase 36):** Transition Nebulous lifecycle stage `production -> post_production` following the tagged `v0.1.0` release (`fd13289`) and `0` pending `production` items (leaving the 4 open `.rocket/` umbrella feature anchors `FEAT-0007`–`FEAT-0010` in `production` and all 8 low-severity `backlog` items parked); keep `scripts/*` in `**Forbidden paths:**`. Schedule a 3-step + 1-user-action Phase 36 (`STEP 36A`–`STEP 36C`, `[USER] 36D`) to remediate CI run `47884953024`: upgrade `serde_json` to `>= 1.0.157` (`RUSTSEC-2026-0649`, `RUSTSEC-2026-0650`) and lock both `Cargo.toml` and `Cargo.lock` in `tests/ci_parity.rs`; stagger `.github/workflows/ci.yml`'s weekly Monday cron from `"0 6 * * 1"` to `"37 11 * * 1"` to mitigate top-of-hour `macos-latest` arm64 runner acquisition starvation while retaining full `[ubuntu-latest, macos-latest, windows-latest]` CI coverage; bump crate version and release docs (`Cargo.toml`, `Cargo.lock`, `CHANGELOG.md`, `README.md`) to `0.1.1`; and gate the live `master` push, CI green confirmation, and `v0.1.1` tag push as `[USER] 36D`.
 
 #### Phase 18: TUI, Canvas & Responsiveness Fixes (Done)
 - **Goal:** Fix Phase 17 follow-up bugs (`BUG-0054`–`BUG-0056`), fix all TUI, canvas, and terminal bugs (`BUG-0024`–`BUG-0032`, `BUG-0040`–`BUG-0043`), and eliminate UI-thread blocking and idle redraw/allocation overhead (`TASK-0074`, `TASK-0075`, `TASK-0077`).
@@ -278,10 +283,15 @@
 - **Done looks like:** `scale_list_by` and `scale_detail_by` normalize both side-column deltas from resolved `column_layout_for` widths with focused-column priority over opposing above-base slack so `+` never shrinks the focused pane, `-` never widens the unfocused pane, and `status_message` matches actual rendered column width even under `side_budget` contention (`80x24`) and post-shrink resizing (`140x36 -> 60x24`); `FindingKind::HierarchyDrift` is `FindingSeverity::Error` (failing `rktb audit --strict`) and `rktb audit --fail-on-warnings` fails on any `[ERROR]` or `[WARN]` (including `UnpushedFeatures`); `rktb component add|edit|remove` and `rktb connect add|remove` keep `parent_id`, `EdgeKind::Contains`, and globally unique grid coordinates synchronized with cycle/overlap/argument validation and atomic rollback; and unit + E2E tests plus `README.md` lock in all new behaviors.
 - **Steps:** `STEP 34A`–`STEP 34E` (completed).
 
-#### Phase 35: TUI `UpdateConnection` `Contains` Reparenting Fix (Active)
+#### Phase 35: TUI `UpdateConnection` `Contains` Reparenting Fix (Done)
 - **Goal:** Resolve the sole active-phase (`production`) pending item (`BUG-0095`) in `rocket_bench_tui`, keeping `scripts/*` in `**Forbidden paths:**` and all 8 `backlog` items parked.
 - **Done looks like:** `ModalAction::UpdateConnection` (`src/tui/app/actions.rs`) prunes any other `EdgeKind::Contains` edge targeting `to` (both competing prior-parent edges and duplicate same-parent `Contains` edges) before saving when `kind == EdgeKind::Contains`, preserves non-`Contains` edges and transactional rollback on `save_component` failure, yields zero `FindingKind::HierarchyDrift` errors in `audit_project` (in memory and reloaded from disk), and is covered by unit tests in `src/tui/app/mod.rs`.
-- **Steps:** `STEP 35A` (see `### Up Next` and `## Phase 35 Step Blocks`).
+- **Steps:** `STEP 35A` (completed).
+
+#### Phase 36: RustSec `serde_json` Patch, CI Schedule Stagger & `v0.1.1` Patch Release (Active)
+- **Goal:** Resolve the `serde_json` RustSec advisories (`RUSTSEC-2026-0649`, `RUSTSEC-2026-0650`), mitigate the scheduled Monday `:00` UTC `macos-latest` runner starvation in `.github/workflows/ci.yml` without weakening macOS CI coverage, bump Rocket Bench to `0.1.1`, and push/verify/tag `v0.1.1` (`post_production` stage, `scripts/*` kept in `**Forbidden paths:**`, 8 `backlog` items parked).
+- **Done looks like:** `Cargo.toml` requires `serde_json = "1.0.157"` and `Cargo.lock` resolves `serde_json >= 1.0.157` with `tests/ci_parity.rs` locking both; `.github/workflows/ci.yml` keeps `[ubuntu-latest, macos-latest, windows-latest]` and staggers its weekly cron to `"37 11 * * 1"` with a parity test rejecting top-of-hour/missing schedules; `Cargo.toml`, `Cargo.lock`, `CHANGELOG.md`, and `README.md` reflect `0.1.1` with `cargo test --workspace --locked` and `cargo package --locked --allow-dirty` passing; and `[USER] 36D` pushes `master`, verifies all 5 live GitHub Actions `CI` jobs pass green (including `Security Audit & Script Checks` and `Check (macos-latest)`), and pushes tag `v0.1.1` to publish the patch release.
+- **Steps:** `STEP 36A`–`STEP 36C`, `[USER] 36D` (see `### Up Next` and `## Phase 36 Step Blocks`).
 
 _Note (`TASK-0060`): the 117-column footer layout is accepted as-is because it keeps `? help` and `q quit` visible at 80 columns._
 
@@ -8100,6 +8110,179 @@ Tests:
 
 [POST_GATE]
 cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && grep -qE 'fn edit_connection_contains_reparents_without_hierarchy_drift_or_duplicates\b' src/tui/app/mod.rs && grep -qE 'fn edit_connection_contains_reparent_rolls_back_on_component_save_failure\b' src/tui/app/mod.rs
+
+[HALT_INVARIANT]
+Halt immediately after POST_GATE exits 0 and report verification status.
+```
+
+
+---
+
+## Phase 36 Step Blocks
+
+### STEP 36A: Upgrade `serde_json` to `>= 1.0.157` (`RUSTSEC-2026-0649`, `RUSTSEC-2026-0650`) & Lock in `tests/ci_parity.rs`
+
+* **Recommended Command:** `/goal`
+
+```text
+[STEP_ID]
+STEP 36A: Upgrade `serde_json` to `>= 1.0.157` in `Cargo.toml` and `Cargo.lock` to remediate `RUSTSEC-2026-0649` and `RUSTSEC-2026-0650`, and enforce both lockfile and manifest floors in `tests/ci_parity.rs`.
+
+[SCOPE_LOCK]
+ALLOWED_FILES:
+  - Cargo.toml
+  - Cargo.lock
+  - tests/ci_parity.rs
+READ_ONLY_REFS:
+  - Cargo.toml:1-51 (package version, rust-version 1.88, [dependencies] serde_json)
+  - Cargo.lock:790-810 (serde_json package lock entry)
+  - tests/ci_parity.rs:672-716 (is_semver_at_least)
+  - tests/ci_parity.rs:780-838 (ci_parity_cargo_lock_excludes_flagged_rustsec_crates)
+FORBIDDEN_SCOPE:
+  - Any file not listed in ALLOWED_FILES, including src/*, .github/workflows/*, CHANGELOG.md, README.md, tests/e2e.rs, tests/regression.rs, scripts/*, .rocket/*, and STEPPED_IMPLEMENTATION_PLAN.md.
+  - Do not bump `[package] version` in `Cargo.toml` (reserved for `STEP 36C`), do not raise `rust-version` above `1.88`, and do not weaken `[lints.rust] unsafe_code = "forbid"` or any existing `tests/ci_parity.rs` assertion.
+
+[PRE_GATE]
+true
+
+[MUTATION_SPEC]
+Goal: Resolve both RustSec advisories failing CI (`RUSTSEC-2026-0649` and `RUSTSEC-2026-0650` on `serde_json 1.0.154`) by requiring and locking `serde_json >= 1.0.157`, with regression tests in `tests/ci_parity.rs` preventing future lockfile or manifest regressions.
+
+Contract & Behavior:
+  1. `Cargo.toml`:
+     - Under `[dependencies]`, change `serde_json = "1"` to `serde_json = "1.0.157"` so both locked builds and unlocked downstream builds require a patched `serde_json` release.
+     - Keep `[package] version = "0.1.0"`, `rust-version = "1.88"`, `[lints.rust]`, and all other dependencies unchanged.
+  2. `Cargo.lock`:
+     - Run `cargo update -p serde_json` so every `[[package]]` entry with `name = "serde_json"` resolves to a patched version `>= 1.0.157` (e.g. `1.0.157`), and verify `cargo check --workspace --all-targets --locked` and `cargo test --workspace --locked` pass cleanly.
+     - Leave `rocket-bench` version at `"0.1.0"` and avoid unrelated dependency churn outside `serde_json` (and any direct transitive deps required by `serde_json >= 1.0.157`).
+  3. `tests/ci_parity.rs`:
+     - Extend `ci_parity_cargo_lock_excludes_flagged_rustsec_crates` to track `saw_serde_json`, assert every `[[package]]` with `name == "serde_json"` satisfies `is_semver_at_least(version, (1, 0, 157))` (citing `RUSTSEC-2026-0649` and `RUSTSEC-2026-0650` in the assertion message), and assert `saw_serde_json` is `true`.
+     - Add `ci_parity_cargo_toml_requires_patched_serde_json` that reads and parses `Cargo.toml` as `toml::Value`, extracts `[dependencies].serde_json` (supporting either a string version spec or a table containing a `version` string), strips a single optional leading `^` or `>=` comparator prefix (trimmed), and asserts `is_semver_at_least(min_ver, (1, 0, 157))` so unpinned `"1"` / `"1.0"` or `< 1.0.157` floors fail.
+
+Must still work:
+  - Existing `ratatui` (`0.30.*`), `crossterm` (`0.29.*`), `paste` exclusion, `lru >= 0.18.2`, and workflow parity tests in `tests/ci_parity.rs`; all JSON serialization/deserialization paths in `src/export.rs`, `src/adapter.rs`, `tests/e2e.rs`, and `tests/regression.rs`; and `cargo doc --no-deps --workspace --locked`.
+
+Drops: none
+
+Tests:
+  - `ci_parity_cargo_lock_excludes_flagged_rustsec_crates` (`tests/ci_parity.rs`): reads `Cargo.lock` -> verifies `serde_json` is present and `>= 1.0.157` alongside existing `ratatui`, `crossterm`, `paste`, and `lru` assertions.
+  - `ci_parity_cargo_toml_requires_patched_serde_json` (`tests/ci_parity.rs`): reads `Cargo.toml` `[dependencies].serde_json` -> verifies the manifest specifies a patched minimum version `>= 1.0.157`.
+
+[POST_GATE]
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && cargo check --workspace --all-targets --locked && grep -qE '^serde_json[[:space:]]*=[[:space:]]*"1\.0\.157"' Cargo.toml && grep -qE 'fn ci_parity_cargo_toml_requires_patched_serde_json\b' tests/ci_parity.rs
+
+[HALT_INVARIANT]
+Halt immediately after POST_GATE exits 0 and report verification status.
+```
+
+### STEP 36B: Stagger Weekly CI Schedule Off Top-of-Hour Monday Burst (`macos-latest` Queue Mitigation)
+
+* **Recommended Command:** `/goal`
+
+```text
+[STEP_ID]
+STEP 36B: Stagger the weekly `schedule` cron in `.github/workflows/ci.yml` off minute `0` (`37 11 * * 1`) to mitigate `macos-latest` arm64 runner acquisition starvation while preserving full OS matrix coverage, and lock the invariant in `tests/ci_parity.rs`.
+
+[SCOPE_LOCK]
+ALLOWED_FILES:
+  - .github/workflows/ci.yml
+  - tests/ci_parity.rs
+READ_ONLY_REFS:
+  - .github/workflows/ci.yml:1-35 (on.schedule, permissions, check matrix)
+  - tests/ci_parity.rs:203-240 (ci_parity_workflows_pin_shas_and_define_required_jobs)
+  - tests/ci_parity.rs:260-278 (assert_panics_with)
+FORBIDDEN_SCOPE:
+  - Any file not listed in ALLOWED_FILES, including .github/workflows/release.yml, Cargo.toml, Cargo.lock, src/*, CHANGELOG.md, README.md, scripts/*, .rocket/*, and STEPPED_IMPLEMENTATION_PLAN.md.
+  - Do not remove, downgrade, or add `continue-on-error` to `macos-latest` in `.github/workflows/ci.yml`, and do not weaken any existing SHA-pinning, permissions, or security-audit invariant in `tests/ci_parity.rs`.
+
+[PRE_GATE]
+true
+
+[MUTATION_SPEC]
+Goal: Reduce scheduled GitHub Actions `macos-latest` arm64 runner queue timeouts (observed on Monday top-of-hour scheduled run `47884953024` with `runner_id: 0` and zero executed steps) by staggering `.github/workflows/ci.yml`'s weekly cron off minute `0` without weakening macOS CI coverage, with parity tests enforcing the invariant.
+
+Contract & Behavior:
+  1. `.github/workflows/ci.yml`:
+     - Update `on.schedule` entry from `- cron: "0 6 * * 1"` to `- cron: "37 11 * * 1"` (off-peak non-zero minute on Mondays).
+     - Keep `matrix.os: [ubuntu-latest, macos-latest, windows-latest]`, `fail-fast: false`, top-level `permissions: contents: read`, all 40-char SHA-pinned `uses:` lines, and all job definitions unchanged.
+  2. `tests/ci_parity.rs`:
+     - Add helper `assert_ci_schedule_cron_avoids_top_of_hour(workflow_path: &Path, content: &str)` that scans the `on:` -> `schedule:` section (handling both LF and CRLF line endings and ignoring full-line or inline `#` comments), extracts every `- cron:` entry (stripping surrounding YAML single or double quotes), asserts at least one schedule cron entry exists, asserts each cron expression has exactly 5 whitespace-separated fields, and asserts the minute field (field 0) parses as an unsigned integer in `1..=59` (rejecting `"0"` and `"*"` top-of-hour / every-minute triggers).
+     - Invoke `assert_ci_schedule_cron_avoids_top_of_hour(&ci_path, &ci_content)` inside `ci_parity_workflows_pin_shas_and_define_required_jobs`.
+     - Add test `ci_parity_schedule_cron_check_rejects_top_of_hour_or_missing_schedule` verifying via `assert_panics_with` that synthetic workflows with `cron: "0 6 * * 1"`, `cron: "* 6 * * 1"`, or no `schedule:` cron entry panic with diagnostic messages, while a synthetic CRLF workflow with `cron: "37 11 * * 1"` passes.
+
+Must still work:
+  - All existing `ci_parity_*` tests (SHA pinning, permissions, security-audit invariants, CRLF handling, release workflow parity, and `Cargo.lock` RustSec checks) pass unchanged; `macos-latest` remains a required, un-suppressed matrix runner.
+
+Drops: none
+
+Tests:
+  - `ci_parity_workflows_pin_shas_and_define_required_jobs` (`tests/ci_parity.rs`): validates real `.github/workflows/ci.yml` keeps `[ubuntu-latest, macos-latest, windows-latest]` and passes `assert_ci_schedule_cron_avoids_top_of_hour`.
+  - `ci_parity_schedule_cron_check_rejects_top_of_hour_or_missing_schedule` (`tests/ci_parity.rs`): passes synthetic top-of-hour (`"0 6 * * 1"`), wildcard (`"* 6 * * 1"`), missing-schedule, and valid CRLF staggered (`"37 11 * * 1"`) workflows to `assert_ci_schedule_cron_avoids_top_of_hour` -> rejects invalid/top-of-hour cases and accepts staggered CRLF.
+
+[POST_GATE]
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && grep -qF 'cron: "37 11 * * 1"' .github/workflows/ci.yml && grep -qF '[ubuntu-latest, macos-latest, windows-latest]' .github/workflows/ci.yml && grep -qE 'fn ci_parity_schedule_cron_check_rejects_top_of_hour_or_missing_schedule\b' tests/ci_parity.rs
+
+[HALT_INVARIANT]
+Halt immediately after POST_GATE exits 0 and report verification status.
+```
+
+### STEP 36C: Bump Crate Version & Release Docs to `0.1.1`
+
+* **Recommended Command:** `/goal`
+
+```text
+[STEP_ID]
+STEP 36C: Bump Rocket Bench from `0.1.0` to patch release `0.1.1` across `Cargo.toml`, `Cargo.lock`, `CHANGELOG.md`, and `README.md` with locked test and package verification.
+
+[SCOPE_LOCK]
+ALLOWED_FILES:
+  - Cargo.toml
+  - Cargo.lock
+  - CHANGELOG.md
+  - README.md
+READ_ONLY_REFS:
+  - Cargo.toml:1-51 ([package] version and dependencies)
+  - Cargo.lock:685-700 (rocket-bench package version entry)
+  - CHANGELOG.md:1-32 (Keep a Changelog format and [0.1.0] anchors)
+  - README.md:10-25,344-362 (Installation and Releases v0.1.0 references)
+  - tests/e2e.rs:1485-1522 (e2e_binary_cli_subprocess_lifecycle_and_errors --version assertion)
+  - tests/regression.rs:334-362 (regression_cli_auto_pull_defaults_false_and_version_flag_succeeds)
+FORBIDDEN_SCOPE:
+  - Any file not listed in ALLOWED_FILES, including src/*, tests/*, .github/workflows/*, scripts/*, .rocket/*, and STEPPED_IMPLEMENTATION_PLAN.md.
+  - Do not downgrade `serde_json` (`>= 1.0.157`) or alter existing `## [0.1.0]` changelog entries.
+
+[PRE_GATE]
+grep -qE '^serde_json[[:space:]]*=[[:space:]]*"1\.0\.157"' Cargo.toml && grep -qF 'cron: "37 11 * * 1"' .github/workflows/ci.yml
+
+[MUTATION_SPEC]
+Goal: Prepare patch sub-version `v0.1.1` cleanly across crate manifest, lockfile, changelog, and README so `rktb --version` outputs `0.1.1`, locked tests and `cargo package` pass, and release docs match the upcoming `v0.1.1` tag.
+
+Contract & Behavior:
+  1. `Cargo.toml`:
+     - Update `[package] version` from `"0.1.0"` to `"0.1.1"`.
+     - Keep all other metadata, `exclude` entries, `rust-version = "1.88"`, `[lints.rust]`, and `[dependencies]` (including `serde_json = "1.0.157"`) unchanged.
+  2. `Cargo.lock`:
+     - Update the `rocket-bench` `[[package]]` entry version to `"0.1.1"` (via `cargo check --workspace` / `cargo update -w`) without altering resolved dependency versions (`serde_json >= 1.0.157`), so `cargo test --workspace --locked` and `cargo package --locked --allow-dirty` pass cleanly.
+  3. `CHANGELOG.md`:
+     - Prepend a new `## [0.1.1] - 2026-12-07` section above `## [0.1.0] - 2026-12-06` following Keep a Changelog format with:
+       - `### Security`: notes upgrading `serde_json` to `>= 1.0.157` (`RUSTSEC-2026-0649`, `RUSTSEC-2026-0650`) and locking the floor in `Cargo.toml` and `tests/ci_parity.rs`.
+       - `### Changed`: notes staggering `.github/workflows/ci.yml`'s weekly schedule off top-of-hour Mondays (`37 11 * * 1`) to mitigate `macos-latest` arm64 runner queue contention while keeping full OS matrix coverage.
+     - Keep `## [0.1.0] - 2026-12-06` and its contents unchanged.
+     - Add `[0.1.1]: https://github.com/TheInfoMoose/Rocket-Bench/compare/v0.1.0...v0.1.1` above `[0.1.0]` at the bottom of `CHANGELOG.md`.
+  4. `README.md`:
+     - Update tagged release references from `v0.1.0` to `v0.1.1` in `### Install directly from Git (recommended)` (`README.md:14,17`) and `## Releases` (`README.md:348,359,360`).
+
+Must still work:
+  - `rktb --version` prints `rktb 0.1.1`; `e2e_binary_cli_subprocess_lifecycle_and_errors`, `regression_cli_auto_pull_defaults_false_and_version_flag_succeeds`, `ci_parity_cargo_metadata_and_release_docs_present`, `ci_parity_cargo_lock_excludes_flagged_rustsec_crates`, `ci_parity_cargo_toml_requires_patched_serde_json`, `cargo doc --no-deps --workspace --locked`, and `cargo package --locked --allow-dirty` all pass cleanly.
+
+Drops: none
+
+Tests:
+  - `e2e_binary_cli_subprocess_lifecycle_and_errors` (`tests/e2e.rs`) and `regression_cli_auto_pull_defaults_false_and_version_flag_succeeds` (`tests/regression.rs`): run compiled `rktb --version` -> stdout contains `rktb` and `0.1.1` (`env!("CARGO_PKG_VERSION")`).
+  - `ci_parity_cargo_metadata_and_release_docs_present`, `ci_parity_cargo_lock_excludes_flagged_rustsec_crates`, and `ci_parity_cargo_toml_requires_patched_serde_json` (`tests/ci_parity.rs`): validate `Cargo.toml`, `Cargo.lock`, `README.md`, and `LICENSE` under `cargo test --workspace --locked`.
+
+[POST_GATE]
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && cargo test --workspace --locked && cargo package --locked --allow-dirty && grep -qE '^version[[:space:]]*=[[:space:]]*"0\.1\.1"' Cargo.toml && grep -qF '## [0.1.1]' CHANGELOG.md && grep -qF 'v0.1.1' README.md
 
 [HALT_INVARIANT]
 Halt immediately after POST_GATE exits 0 and report verification status.

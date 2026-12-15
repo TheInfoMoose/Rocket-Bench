@@ -234,6 +234,7 @@ fn ci_parity_workflows_pin_shas_and_define_required_jobs() {
         );
     }
     assert_security_audit_workflow_invariants(&ci_path, &ci_content);
+    assert_ci_schedule_cron_avoids_top_of_hour(&ci_path, &ci_content);
 
     // Release workflow invariants
     assert_release_workflow_invariants(&release_path, &release_content);
@@ -2163,4 +2164,136 @@ fn ci_parity_workflows_pin_verified_cache_and_download_artifact_shas() {
             );
         }
     }
+}
+
+fn assert_ci_schedule_cron_avoids_top_of_hour(workflow_path: &Path, content: &str) {
+    let mut in_on = false;
+    let mut schedule_indent: Option<usize> = None;
+    let mut cron_count = 0usize;
+
+    for (idx, raw_line) in content.lines().enumerate() {
+        let without_comment = raw_line.split('#').next().unwrap_or("");
+        let trimmed = without_comment.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+
+        let indent = raw_line
+            .bytes()
+            .take_while(|b| *b == b' ' || *b == b'\t')
+            .count();
+
+        if indent == 0 {
+            in_on = trimmed == "on:";
+            schedule_indent = None;
+            continue;
+        }
+
+        if !in_on {
+            continue;
+        }
+
+        if let Some(sched_indent) = schedule_indent {
+            if indent <= sched_indent {
+                schedule_indent = None;
+            } else {
+                let Some(rest) = trimmed.strip_prefix("- cron:") else {
+                    continue;
+                };
+                cron_count += 1;
+                let raw_expr = rest.trim();
+                let expr = if raw_expr.len() >= 2
+                    && ((raw_expr.starts_with('"') && raw_expr.ends_with('"'))
+                        || (raw_expr.starts_with('\'') && raw_expr.ends_with('\'')))
+                {
+                    &raw_expr[1..raw_expr.len() - 1]
+                } else {
+                    raw_expr
+                };
+                let fields: Vec<&str> = expr.split_whitespace().collect();
+                assert_eq!(
+                    fields.len(),
+                    5,
+                    "{}:{}: schedule cron `{expr}` must have exactly 5 whitespace-separated fields",
+                    workflow_path.display(),
+                    idx + 1
+                );
+                let minute = fields[0].parse::<u8>().ok();
+                assert!(
+                    minute.is_some_and(|m| (1..=59).contains(&m)),
+                    "{}:{}: schedule cron `{expr}` minute field `{}` must be an integer in 1..=59 (avoids top-of-hour / every-minute triggers)",
+                    workflow_path.display(),
+                    idx + 1,
+                    fields[0]
+                );
+                continue;
+            }
+        }
+
+        if trimmed == "schedule:" {
+            schedule_indent = Some(indent);
+        }
+    }
+
+    assert!(
+        cron_count > 0,
+        "{}: expected at least one `on.schedule` `- cron:` entry",
+        workflow_path.display()
+    );
+}
+
+#[test]
+fn ci_parity_schedule_cron_check_rejects_top_of_hour_or_missing_schedule() {
+    let synthetic_path = Path::new("synthetic-ci.yml");
+
+    let top_of_hour = [
+        "name: CI",
+        "on:",
+        "  schedule:",
+        "    - cron: \"0 6 * * 1\"",
+        "",
+    ]
+    .join("\n");
+    assert_panics_with(
+        || assert_ci_schedule_cron_avoids_top_of_hour(synthetic_path, &top_of_hour),
+        "must be an integer in 1..=59",
+    );
+
+    let every_minute = [
+        "name: CI",
+        "on:",
+        "  schedule:",
+        "    - cron: \"* 6 * * 1\"",
+        "",
+    ]
+    .join("\n");
+    assert_panics_with(
+        || assert_ci_schedule_cron_avoids_top_of_hour(synthetic_path, &every_minute),
+        "must be an integer in 1..=59",
+    );
+
+    let missing_schedule = [
+        "name: CI",
+        "on:",
+        "  push:",
+        "    branches:",
+        "      - main",
+        "",
+    ]
+    .join("\n");
+    assert_panics_with(
+        || assert_ci_schedule_cron_avoids_top_of_hour(synthetic_path, &missing_schedule),
+        "expected at least one `on.schedule` `- cron:` entry",
+    );
+
+    let valid_crlf = [
+        "name: CI",
+        "on:",
+        "  # Weekly staggered schedule",
+        "  schedule:",
+        "    - cron: \"37 11 * * 1\" # off-peak Monday",
+        "",
+    ]
+    .join("\r\n");
+    assert_ci_schedule_cron_avoids_top_of_hour(synthetic_path, &valid_crlf);
 }

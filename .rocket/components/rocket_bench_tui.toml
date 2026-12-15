@@ -88,13 +88,3 @@ status = "complete"
 external_id = "FEAT-0015"
 title = "Add focus-aware column width scaling (+/-) for Components and Component Details columns"
 status = "complete"
-
-[[external_tasks]]
-external_id = "BUG-0094"
-title = "scale_list_by and scale_detail_by double-trim and desync status_message under side_budget contention"
-status = "complete"
-
-[[external_tasks]]
-external_id = "BUG-0095"
-title = "TUI UpdateConnection leaves dual Contains edges when reparenting (HierarchyDrift error)"
-status = "complete"

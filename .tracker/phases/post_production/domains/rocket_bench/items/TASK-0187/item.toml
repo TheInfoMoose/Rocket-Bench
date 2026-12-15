@@ -4,17 +4,22 @@ schema_version = 2
 id = "TASK-0187"
 type = "task"
 title = "packaging"
-status = "open"
+status = "closed"
 severity = "medium"
 scope_ref = "rocket_bench"
 created_at = "2026-12-07T19:23:51Z"
-updated_at = "2026-12-07T19:23:51Z"
+updated_at = "2026-12-15T04:54:27Z"
 source_ref = "STEP 36C"
 
 [effort]
-logged_time_minutes = 0
+logged_time_minutes = 1
 iteration_count = 1
+last_timer_session = "TASK-0187@2026-12-15T04:52:42Z"
 
 [history]
 recurrence_count = 0
-previous_fixes = []
+
+[[history.previous_fixes]]
+date = "2026-12-15"
+commit = "cc71fd4"
+summary = "STEP 36C: Bump Crate Version & Release Docs to `0.1.1` (phased check PASS)"

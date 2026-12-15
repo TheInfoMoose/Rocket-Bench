@@ -4,6 +4,16 @@ All notable changes to Rocket Bench (`rktb`) are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.1] - 2026-12-14
+
+### Security
+
+- Upgraded `serde_json` to `>= 1.0.157` (`RUSTSEC-2026-0649`, `RUSTSEC-2026-0650`, `RUSTSEC-2026-0659`) and replaced yanked `serde` / `serde_core` / `serde_derive` `1.0.229` with `>= 1.0.230`, locking both manifest and lockfile floors in `Cargo.toml` and `tests/ci_parity.rs`.
+
+### Changed
+
+- Staggered `.github/workflows/ci.yml`'s weekly schedule off top-of-hour Mondays (`37 11 * * 1`) to mitigate `macos-latest` arm64 runner queue contention while keeping full OS matrix coverage.
+
 ## [0.1.0] - 2026-12-06
 
 Initial tagged release of Rocket Bench (`rktb`), a retro-futuristic Rust TUI (`ratatui`) and CLI architecture planning workbench backed by `.rocket/` TOML manifests, Markdown component specs, RON themes, and external command-based adapters.
@@ -29,4 +39,5 @@ Initial tagged release of Rocket Bench (`rktb`), a retro-futuristic Rust TUI (`r
   - Cross-platform GitHub Actions CI (`ubuntu-latest`, `macos-latest`, `windows-latest`) running formatting, clippy (`-D warnings`), tests, rustdoc (`-D warnings`), `cargo package --locked`, `cargo audit --deny warnings`, shell script checks, and Linux git-install smoke tests.
   - Tagged release workflow (`.github/workflows/release.yml`) publishing Linux (`x86_64-unknown-linux-gnu`), macOS (`aarch64-apple-darwin`), and Windows (`x86_64-pc-windows-msvc`) release archives with `.sha256` checksums.
 
+[0.1.1]: https://github.com/TheInfoMoose/Rocket-Bench/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/TheInfoMoose/Rocket-Bench/releases/tag/v0.1.0

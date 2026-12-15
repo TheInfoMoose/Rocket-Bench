@@ -11,10 +11,10 @@ Rocket Bench is a Rust terminal user interface (`ratatui`) and CLI tool for plan
 
 ### Install directly from Git (recommended)
 
-Install the latest tagged release (`v0.1.0`):
+Install the latest tagged release (`v0.1.1`):
 
 ```bash
-cargo install --git https://github.com/TheInfoMoose/Rocket-Bench.git --tag v0.1.0 --locked
+cargo install --git https://github.com/TheInfoMoose/Rocket-Bench.git --tag v0.1.1 --locked
 ```
 
 Or install the latest `master` commit:
@@ -345,7 +345,7 @@ RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --workspace --locked
 
 Release history is tracked in [CHANGELOG.md](CHANGELOG.md) and published on [GitHub Releases](https://github.com/TheInfoMoose/Rocket-Bench/releases).
 
-- **Current release:** `v0.1.0`
+- **Current release:** `v0.1.1`
 
 Pushing a `v*` Git tag (or dispatching the Release workflow manually) triggers `.github/workflows/release.yml`, which builds release binaries with `cargo build --release --locked` and packages platform archives alongside `.sha256` checksum files for:
 
@@ -356,8 +356,8 @@ Pushing a `v*` Git tag (or dispatching the Release workflow manually) triggers `
 Verify a downloaded Unix archive before extracting:
 
 ```bash
-sha256sum -c rktb-v0.1.0-x86_64-unknown-linux-gnu.tar.gz.sha256
-tar -xzf rktb-v0.1.0-x86_64-unknown-linux-gnu.tar.gz
+sha256sum -c rktb-v0.1.1-x86_64-unknown-linux-gnu.tar.gz.sha256
+tar -xzf rktb-v0.1.1-x86_64-unknown-linux-gnu.tar.gz
 ```
 
 ## Repository Layout

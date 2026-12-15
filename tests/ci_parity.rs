@@ -789,6 +789,10 @@ fn ci_parity_cargo_lock_excludes_flagged_rustsec_crates() {
 
     let mut saw_ratatui = false;
     let mut saw_crossterm = false;
+    let mut saw_serde = false;
+    let mut saw_serde_core = false;
+    let mut saw_serde_derive = false;
+    let mut saw_serde_json = false;
 
     for pkg in packages {
         let name = pkg
@@ -826,6 +830,25 @@ fn ci_parity_cargo_lock_excludes_flagged_rustsec_crates() {
                     "Cargo.lock `lru` version `{version}` must be >= 0.18.2 (RUSTSEC-2026-0002 / RUSTSEC-2026-0253)"
                 );
             }
+            "serde_json" => {
+                assert!(
+                    is_semver_at_least(version, (1, 0, 157)),
+                    "Cargo.lock `serde_json` version `{version}` must be >= 1.0.157 (RUSTSEC-2026-0649 / RUSTSEC-2026-0650 / RUSTSEC-2026-0659)"
+                );
+                saw_serde_json = true;
+            }
+            "serde" | "serde_core" | "serde_derive" => {
+                assert!(
+                    is_semver_at_least(version, (1, 0, 230)),
+                    "Cargo.lock `{name}` version `{version}` must be >= 1.0.230 (excludes yanked 1.0.229)"
+                );
+                match name {
+                    "serde" => saw_serde = true,
+                    "serde_core" => saw_serde_core = true,
+                    "serde_derive" => saw_serde_derive = true,
+                    _ => unreachable!(),
+                }
+            }
             _ => {}
         }
     }
@@ -834,6 +857,74 @@ fn ci_parity_cargo_lock_excludes_flagged_rustsec_crates() {
     assert!(
         saw_crossterm,
         "Cargo.lock must contain a `crossterm` package"
+    );
+    assert!(
+        saw_serde_json,
+        "Cargo.lock must contain a `serde_json` package"
+    );
+    assert!(saw_serde, "Cargo.lock must contain a `serde` package");
+    assert!(
+        saw_serde_core,
+        "Cargo.lock must contain a `serde_core` package"
+    );
+    assert!(
+        saw_serde_derive,
+        "Cargo.lock must contain a `serde_derive` package"
+    );
+}
+
+fn dependency_version_spec<'a>(deps: &'a toml::Value, name: &str) -> &'a str {
+    let entry = deps
+        .get(name)
+        .unwrap_or_else(|| panic!("Cargo.toml [dependencies] must declare `{name}`"));
+    if let Some(version) = entry.as_str() {
+        return version;
+    }
+    entry
+        .as_table()
+        .and_then(|table| table.get("version"))
+        .and_then(toml::Value::as_str)
+        .unwrap_or_else(|| {
+            panic!(
+                "Cargo.toml [dependencies].{name} must be a version string or a table with `version`"
+            )
+        })
+}
+
+fn strip_leading_version_comparator(spec: &str) -> &str {
+    let trimmed = spec.trim();
+    if let Some(rest) = trimmed.strip_prefix(">=") {
+        rest.trim()
+    } else if let Some(rest) = trimmed.strip_prefix('^') {
+        rest.trim()
+    } else {
+        trimmed
+    }
+}
+
+#[test]
+fn ci_parity_cargo_toml_requires_patched_serde_and_serde_json() {
+    let manifest_path = repo_root().join("Cargo.toml");
+    let manifest_raw = fs::read_to_string(&manifest_path)
+        .unwrap_or_else(|e| panic!("failed to read {}: {e}", manifest_path.display()));
+    let manifest: toml::Value =
+        toml::from_str(&manifest_raw).expect("Cargo.toml must parse as valid TOML");
+    let deps = manifest
+        .get("dependencies")
+        .expect("Cargo.toml must contain [dependencies]");
+
+    let serde_spec = dependency_version_spec(deps, "serde");
+    let serde_version = strip_leading_version_comparator(serde_spec);
+    assert!(
+        is_semver_at_least(serde_version, (1, 0, 230)),
+        "Cargo.toml [dependencies].serde `{serde_spec}` must require >= 1.0.230 (excludes yanked 1.0.229)"
+    );
+
+    let serde_json_spec = dependency_version_spec(deps, "serde_json");
+    let serde_json_version = strip_leading_version_comparator(serde_json_spec);
+    assert!(
+        is_semver_at_least(serde_json_version, (1, 0, 157)),
+        "Cargo.toml [dependencies].serde_json `{serde_json_spec}` must require >= 1.0.157 (RUSTSEC-2026-0649 / RUSTSEC-2026-0650 / RUSTSEC-2026-0659)"
     );
 }
 

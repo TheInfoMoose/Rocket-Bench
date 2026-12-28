@@ -4,6 +4,24 @@ All notable changes to Rocket Bench (`rktb`) are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.2] - 2026-12-28
+
+### Added
+
+- Categorized documentation guides under `docs/` (`docs/cli.md`, `docs/tui.md`, `docs/workspace-and-themes.md`, and `docs/adapters.md`) registered in `.rocket/components/docs.toml`.
+- Automated `CHANGELOG.md` release-body extraction in `.github/workflows/release.yml` using POSIX `awk` with CI parity tests covering tag matching, CRLF handling, and missing/empty sections.
+
+### Changed
+
+- Upgraded direct dependencies to `toml = "1.2"` and `ron = "0.12"`, refreshed `Cargo.lock`, and added manifest/lockfile floor parity checks in `tests/ci_parity.rs`.
+- Aligned external Markdown editor resolution to `$VISUAL` -> `$EDITOR` -> `nano` with quote/escape-aware command parsing and neutral external editor status messages.
+- Cut over `.github/workflows/ci.yml` push triggers to `main` only.
+- Refactored `README.md` into a concise, operationally clear entry point with single-unit command blocks, explicit `$PATH` setup instructions, and links to `docs/`, and updated `Cargo.toml`'s package description.
+
+### Fixed
+
+- Boxed `ron::error::SpannedError` inside `RbError::RonParse` to keep `RbError` below Clippy's large-error threshold while preserving `Display` and `Error::source`.
+
 ## [0.1.1] - 2026-12-14
 
 ### Security
@@ -39,5 +57,6 @@ Initial tagged release of Rocket Bench (`rktb`), a retro-futuristic Rust TUI (`r
   - Cross-platform GitHub Actions CI (`ubuntu-latest`, `macos-latest`, `windows-latest`) running formatting, clippy (`-D warnings`), tests, rustdoc (`-D warnings`), `cargo package --locked`, `cargo audit --deny warnings`, shell script checks, and Linux git-install smoke tests.
   - Tagged release workflow (`.github/workflows/release.yml`) publishing Linux (`x86_64-unknown-linux-gnu`), macOS (`aarch64-apple-darwin`), and Windows (`x86_64-pc-windows-msvc`) release archives with `.sha256` checksums.
 
+[0.1.2]: https://github.com/TheInfoMoose/Rocket-Bench/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/TheInfoMoose/Rocket-Bench/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/TheInfoMoose/Rocket-Bench/releases/tag/v0.1.0

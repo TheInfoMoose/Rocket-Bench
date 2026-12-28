@@ -19,10 +19,10 @@ Rocket Bench is a Rust terminal user interface (`ratatui`) and CLI workbench for
 
 ### Install directly from Git (recommended)
 
-Starting from any working directory, install the latest tagged release (`v0.1.1`) into `~/.cargo/bin`:
+Starting from any working directory, install the latest tagged release (`v0.1.2`) into `~/.cargo/bin`:
 
 ```bash
-cargo install --git https://github.com/TheInfoMoose/Rocket-Bench.git --tag v0.1.1 --locked
+cargo install --git https://github.com/TheInfoMoose/Rocket-Bench.git --tag v0.1.2 --locked
 ```
 
 Or install the latest `main` branch commit into `~/.cargo/bin`:
@@ -143,7 +143,7 @@ From the `Rocket-Bench` repository root, run each verification check in order. E
 
 Release history is tracked in [CHANGELOG.md](CHANGELOG.md) and published on [GitHub Releases](https://github.com/TheInfoMoose/Rocket-Bench/releases).
 
-- **Current release:** `v0.1.1`
+- **Current release:** `v0.1.2`
 
 Pushing a `v*` Git tag triggers `.github/workflows/release.yml`, which builds release binaries with `cargo build --release --locked`, extracts the matching version section from `CHANGELOG.md` as the GitHub Release notes, and publishes platform archives alongside `.sha256` checksum files for:
 
@@ -155,16 +155,16 @@ Pushing a `v*` Git tag triggers `.github/workflows/release.yml`, which builds re
 
 Starting in the directory containing both the downloaded `.tar.gz` archive and its `.sha256` file:
 
-1. Verify the checksum (expected output: `rktb-v0.1.1-x86_64-unknown-linux-gnu.tar.gz: OK`):
+1. Verify the checksum (expected output: `rktb-v0.1.2-x86_64-unknown-linux-gnu.tar.gz: OK`):
 
    ```bash
-   sha256sum -c rktb-v0.1.1-x86_64-unknown-linux-gnu.tar.gz.sha256
+   sha256sum -c rktb-v0.1.2-x86_64-unknown-linux-gnu.tar.gz.sha256
    ```
 
 2. After checksum verification succeeds, extract the archive into the current directory (produces the `rktb` executable):
 
    ```bash
-   tar -xzf rktb-v0.1.1-x86_64-unknown-linux-gnu.tar.gz
+   tar -xzf rktb-v0.1.2-x86_64-unknown-linux-gnu.tar.gz
    ```
 
 ## Repository Layout

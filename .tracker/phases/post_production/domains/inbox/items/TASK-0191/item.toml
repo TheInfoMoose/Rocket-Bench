@@ -4,17 +4,22 @@ schema_version = 2
 id = "TASK-0191"
 type = "task"
 title = "docs"
-status = "open"
+status = "closed"
 severity = "medium"
 scope_ref = "inbox"
 created_at = "2026-12-28T21:15:09Z"
-updated_at = "2026-12-28T21:15:09Z"
+updated_at = "2026-12-28T21:30:05Z"
 source_ref = "STEP 37D"
 
 [effort]
-logged_time_minutes = 0
+logged_time_minutes = 3
 iteration_count = 1
+last_timer_session = "TASK-0191@2026-12-28T21:26:38Z"
 
 [history]
 recurrence_count = 0
-previous_fixes = []
+
+[[history.previous_fixes]]
+date = "2026-12-28"
+commit = "7f1800b"
+summary = "STEP 37D: Refactor `README.md` into Categorized `docs/` Guides, Tighten `Cargo.toml` Description & Update `.rocket/components/docs.toml` (phased check PASS)"

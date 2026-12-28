@@ -32,7 +32,7 @@ pub enum RbError {
     RonParse {
         path: PathBuf,
         #[source]
-        source: ron::error::SpannedError,
+        source: Box<ron::error::SpannedError>,
     },
 
     #[error("not found: {0}")]
@@ -77,6 +77,21 @@ mod tests {
         let rendered = rb_err.to_string();
         assert!(
             rendered.contains("TOML parse error in sample.toml:"),
+            "unexpected display output: {rendered}"
+        );
+        assert!(Error::source(&rb_err).is_some());
+    }
+
+    #[test]
+    fn ron_parse_error_preserves_display_and_source() {
+        let err = ron::from_str::<ron::Value>("not valid ron (((").unwrap_err();
+        let rb_err = RbError::RonParse {
+            path: PathBuf::from("sample.ron"),
+            source: Box::new(err),
+        };
+        let rendered = rb_err.to_string();
+        assert!(
+            rendered.contains("RON parse error in sample.ron:"),
             "unexpected display output: {rendered}"
         );
         assert!(Error::source(&rb_err).is_some());

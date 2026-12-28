@@ -65,7 +65,7 @@ pub const MAX_THEME_FILE_BYTES: u64 = 256 * 1024;
 pub fn default_theme() -> RbResult<Theme> {
     ron::from_str(DEFAULT_CRT_AMBER_RON).map_err(|source| RbError::RonParse {
         path: PathBuf::from("<embedded:crt_amber>"),
-        source,
+        source: Box::new(source),
     })
 }
 
@@ -98,7 +98,7 @@ pub fn load_theme_file(path: &Path) -> RbResult<Theme> {
     })?;
     ron::from_str(&content).map_err(|source| RbError::RonParse {
         path: path.to_path_buf(),
-        source,
+        source: Box::new(source),
     })
 }
 

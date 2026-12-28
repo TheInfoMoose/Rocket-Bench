@@ -369,9 +369,8 @@ fn ci_parity_cargo_metadata_and_release_docs_present() {
     let cargo_toml_path = root.join("Cargo.toml");
     let cargo_raw = fs::read_to_string(&cargo_toml_path)
         .unwrap_or_else(|e| panic!("failed to read {}: {e}", cargo_toml_path.display()));
-    let manifest: toml::Value = cargo_raw
-        .parse()
-        .expect("Cargo.toml must parse as valid TOML");
+    let manifest: toml::Value =
+        toml::from_str(&cargo_raw).expect("Cargo.toml must parse as valid TOML");
 
     let package = manifest
         .get("package")
@@ -794,6 +793,8 @@ fn ci_parity_cargo_lock_excludes_flagged_rustsec_crates() {
     let mut saw_serde_core = false;
     let mut saw_serde_derive = false;
     let mut saw_serde_json = false;
+    let mut saw_toml = false;
+    let mut saw_ron = false;
 
     for pkg in packages {
         let name = pkg
@@ -850,6 +851,20 @@ fn ci_parity_cargo_lock_excludes_flagged_rustsec_crates() {
                     _ => unreachable!(),
                 }
             }
+            "toml" => {
+                assert!(
+                    is_semver_at_least(version, (1, 2, 0)),
+                    "Cargo.lock `toml` version `{version}` must be >= 1.2.0"
+                );
+                saw_toml = true;
+            }
+            "ron" => {
+                assert!(
+                    is_semver_at_least(version, (0, 12, 0)),
+                    "Cargo.lock `ron` version `{version}` must be >= 0.12.0"
+                );
+                saw_ron = true;
+            }
             _ => {}
         }
     }
@@ -872,6 +887,8 @@ fn ci_parity_cargo_lock_excludes_flagged_rustsec_crates() {
         saw_serde_derive,
         "Cargo.lock must contain a `serde_derive` package"
     );
+    assert!(saw_toml, "Cargo.lock must contain a `toml` package");
+    assert!(saw_ron, "Cargo.lock must contain a `ron` package");
 }
 
 fn dependency_version_spec<'a>(deps: &'a toml::Value, name: &str) -> &'a str {
@@ -927,6 +944,118 @@ fn ci_parity_cargo_toml_requires_patched_serde_and_serde_json() {
         is_semver_at_least(serde_json_version, (1, 0, 157)),
         "Cargo.toml [dependencies].serde_json `{serde_json_spec}` must require >= 1.0.157 (RUSTSEC-2026-0649 / RUSTSEC-2026-0650 / RUSTSEC-2026-0659)"
     );
+}
+
+fn is_manifest_semver_at_least(spec: &str, min_stable: (u64, u64, u64)) -> bool {
+    let version = strip_leading_version_comparator(spec);
+    let without_build = match version.split_once('+') {
+        Some((before_build, build)) => {
+            if build.is_empty() {
+                return false;
+            }
+            before_build
+        }
+        None => version,
+    };
+
+    let (core, has_prerelease) = match without_build.split_once('-') {
+        Some((core, prerelease)) => {
+            if prerelease.is_empty() {
+                return false;
+            }
+            (core, true)
+        }
+        None => (without_build, false),
+    };
+
+    let parse_component = |part: Option<&str>| -> Option<u64> {
+        let raw = part?;
+        if raw.is_empty() || !raw.bytes().all(|b| b.is_ascii_digit()) {
+            return None;
+        }
+        raw.parse::<u64>().ok()
+    };
+
+    let mut parts = core.split('.');
+    let Some(major) = parse_component(parts.next()) else {
+        return false;
+    };
+    let Some(minor) = parse_component(parts.next()) else {
+        return false;
+    };
+    let patch = match parts.next() {
+        Some(raw) => match parse_component(Some(raw)) {
+            Some(val) => val,
+            None => return false,
+        },
+        None => {
+            if has_prerelease {
+                return false;
+            }
+            0
+        }
+    };
+    if parts.next().is_some() {
+        return false;
+    }
+
+    let core_tuple = (major, minor, patch);
+    core_tuple > min_stable || (core_tuple == min_stable && !has_prerelease)
+}
+
+#[test]
+fn ci_parity_cargo_toml_requires_modern_toml_and_ron() {
+    let manifest_path = repo_root().join("Cargo.toml");
+    let manifest_raw = fs::read_to_string(&manifest_path)
+        .unwrap_or_else(|e| panic!("failed to read {}: {e}", manifest_path.display()));
+    let manifest: toml::Value =
+        toml::from_str(&manifest_raw).expect("Cargo.toml must parse as valid TOML");
+    let deps = manifest
+        .get("dependencies")
+        .expect("Cargo.toml must contain [dependencies]");
+
+    let toml_spec = dependency_version_spec(deps, "toml");
+    assert!(
+        is_manifest_semver_at_least(toml_spec, (1, 2, 0)),
+        "Cargo.toml [dependencies].toml `{toml_spec}` must require >= 1.2.0"
+    );
+
+    let ron_spec = dependency_version_spec(deps, "ron");
+    assert!(
+        is_manifest_semver_at_least(ron_spec, (0, 12, 0)),
+        "Cargo.toml [dependencies].ron `{ron_spec}` must require >= 0.12.0"
+    );
+
+    for (spec, min) in [
+        ("1.2", (1, 2, 0)),
+        ("^0.12", (0, 12, 0)),
+        (">= 1.2.3", (1, 2, 0)),
+        ("1.2.0+spec-1.1.0", (1, 2, 0)),
+        ("1.2.1-rc.1", (1, 2, 0)),
+    ] {
+        assert!(
+            is_manifest_semver_at_least(spec, min),
+            "expected manifest spec `{spec}` to satisfy >= {min:?}"
+        );
+    }
+
+    for (spec, min) in [
+        ("0.8", (0, 12, 0)),
+        ("1.1", (1, 2, 0)),
+        ("1.2.0-rc.1", (1, 2, 0)),
+        ("1.2-rc.1", (1, 2, 0)),
+        ("1", (1, 0, 0)),
+        ("1.2.3.4", (1, 2, 0)),
+        ("1.x", (1, 0, 0)),
+        ("1.2.0-", (1, 2, 0)),
+        ("1.2.0+", (1, 2, 0)),
+        ("", (0, 0, 0)),
+    ] {
+        assert!(
+            !is_manifest_semver_at_least(spec, min),
+            "expected manifest spec `{spec}` to be rejected for >= {min:?}"
+        );
+    }
 }
 
 fn is_exact_semver(s: &str) -> bool {

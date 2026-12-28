@@ -1032,9 +1032,10 @@ impl App {
                     self.connect_source_id = None;
                     self.mode = InputMode::Navigate;
                     self.pending_editor_component = Some(id);
-                    self.status_message = format!("Opening {name} in $EDITOR...");
+                    self.status_message = format!("Opening {name} in external editor...");
                 } else {
-                    self.status_message = "No component selected to open in $EDITOR".to_string();
+                    self.status_message =
+                        "No component selected to open in external editor".to_string();
                 }
             }
             KeyCode::Char('r') | KeyCode::Char('S') if self.mode == InputMode::Navigate => {

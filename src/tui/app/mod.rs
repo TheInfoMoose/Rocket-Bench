@@ -459,6 +459,7 @@ mod tests {
 
         app.handle_key(key(KeyCode::Char('v')));
         assert_eq!(app.pending_editor_component.as_deref(), Some("alpha"));
+        assert_eq!(app.status_message, "Opening alpha in external editor...");
 
         let comp_id = app
             .pending_editor_component
@@ -636,7 +637,7 @@ mod tests {
         assert_eq!(app.connect_source_id.as_deref(), Some("alpha"));
         assert!(app.pending_editor_component.is_none());
 
-        // Returning to Navigate via Esc allows 'v' to queue $EDITOR
+        // Returning to Navigate via Esc allows 'v' to queue the external editor ($VISUAL/$EDITOR)
         app.handle_key(key(KeyCode::Esc));
         assert_eq!(app.mode, InputMode::Navigate);
         assert!(app.connect_source_id.is_none());

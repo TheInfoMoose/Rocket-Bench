@@ -96,17 +96,13 @@ fn combine_tui_results(loop_result: RbResult<()>, restore_result: RbResult<()>) 
     }
 }
 
-fn parse_editor_command(editor_value: Option<&str>) -> (String, Vec<String>) {
+fn try_parse_editor_command(raw: &str) -> Option<(String, Vec<String>)> {
     #[derive(Clone, Copy, PartialEq, Eq)]
     enum QuoteState {
         None,
         Single,
         Double,
     }
-
-    let Some(raw) = editor_value else {
-        return ("nano".to_string(), Vec::new());
-    };
 
     let mut tokens = Vec::new();
     let mut current = String::new();
@@ -175,7 +171,7 @@ fn parse_editor_command(editor_value: Option<&str>) -> (String, Vec<String>) {
     }
 
     if state != QuoteState::None {
-        return ("nano".to_string(), Vec::new());
+        return None;
     }
 
     if in_token {
@@ -183,19 +179,34 @@ fn parse_editor_command(editor_value: Option<&str>) -> (String, Vec<String>) {
     }
 
     let mut iter = tokens.into_iter();
-    if let Some(program) = iter.next() {
-        if !program.is_empty() {
-            return (program, iter.collect());
-        }
+    let program = iter.next()?;
+    if program.is_empty() {
+        return None;
+    }
+    Some((program, iter.collect()))
+}
+
+fn resolve_editor_command(visual: Option<&str>, editor: Option<&str>) -> (String, Vec<String>) {
+    if let Some(parsed) = visual.and_then(try_parse_editor_command) {
+        return parsed;
+    }
+    if let Some(parsed) = editor.and_then(try_parse_editor_command) {
+        return parsed;
     }
     ("nano".to_string(), Vec::new())
+}
+
+#[cfg(test)]
+fn parse_editor_command(editor_value: Option<&str>) -> (String, Vec<String>) {
+    resolve_editor_command(None, editor_value)
 }
 
 pub fn suspend_for_editor(terminal: &mut TuiTerminal, file_path: &Path) -> RbResult<()> {
     restore_terminal(terminal)?;
 
+    let visual_env = std::env::var("VISUAL").ok();
     let editor_env = std::env::var("EDITOR").ok();
-    let (program, args) = parse_editor_command(editor_env.as_deref());
+    let (program, args) = resolve_editor_command(visual_env.as_deref(), editor_env.as_deref());
 
     let status_res = Command::new(&program).args(&args).arg(file_path).status();
 
@@ -622,16 +633,62 @@ mod tests {
     }
 
     #[test]
+    fn resolve_editor_command_prefers_visual_then_editor_then_nano() {
+        assert_eq!(
+            resolve_editor_command(Some("micro -softwrap true"), Some("nano -w")),
+            (
+                "micro".to_string(),
+                vec!["-softwrap".to_string(), "true".to_string()]
+            )
+        );
+        assert_eq!(
+            resolve_editor_command(Some(""), Some("scriptui")),
+            ("scriptui".to_string(), Vec::new())
+        );
+        assert_eq!(
+            resolve_editor_command(Some("   \t "), Some("nano -w")),
+            ("nano".to_string(), vec!["-w".to_string()])
+        );
+        assert_eq!(
+            resolve_editor_command(Some("\"/unclosed"), Some("micro")),
+            ("micro".to_string(), Vec::new())
+        );
+        assert_eq!(
+            resolve_editor_command(Some("\"\""), Some("micro")),
+            ("micro".to_string(), Vec::new())
+        );
+        assert_eq!(
+            resolve_editor_command(Some("''"), Some("micro")),
+            ("micro".to_string(), Vec::new())
+        );
+        assert_eq!(
+            resolve_editor_command(Some("  "), Some("")),
+            ("nano".to_string(), Vec::new())
+        );
+        assert_eq!(
+            resolve_editor_command(None, None),
+            ("nano".to_string(), Vec::new())
+        );
+        assert_eq!(
+            resolve_editor_command(Some("\"/path/with spaces/code\" --wait"), Some("nano")),
+            (
+                "/path/with spaces/code".to_string(),
+                vec!["--wait".to_string()]
+            )
+        );
+    }
+
+    #[test]
     fn parse_editor_command_splits_args_and_falls_back_to_nano() {
         assert_eq!(
             parse_editor_command(Some("code --wait")),
             ("code".to_string(), vec!["--wait".to_string()])
         );
         assert_eq!(
-            parse_editor_command(Some("  nvim   -u  NONE  ")),
+            parse_editor_command(Some("  micro   -softwrap  true  ")),
             (
-                "nvim".to_string(),
-                vec!["-u".to_string(), "NONE".to_string()]
+                "micro".to_string(),
+                vec!["-softwrap".to_string(), "true".to_string()]
             )
         );
         assert_eq!(parse_editor_command(None), ("nano".to_string(), Vec::new()));

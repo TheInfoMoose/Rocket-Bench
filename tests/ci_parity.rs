@@ -235,9 +235,11 @@ fn ci_parity_workflows_pin_shas_and_define_required_jobs() {
     }
     assert_security_audit_workflow_invariants(&ci_path, &ci_content);
     assert_ci_schedule_cron_avoids_top_of_hour(&ci_path, &ci_content);
+    assert_ci_default_branch_is_main(&ci_path, &ci_content);
 
     // Release workflow invariants
     assert_release_workflow_invariants(&release_path, &release_content);
+    assert_release_notes_workflow_invariants(&release_path, &release_content);
 }
 
 #[test]
@@ -256,6 +258,7 @@ fn ci_parity_release_workflow_check_handles_crlf_line_endings() {
     assert_all_uses_pinned_to_40_char_sha(&release_path, &crlf_content);
     assert_top_level_permissions_contents_read(&release_path, &crlf_content);
     assert_release_workflow_invariants(&release_path, &crlf_content);
+    assert_release_notes_workflow_invariants(&release_path, &crlf_content);
 }
 
 fn assert_panics_with<F: FnOnce() + std::panic::UnwindSafe>(f: F, expected_substring: &str) {
@@ -2425,4 +2428,654 @@ fn ci_parity_schedule_cron_check_rejects_top_of_hour_or_missing_schedule() {
     ]
     .join("\r\n");
     assert_ci_schedule_cron_avoids_top_of_hour(synthetic_path, &valid_crlf);
+}
+
+fn assert_ci_default_branch_is_main(workflow_path: &Path, content: &str) {
+    let mut in_on = false;
+    let mut push_indent: Option<usize> = None;
+    let mut branches_indent: Option<usize> = None;
+    let mut branches: Vec<String> = Vec::new();
+
+    for raw_line in content.lines() {
+        let without_comment = raw_line.split('#').next().unwrap_or("");
+        let trimmed = without_comment.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+
+        let indent = raw_line
+            .bytes()
+            .take_while(|b| *b == b' ' || *b == b'\t')
+            .count();
+
+        if indent == 0 {
+            in_on = trimmed == "on:";
+            push_indent = None;
+            branches_indent = None;
+            continue;
+        }
+
+        if !in_on {
+            continue;
+        }
+
+        if let Some(p_indent) = push_indent {
+            if indent <= p_indent {
+                push_indent = None;
+                branches_indent = None;
+            }
+        }
+
+        if let Some(b_indent) = branches_indent {
+            if indent <= b_indent {
+                branches_indent = None;
+            } else if let Some(item) = trimmed.strip_prefix('-') {
+                let branch = item.trim().trim_matches(|c| c == '"' || c == '\'');
+                if !branch.is_empty() {
+                    branches.push(branch.to_owned());
+                }
+                continue;
+            }
+        }
+
+        if push_indent.is_none() {
+            if trimmed == "push:" {
+                push_indent = Some(indent);
+            }
+            continue;
+        }
+
+        if let Some(inline) = trimmed.strip_prefix("branches:") {
+            let inline = inline.trim();
+            if inline.starts_with('[') && inline.ends_with(']') {
+                let inner = &inline[1..inline.len() - 1];
+                for part in inner.split(',') {
+                    let branch = part.trim().trim_matches(|c| c == '"' || c == '\'');
+                    if !branch.is_empty() {
+                        branches.push(branch.to_owned());
+                    }
+                }
+            } else if inline.is_empty() {
+                branches_indent = Some(indent);
+            }
+        }
+    }
+
+    assert!(
+        !branches.iter().any(|b| b == "master"),
+        "{}: `on.push.branches` must not include `master`; found {:?}",
+        workflow_path.display(),
+        branches
+    );
+    assert!(
+        branches.iter().any(|b| b == "main"),
+        "{}: `on.push.branches` must include `main`; found {:?}",
+        workflow_path.display(),
+        branches
+    );
+}
+
+#[derive(Default)]
+struct PublishStep {
+    name: Option<String>,
+    uses: Option<String>,
+    shell: Option<String>,
+    run_body: String,
+    with_entries: Vec<(String, String)>,
+}
+
+fn parse_publish_steps(content: &str) -> Vec<PublishStep> {
+    let mut in_jobs = false;
+    let mut in_publish = false;
+    let mut steps_indent: Option<usize> = None;
+    let mut step_item_indent: Option<usize> = None;
+    let mut in_with_indent: Option<usize> = None;
+    let mut run_block_indent: Option<usize> = None;
+    let mut run_body_base_indent: Option<usize> = None;
+    let mut steps: Vec<PublishStep> = Vec::new();
+
+    for raw_line in content.lines() {
+        let line = raw_line.strip_suffix('\r').unwrap_or(raw_line);
+        let indent = line
+            .bytes()
+            .take_while(|b| *b == b' ' || *b == b'\t')
+            .count();
+
+        if let Some(run_indent) = run_block_indent {
+            if line.trim().is_empty() {
+                if let Some(step) = steps.last_mut() {
+                    step.run_body.push('\n');
+                }
+                continue;
+            }
+            if indent > run_indent {
+                let base = *run_body_base_indent.get_or_insert(indent);
+                let slice_start = base.min(indent);
+                if let Some(step) = steps.last_mut() {
+                    step.run_body.push_str(&line[slice_start..]);
+                    step.run_body.push('\n');
+                }
+                continue;
+            }
+            run_block_indent = None;
+            run_body_base_indent = None;
+        }
+
+        let without_comment = line.split('#').next().unwrap_or("");
+        let trimmed = without_comment.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+
+        if indent == 0 {
+            in_jobs = trimmed == "jobs:";
+            in_publish = false;
+            steps_indent = None;
+            step_item_indent = None;
+            in_with_indent = None;
+            continue;
+        }
+
+        if !in_jobs {
+            continue;
+        }
+
+        let is_job_header = line.starts_with("  ")
+            && line
+                .as_bytes()
+                .get(2)
+                .is_some_and(|b| !b.is_ascii_whitespace());
+        if is_job_header {
+            in_publish = trimmed == "publish:";
+            steps_indent = None;
+            step_item_indent = None;
+            in_with_indent = None;
+            continue;
+        }
+
+        if !in_publish {
+            continue;
+        }
+
+        if let Some(s_indent) = steps_indent {
+            if indent <= s_indent {
+                steps_indent = None;
+                step_item_indent = None;
+                in_with_indent = None;
+                continue;
+            }
+        } else {
+            if trimmed == "steps:" {
+                steps_indent = Some(indent);
+            }
+            continue;
+        }
+
+        if let Some(w_indent) = in_with_indent {
+            if indent <= w_indent {
+                in_with_indent = None;
+            }
+        }
+
+        let is_new_step =
+            trimmed.starts_with("- ") && step_item_indent.is_none_or(|expected| indent == expected);
+        if is_new_step {
+            step_item_indent = Some(indent);
+            in_with_indent = None;
+            steps.push(PublishStep::default());
+            let rest = trimmed[2..].trim();
+            if let Some(val) = rest.strip_prefix("name:") {
+                if let Some(step) = steps.last_mut() {
+                    step.name = Some(
+                        val.trim()
+                            .trim_matches(|c| c == '"' || c == '\'')
+                            .to_owned(),
+                    );
+                }
+            } else if let Some(val) = rest.strip_prefix("uses:") {
+                if let Some(step) = steps.last_mut() {
+                    step.uses = Some(
+                        val.trim()
+                            .trim_matches(|c| c == '"' || c == '\'')
+                            .to_owned(),
+                    );
+                }
+            }
+            continue;
+        }
+
+        let Some(step) = steps.last_mut() else {
+            continue;
+        };
+
+        if in_with_indent.is_some() {
+            if let Some((k, v)) = trimmed.split_once(':') {
+                let key = k.trim().to_owned();
+                let val = v.trim().trim_matches(|c| c == '"' || c == '\'').to_owned();
+                step.with_entries.push((key, val));
+            }
+            continue;
+        }
+
+        if let Some(val) = trimmed.strip_prefix("name:") {
+            step.name = Some(
+                val.trim()
+                    .trim_matches(|c| c == '"' || c == '\'')
+                    .to_owned(),
+            );
+        } else if let Some(val) = trimmed.strip_prefix("uses:") {
+            step.uses = Some(
+                val.trim()
+                    .trim_matches(|c| c == '"' || c == '\'')
+                    .to_owned(),
+            );
+        } else if let Some(val) = trimmed.strip_prefix("shell:") {
+            step.shell = Some(
+                val.trim()
+                    .trim_matches(|c| c == '"' || c == '\'')
+                    .to_owned(),
+            );
+        } else if trimmed == "with:" {
+            in_with_indent = Some(indent);
+        } else if let Some(val) = trimmed.strip_prefix("run:") {
+            let val = val.trim();
+            if val.starts_with('|') || val.starts_with('>') {
+                run_block_indent = Some(indent);
+                run_body_base_indent = None;
+            } else {
+                step.run_body.push_str(val);
+                step.run_body.push('\n');
+            }
+        }
+    }
+
+    steps
+}
+
+fn is_pinned_action_ref(uses: &str, expected_action: &str) -> bool {
+    let Some((action, sha)) = uses.rsplit_once('@') else {
+        return false;
+    };
+    action == expected_action
+        && sha.len() == 40
+        && sha.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+}
+
+fn assert_release_notes_workflow_invariants(workflow_path: &Path, content: &str) {
+    let steps = parse_publish_steps(content);
+    assert!(
+        !steps.is_empty(),
+        "{}: `publish` job must define steps",
+        workflow_path.display()
+    );
+
+    let checkout_idx = steps
+        .iter()
+        .position(|s| {
+            s.uses
+                .as_deref()
+                .is_some_and(|u| is_pinned_action_ref(u, "actions/checkout"))
+        })
+        .unwrap_or_else(|| {
+            panic!(
+                "{}: `publish` job must include a 40-char SHA-pinned `actions/checkout` step",
+                workflow_path.display()
+            )
+        });
+
+    let extract_idx = steps
+        .iter()
+        .position(|s| {
+            s.shell.as_deref() == Some("bash")
+                && s.run_body.contains("awk")
+                && s.run_body.contains("CHANGELOG.md")
+                && s.run_body.contains("${RUNNER_TEMP}/release-notes.md")
+        })
+        .unwrap_or_else(|| {
+            panic!(
+                "{}: `publish` job must include a `bash` step invoking `awk` on `CHANGELOG.md` and writing `${{RUNNER_TEMP}}/release-notes.md`",
+                workflow_path.display()
+            )
+        });
+
+    let publish_idx = steps
+        .iter()
+        .position(|s| {
+            s.uses
+                .as_deref()
+                .is_some_and(|u| is_pinned_action_ref(u, "softprops/action-gh-release"))
+        })
+        .unwrap_or_else(|| {
+            panic!(
+                "{}: `publish` job must include a 40-char SHA-pinned `softprops/action-gh-release` step",
+                workflow_path.display()
+            )
+        });
+
+    assert!(
+        checkout_idx < extract_idx,
+        "{}: `actions/checkout` must run before the CHANGELOG.md extraction step",
+        workflow_path.display()
+    );
+    assert!(
+        extract_idx < publish_idx,
+        "{}: CHANGELOG.md extraction step must run before `softprops/action-gh-release`",
+        workflow_path.display()
+    );
+
+    let publish_step = &steps[publish_idx];
+    let body_path = publish_step
+        .with_entries
+        .iter()
+        .find(|(k, _)| k == "body_path")
+        .map(|(_, v)| v.as_str())
+        .unwrap_or_else(|| {
+            panic!(
+                "{}: `softprops/action-gh-release` must set `body_path: ${{{{ runner.temp }}}}/release-notes.md`",
+                workflow_path.display()
+            )
+        });
+    assert_eq!(
+        body_path,
+        "${{ runner.temp }}/release-notes.md",
+        "{}: unexpected `body_path` value `{body_path}`",
+        workflow_path.display()
+    );
+
+    let files = publish_step
+        .with_entries
+        .iter()
+        .find(|(k, _)| k == "files")
+        .map(|(_, v)| v.as_str());
+    assert_eq!(
+        files,
+        Some("dist/*"),
+        "{}: `softprops/action-gh-release` must set `files: dist/*`",
+        workflow_path.display()
+    );
+
+    assert!(
+        !publish_step
+            .with_entries
+            .iter()
+            .any(|(k, _)| k == "generate_release_notes"),
+        "{}: `softprops/action-gh-release` must not set `generate_release_notes`",
+        workflow_path.display()
+    );
+}
+
+#[test]
+fn ci_parity_ci_default_branch_check_enforces_main_only() {
+    let synthetic_path = Path::new("synthetic-ci.yml");
+
+    let valid_lf = [
+        "name: CI",
+        "on:",
+        "  push:",
+        "    branches:",
+        "      - main # default branch",
+        "  pull_request:",
+        "",
+    ]
+    .join("\n");
+    assert_ci_default_branch_is_main(synthetic_path, &valid_lf);
+
+    let valid_crlf = valid_lf.replace('\n', "\r\n");
+    assert_ci_default_branch_is_main(synthetic_path, &valid_crlf);
+
+    let with_master = [
+        "name: CI",
+        "on:",
+        "  push:",
+        "    branches:",
+        "      - master",
+        "      - main",
+        "",
+    ]
+    .join("\n");
+    assert_panics_with(
+        || assert_ci_default_branch_is_main(synthetic_path, &with_master),
+        "must not include `master`",
+    );
+
+    let missing_main = [
+        "name: CI",
+        "on:",
+        "  push:",
+        "    branches:",
+        "      - develop",
+        "",
+    ]
+    .join("\n");
+    assert_panics_with(
+        || assert_ci_default_branch_is_main(synthetic_path, &missing_main),
+        "must include `main`",
+    );
+}
+
+#[test]
+fn ci_parity_release_notes_workflow_check_enforces_checkout_extract_and_body_path() {
+    let root = repo_root();
+    let release_path = root.join(".github/workflows/release.yml");
+    let real_content = fs::read_to_string(&release_path)
+        .unwrap_or_else(|e| panic!("failed to read {}: {e}", release_path.display()));
+    let real_lf = real_content.replace("\r\n", "\n");
+    let real_crlf = real_lf.replace('\n', "\r\n");
+
+    assert_release_notes_workflow_invariants(&release_path, &real_lf);
+    assert_release_notes_workflow_invariants(&release_path, &real_crlf);
+
+    let synthetic_path = Path::new("synthetic-release.yml");
+    let valid_publish = [
+        "name: Release",
+        "jobs:",
+        "  publish:",
+        "    runs-on: ubuntu-latest",
+        "    steps:",
+        "      - name: Checkout",
+        "        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2",
+        "      - name: Extract release notes from CHANGELOG.md",
+        "        shell: bash",
+        "        run: |",
+        "          NOTES_FILE=\"${RUNNER_TEMP}/release-notes.md\"",
+        "          awk '1' CHANGELOG.md > \"$NOTES_FILE\"",
+        "      - name: Publish GitHub Release",
+        "        uses: softprops/action-gh-release@da05d552573ad5aba039eaac05058a918a7bf631 # v2.2.2",
+        "        with:",
+        "          body_path: ${{ runner.temp }}/release-notes.md",
+        "          files: dist/*",
+        "",
+    ]
+    .join("\n");
+    assert_release_notes_workflow_invariants(synthetic_path, &valid_publish);
+
+    // (a) missing actions/checkout in publish
+    let missing_checkout = valid_publish.replace(
+        "      - name: Checkout\n        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2\n",
+        "",
+    );
+    assert_panics_with(
+        || assert_release_notes_workflow_invariants(synthetic_path, &missing_checkout),
+        "actions/checkout",
+    );
+
+    // (b) missing body_path
+    let missing_body_path = valid_publish.replace(
+        "          body_path: ${{ runner.temp }}/release-notes.md\n",
+        "",
+    );
+    assert_panics_with(
+        || assert_release_notes_workflow_invariants(synthetic_path, &missing_body_path),
+        "body_path",
+    );
+
+    // (c) generate_release_notes: true set
+    let with_generate_notes = valid_publish.replace(
+        "          files: dist/*",
+        "          files: dist/*\n          generate_release_notes: true",
+    );
+    assert_panics_with(
+        || assert_release_notes_workflow_invariants(synthetic_path, &with_generate_notes),
+        "generate_release_notes",
+    );
+
+    // (d) extract step placed after publish step
+    let reordered = [
+        "name: Release",
+        "jobs:",
+        "  publish:",
+        "    runs-on: ubuntu-latest",
+        "    steps:",
+        "      - name: Checkout",
+        "        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2",
+        "      - name: Publish GitHub Release",
+        "        uses: softprops/action-gh-release@da05d552573ad5aba039eaac05058a918a7bf631 # v2.2.2",
+        "        with:",
+        "          body_path: ${{ runner.temp }}/release-notes.md",
+        "          files: dist/*",
+        "      - name: Extract release notes from CHANGELOG.md",
+        "        shell: bash",
+        "        run: |",
+        "          NOTES_FILE=\"${RUNNER_TEMP}/release-notes.md\"",
+        "          awk '1' CHANGELOG.md > \"$NOTES_FILE\"",
+        "",
+    ]
+    .join("\n");
+    assert_panics_with(
+        || assert_release_notes_workflow_invariants(synthetic_path, &reordered),
+        "must run before `softprops/action-gh-release`",
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn ci_parity_release_changelog_extractor_matches_tags_and_rejects_missing() {
+    let root = repo_root();
+    let release_path = root.join(".github/workflows/release.yml");
+    let release_content = fs::read_to_string(&release_path)
+        .unwrap_or_else(|e| panic!("failed to read {}: {e}", release_path.display()));
+
+    let steps = parse_publish_steps(&release_content);
+    let extract_step = steps
+        .iter()
+        .find(|s| s.name.as_deref() == Some("Extract release notes from CHANGELOG.md"))
+        .expect("release.yml must define `Extract release notes from CHANGELOG.md` step");
+    assert_eq!(extract_step.shell.as_deref(), Some("bash"));
+    let script = extract_step.run_body.trim();
+    assert!(
+        !script.is_empty(),
+        "extracted release-notes script must not be empty"
+    );
+
+    let run_extractor =
+        |work_dir: &Path, ref_name: &str| -> (std::process::Output, Option<String>) {
+            let runner_temp = tempfile::tempdir().expect("create runner temp dir");
+            let output = Command::new("bash")
+                .arg("-c")
+                .arg(script)
+                .current_dir(work_dir)
+                .env("GITHUB_REF_NAME", ref_name)
+                .env("RUNNER_TEMP", runner_temp.path())
+                .output()
+                .expect("failed to execute release-notes extractor via bash");
+            let notes_path = runner_temp.path().join("release-notes.md");
+            let notes = fs::read_to_string(notes_path).ok();
+            (output, notes)
+        };
+
+    // 1. Real repository CHANGELOG.md for current package version, v0.1.1, and v0.1.0
+    let pkg_tag = format!("v{}", env!("CARGO_PKG_VERSION"));
+    for tag in [pkg_tag.as_str(), "v0.1.1", "v0.1.0"] {
+        let (output, notes) = run_extractor(&root, tag);
+        assert!(
+            output.status.success(),
+            "extractor failed for real CHANGELOG.md tag `{tag}`: stderr={}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let body = notes.expect("release-notes.md must be written");
+        assert!(
+            !body.trim().is_empty(),
+            "extracted body for `{tag}` must be non-empty"
+        );
+        assert!(
+            !body.starts_with('\n') && !body.ends_with("\n\n"),
+            "extracted body for `{tag}` must trim leading/trailing blank lines"
+        );
+        for line in body.lines() {
+            assert!(
+                !(line.starts_with('[') && line.contains("]:")),
+                "extracted body for `{tag}` must exclude link-reference lines, found: `{line}`"
+            );
+        }
+    }
+
+    // 2. Synthetic CRLF CHANGELOG.md + v0.1.0 vs 0.1.0-rc.1 + literal dot + bottom link exclusion
+    let synthetic_dir = tempfile::tempdir().expect("create synthetic changelog dir");
+    let synthetic_changelog = [
+        "# Changelog",
+        "",
+        "## [0X1Y0] - 2026-01-01",
+        "",
+        "- Regex wildcard trap line",
+        "",
+        "## [0.1.0-rc.1] - 2026-01-02",
+        "",
+        "- Release candidate notes",
+        "",
+        "## [0.1.0] - 2026-01-03",
+        "",
+        "",
+        "### Added",
+        "",
+        "- Stable 0.1.0 feature",
+        "",
+        "",
+        "## [0.0.1] - 2026-01-01",
+        "   \t  ",
+        "",
+        "[0.1.1]: https://example.com/compare/v0.1.0...v0.1.1",
+        "[0.1.0]: https://example.com/releases/tag/v0.1.0",
+        "",
+    ]
+    .join("\r\n");
+    fs::write(
+        synthetic_dir.path().join("CHANGELOG.md"),
+        synthetic_changelog,
+    )
+    .expect("write synthetic CHANGELOG.md");
+
+    let (ok_out, ok_notes) = run_extractor(synthetic_dir.path(), "v0.1.0");
+    assert!(
+        ok_out.status.success(),
+        "extractor failed for synthetic CRLF v0.1.0: stderr={}",
+        String::from_utf8_lossy(&ok_out.stderr)
+    );
+    let body = ok_notes.expect("release-notes.md must be written for synthetic v0.1.0");
+    assert!(!body.contains('\r'), "extracted notes must strip CR bytes");
+    assert_eq!(body, "### Added\n\n- Stable 0.1.0 feature\n");
+    assert!(!body.contains("Regex wildcard trap"));
+    assert!(!body.contains("Release candidate notes"));
+    assert!(!body.contains("[0.1.1]:"));
+
+    // 3. Missing tag v9.9.9 must fail non-zero
+    let (missing_out, _) = run_extractor(synthetic_dir.path(), "v9.9.9");
+    assert!(
+        !missing_out.status.success(),
+        "extractor must fail non-zero for missing tag v9.9.9"
+    );
+
+    // 4. Empty / whitespace-only section v0.0.1 must fail non-zero
+    let (empty_out, _) = run_extractor(synthetic_dir.path(), "v0.0.1");
+    assert!(
+        !empty_out.status.success(),
+        "extractor must fail non-zero for empty section v0.0.1"
+    );
+
+    // 5. Missing CHANGELOG.md must fail non-zero
+    let empty_dir = tempfile::tempdir().expect("create empty dir");
+    let (no_file_out, _) = run_extractor(empty_dir.path(), "v0.1.0");
+    assert!(
+        !no_file_out.status.success(),
+        "extractor must fail non-zero when CHANGELOG.md is missing"
+    );
 }

@@ -102,6 +102,9 @@ jobs:
     permissions:
       contents: write
     steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
       - name: Download build artifacts
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
@@ -109,7 +112,100 @@ jobs:
           merge-multiple: true
           path: dist
 
+      - name: Extract release notes from CHANGELOG.md
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="${GITHUB_REF_NAME#v}"
+          NOTES_FILE="${RUNNER_TEMP}/release-notes.md"
+
+          if [ ! -f CHANGELOG.md ]; then
+            echo "error: CHANGELOG.md not found" >&2
+            exit 1
+          fi
+
+          if [ -z "$VERSION" ]; then
+            echo "error: empty release version derived from GITHUB_REF_NAME='${GITHUB_REF_NAME:-}'" >&2
+            exit 1
+          fi
+
+          set +e
+          awk -v ver="$VERSION" '
+            BEGIN {
+              prefix = "## [" ver "]"
+              plen = length(prefix)
+              found = 0
+              in_section = 0
+              done = 0
+              n = 0
+            }
+            {
+              if (done) {
+                next
+              }
+              sub(/\r$/, "")
+              if (!in_section) {
+                if (substr($0, 1, plen) == prefix) {
+                  rest = substr($0, plen + 1)
+                  if (rest == "" || substr(rest, 1, 1) == " " || substr(rest, 1, 1) == "\t") {
+                    found = 1
+                    in_section = 1
+                  }
+                }
+                next
+              }
+              if (substr($0, 1, 4) == "## [" || $0 ~ /^\[[^]]+\]:/) {
+                in_section = 0
+                done = 1
+                next
+              }
+              lines[++n] = $0
+            }
+            END {
+              if (!found) {
+                exit 2
+              }
+              start = 1
+              while (start <= n && lines[start] ~ /^[ \t]*$/) {
+                start++
+              }
+              end = n
+              while (end >= start && lines[end] ~ /^[ \t]*$/) {
+                end--
+              }
+              if (start > end) {
+                exit 3
+              }
+              for (i = start; i <= end; i++) {
+                print lines[i]
+              }
+            }
+          ' CHANGELOG.md > "$NOTES_FILE"
+          awk_status=$?
+          set -e
+
+          if [ "$awk_status" -eq 2 ]; then
+            rm -f "$NOTES_FILE"
+            echo "error: CHANGELOG.md is missing section ## [${VERSION}]" >&2
+            exit 1
+          elif [ "$awk_status" -eq 3 ]; then
+            rm -f "$NOTES_FILE"
+            echo "error: CHANGELOG.md section ## [${VERSION}] is empty" >&2
+            exit 1
+          elif [ "$awk_status" -ne 0 ]; then
+            rm -f "$NOTES_FILE"
+            echo "error: failed to extract release notes for version ${VERSION} (awk exit ${awk_status})" >&2
+            exit 1
+          fi
+
+          if [ ! -s "$NOTES_FILE" ]; then
+            rm -f "$NOTES_FILE"
+            echo "error: extracted release notes for version ${VERSION} are empty" >&2
+            exit 1
+          fi
+
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@da05d552573ad5aba039eaac05058a918a7bf631 # v2.2.2
         with:
+          body_path: ${{ runner.temp }}/release-notes.md
           files: dist/*

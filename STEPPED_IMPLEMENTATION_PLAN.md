@@ -20,7 +20,7 @@
 - **Coder (`Neon Medium` for routine `/goal` steps, escalating to `Neon High` on `/boost` or Strike-1 retry; `Carbon` only when flagged complex/escalation)** executes one step inside `ALLOWED_FILES`. It never commits, never edits this plan or forbidden paths, and files bugs or scope lapses as **pending** Nebulous items.
 - **Two code-fault failures** on one step, or an unamendable scope lapse → the step is deferred (`phased:step_defer`: saves attempt patch, restores step files, parks the task). A step whose `PRE_GATE` fails is deferred without dispatching an agent. Deferrals exceeding `max(2, ⌈steps/3⌉)` stop the phase early.
 
-**Phase goal (Phase 36):** Remediate all live scheduled CI failures (`serde_json 1.0.154` `RUSTSEC-2026-0649` / `RUSTSEC-2026-0650` / `RUSTSEC-2026-0659` -> `>= 1.0.157` and yanked `serde` / `serde_core` / `serde_derive` `1.0.229` -> `>= 1.0.230` locked in `Cargo.toml`/`Cargo.lock`/`tests/ci_parity.rs`, plus `Check (macos-latest)` Monday `:00` UTC arm64 runner acquisition timeout -> staggered non-zero-minute weekly cron in `.github/workflows/ci.yml` while keeping full `[ubuntu-latest, macos-latest, windows-latest]` coverage) and cut patch release `v0.1.1` (`Cargo.toml`, `Cargo.lock`, `CHANGELOG.md`, `README.md`, followed by `[USER] 36D` push/verify/tag) — keeping `**Nebulous stage:** \`post_production\``, keeping `scripts/*` in `**Forbidden paths:**`, and leaving all 8 `backlog` low-severity items (`BUG-0082`–`BUG-0085`, `BUG-0090`, `BUG-0096`–`BUG-0098`) parked.
+**Phase goal (Phase 37):** Eliminate blank GitHub Release descriptions by automating `CHANGELOG.md` release-body extraction in `.github/workflows/release.yml` (POSIX `awk` -> `body_path`, failing if missing/empty), switch `.github/workflows/ci.yml` push triggers to `main`, upgrade `toml` (`1.2`), `ron` (`0.12`), and `Cargo.lock` to latest stable releases with boxed `RbError::RonParse` and `tests/ci_parity.rs` guards, align external editor resolution to `$VISUAL` -> `$EDITOR` -> `nano` with zero `vi`/`vim`/`nvim` references (`editor-policy.md`), refactor `README.md` into categorized `docs/` guides with operational clarity, `$PATH` instructions, factual `Cargo.toml` description, and `.rocket/components/docs.toml` updates (`documentation-policy.md`), bump patch release `0.1.2`, and gate GitHub branch cutover, `v0.1.1`/`v0.1.0` release backfills, live CI verification, and `v0.1.2` tagging on `[USER] 37F` — keeping `**Nebulous stage:** \`post_production\``, keeping `scripts/*` and `docs/codebase-audit-report.md` in `**Forbidden paths:**`, and leaving all 8 `backlog` low-severity items (`BUG-0082`–`BUG-0085`, `BUG-0090`, `BUG-0096`–`BUG-0098`) parked.
 
 **Side findings, bugs and scope lapses** become **pending neb items**, reviewed once at phase end. Every Up Next row has a neb task (`source_ref` = `STEP <ID>`); commits start with `[<TASK-ID>](<scope>)`.
 
@@ -28,10 +28,12 @@
 
 | # | Step | Command | Scope | Target Files | Waits on |
 | :---: | :--- | :---: | :--- | :--- | :--- |
-| 1 | **STEP 36A** | `/goal` | packaging | `Cargo.toml`, `Cargo.lock`, `tests/ci_parity.rs` | — |
-| 2 | **STEP 36B** | `/goal` | ci | `.github/workflows/ci.yml`, `tests/ci_parity.rs` | — |
-| 3 | **STEP 36C** | `/goal` | packaging | `Cargo.toml`, `Cargo.lock`, `CHANGELOG.md`, `README.md` | STEP 36A, STEP 36B |
-| 4 | **[USER] 36D** | — | Push master, verify live CI green, then tag & push v0.1.1 | `git push origin master && git tag -a v0.1.1 -m "Release v0.1.1" && git push origin v0.1.1` | STEP 36C |
+| 1 | **STEP 37A** | `/goal` | packaging | `Cargo.toml`, `Cargo.lock`, `src/error.rs`, `src/theme.rs`, `tests/ci_parity.rs` | — |
+| 2 | **STEP 37B** | `/goal` | editor | `src/tui/terminal.rs`, `src/tui/app/actions.rs`, `src/tui/app/mod.rs` | — |
+| 3 | **STEP 37C** | `/goal` | ci | `.github/workflows/release.yml`, `.github/workflows/ci.yml`, `tests/ci_parity.rs` | — |
+| 4 | **STEP 37D** | `/goal` | docs | `README.md`, `docs/cli.md`, `docs/tui.md`, `docs/workspace-and-themes.md`, `docs/adapters.md`, `Cargo.toml`, `.rocket/components/docs.toml`, `.rocket/components/docs.md` | STEP 37A, STEP 37B, STEP 37C |
+| 5 | **STEP 37E** | `/goal` | packaging | `Cargo.toml`, `Cargo.lock`, `CHANGELOG.md`, `README.md` | STEP 37A, STEP 37B, STEP 37C, STEP 37D |
+| 6 | **[USER] 37F** | — | Rename master to main, verify live CI, backfill v0.1.1/v0.1.0 releases, tag & push v0.1.2 | `git branch -m master main && git push -u origin main && gh repo edit --default-branch main && git push origin --delete master` (plus `.tracker/project.toml` branch, release note backfills, and `v0.1.2` tag) | STEP 37E |
 
 ### Completed
 
@@ -168,6 +170,10 @@
 | **STEP 34D** | Done (`b3efa2e`) | `/goal` | cli | `src/cli.rs` |
 | **STEP 34E** | Done (`69f1565`) | `/goal` | tests | `tests/e2e.rs`, `README.md` |
 | **STEP 35A** | Done (`97bfd0d`) | `/goal` | tui | `src/tui/app/actions.rs`, `src/tui/app/mod.rs` |
+| **STEP 36A** | Done (`e2fe2f1`) | `/goal` | packaging | `Cargo.toml`, `Cargo.lock`, `tests/ci_parity.rs` |
+| **STEP 36B** | Done (`87386ad`) | `/goal` | ci | `.github/workflows/ci.yml`, `tests/ci_parity.rs` |
+| **STEP 36C** | Done (`cc71fd4`) | `/goal` | packaging | `Cargo.toml`, `Cargo.lock`, `CHANGELOG.md`, `README.md` |
+| **[USER] 36D** | Done (`v0.1.1`) | — | release | `origin/master` push, CI green, tag `v0.1.1` |
 
 ### Future phases
 
@@ -8301,6 +8307,324 @@ Tests:
 
 [POST_GATE]
 cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && cargo test --workspace --locked && cargo package --locked --allow-dirty && grep -qE '^version[[:space:]]*=[[:space:]]*"0\.1\.1"' Cargo.toml && grep -qF '## [0.1.1]' CHANGELOG.md && grep -qF 'v0.1.1' README.md
+
+[HALT_INVARIANT]
+Halt immediately after POST_GATE exits 0 and report verification status.
+```
+
+
+---
+
+## Phase 37 Step Blocks
+
+### STEP 37A: Upgrade `toml` (`1.2`), `ron` (`0.12`), and `Cargo.lock` with Boxed `RbError::RonParse` & Parity Guards
+
+* **Recommended Command:** `/goal`
+
+```text
+[STEP_ID]
+STEP 37A: Upgrade `toml` to `1.2`, `ron` to `0.12`, and refresh `Cargo.lock` to latest stable releases, box `RbError::RonParse` for `< 128`-byte error size safety, and enforce manifest/lockfile floors in `tests/ci_parity.rs`.
+
+[SCOPE_LOCK]
+ALLOWED_FILES:
+  - Cargo.toml
+  - Cargo.lock
+  - src/error.rs
+  - src/theme.rs
+  - tests/ci_parity.rs
+READ_ONLY_REFS:
+  - .phased/interfaces/phase-37.md (§1.1, §1.2, §4.3)
+  - Cargo.toml:1-51 ([package], [lints.rust], [dependencies])
+  - src/error.rs:1-84 (RbError, rb_error_size_is_below_clippy_large_err_threshold, toml_parse_error_preserves_display_and_source)
+  - src/theme.rs:65-103,341-360 (default_theme, load_theme_file, RonParse test)
+  - tests/ci_parity.rs:673-717,781-930 (is_semver_at_least, ci_parity_cargo_lock_excludes_flagged_rustsec_crates, dependency_version_spec, strip_leading_version_comparator, ci_parity_cargo_toml_requires_patched_serde_and_serde_json)
+FORBIDDEN_SCOPE:
+  - Any file not listed in ALLOWED_FILES, including src/storage.rs, src/export.rs, src/adapter.rs, src/model.rs, src/tui/*, .github/workflows/*, README.md, CHANGELOG.md, docs/*, .rocket/*, scripts/*, and STEPPED_IMPLEMENTATION_PLAN.md.
+  - Do not bump `[package] version` (`"0.1.1"`, reserved for `STEP 37E`) or change `[package] description` (reserved for `STEP 37D`). Do not raise `rust-version` above `"1.88"`, do not weaken `[lints.rust] unsafe_code = "forbid"`, and do not downgrade `serde` (`>= 1.0.230`) or `serde_json` (`>= 1.0.157`).
+
+[PRE_GATE]
+true
+
+[MUTATION_SPEC]
+Goal: Move `toml` (`0.8` -> `1.2`) and `ron` (`0.8` -> `0.12`) to their latest stable releases and refresh `Cargo.lock` while keeping `std::mem::size_of::<RbError>() < 128` across targets and locking manifest and lockfile floors in `tests/ci_parity.rs`.
+
+Contract & Behavior:
+  1. `Cargo.toml` & `Cargo.lock` per `.phased/interfaces/phase-37.md` §1.2:
+     - Update `toml = "0.8"` to `toml = "1.2"` and `ron = "0.8"` to `ron = "0.12"` in `Cargo.toml` `[dependencies]`.
+     - Run `cargo update` to refresh `Cargo.lock` so every `toml` entry resolves to `>= 1.2.0` (accepting SemVer `+spec-*` build metadata) and every `ron` entry resolves to `>= 0.12.0`, while keeping `rocket-bench` at `"0.1.1"`, `serde`/`serde_core`/`serde_derive >= 1.0.230`, `serde_json >= 1.0.157`, `ratatui` `0.30.*`, `crossterm` `0.29.*`, `paste` absent, and `lru >= 0.18.2`.
+     - Verify `cargo test --workspace --locked` and `cargo doc --no-deps --workspace --locked` pass cleanly.
+  2. `src/error.rs` & `src/theme.rs` per `.phased/interfaces/phase-37.md` §1.1:
+     - Box `RbError::RonParse`'s `source` field as `Box<ron::error::SpannedError>` (matching `RbError::TomlParse`) and preserve `Display` and `Error::source()`.
+     - Update `default_theme` and `load_theme_file` in `src/theme.rs` to construct `RbError::RonParse` with `source: Box::new(source)`.
+  3. `tests/ci_parity.rs` per `.phased/interfaces/phase-37.md` §1.2:
+     - Extend `ci_parity_cargo_lock_excludes_flagged_rustsec_crates` to track `saw_toml` and `saw_ron`, asserting every `"toml"` package satisfies `is_semver_at_least(version, (1, 2, 0))` and every `"ron"` package satisfies `is_semver_at_least(version, (0, 12, 0))`.
+     - Add `is_manifest_semver_at_least(spec: &str, min_stable: (u64, u64, u64)) -> bool` (supporting optional leading `^`/`>=`, 2-part `MAJOR.MINOR` normalized to patch `0`, and 3-part `MAJOR.MINOR.PATCH`) and test it alongside `Cargo.toml`'s `toml >= (1, 2, 0)` and `ron >= (0, 12, 0)` requirements in `ci_parity_cargo_toml_requires_modern_toml_and_ron`.
+
+Must still work:
+  - All TOML and RON serialization/deserialization paths across `src/storage.rs`, `src/export.rs`, `src/adapter.rs`, `src/model.rs`, `src/theme.rs`, `tests/e2e.rs`, and `tests/regression.rs`; existing `RbError` size check (`< 128` bytes); and all existing `tests/ci_parity.rs` checks (including `serde`/`serde_json`/`ratatui`/`crossterm`/`lru`/`paste` guards and `Cargo.toml` metadata checks).
+
+Drops: none
+
+Tests:
+  - `ron_parse_error_preserves_display_and_source` (`src/error.rs`): parse invalid RON input via `ron::from_str` -> wrapped `RbError::RonParse { path, source: Box::new(err) }` formats `"RON parse error in sample.ron:"` and returns `Error::source().is_some()`.
+  - `rb_error_size_is_below_clippy_large_err_threshold` (`src/error.rs`): asserts `std::mem::size_of::<RbError>() < 128`.
+  - `ci_parity_cargo_lock_excludes_flagged_rustsec_crates` (`tests/ci_parity.rs`): reads `Cargo.lock` -> verifies `toml >= 1.2.0` (with `+spec-*` build metadata), `ron >= 0.12.0`, and all prior RustSec/yanked-crate floors.
+  - `ci_parity_cargo_toml_requires_modern_toml_and_ron` (`tests/ci_parity.rs`): verifies `Cargo.toml` requires `toml >= (1, 2, 0)` and `ron >= (0, 12, 0)`, and exercises `is_manifest_semver_at_least` with 2-part (`"1.2"`, `"^0.12"`), 3-part (`">= 1.2.3"`), too-low (`"0.8"`, `"1.1"`), and pre-release (`"1.2.0-rc.1"`) specs.
+
+[POST_GATE]
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && cargo test --workspace --locked && grep -qE '^toml[[:space:]]*=[[:space:]]*"1\.2"' Cargo.toml && grep -qE '^ron[[:space:]]*=[[:space:]]*"0\.12"' Cargo.toml && grep -qE 'source:[[:space:]]*Box<ron::error::SpannedError>' src/error.rs && grep -qE 'fn ron_parse_error_preserves_display_and_source\b' src/error.rs && grep -qE 'fn ci_parity_cargo_toml_requires_modern_toml_and_ron\b' tests/ci_parity.rs
+
+[HALT_INVARIANT]
+Halt immediately after POST_GATE exits 0 and report verification status.
+```
+
+---
+
+### STEP 37B: Align External Editor Resolution (`$VISUAL` -> `$EDITOR` -> `nano`) & Remove Banned Editor Test Reference
+
+* **Recommended Command:** `/goal`
+
+```text
+[STEP_ID]
+STEP 37B: Update TUI external editor resolution in `src/tui/terminal.rs` to `$VISUAL` -> `$EDITOR` -> `nano`, update status text in `src/tui/app/actions.rs` and comment in `src/tui/app/mod.rs`, and remove the banned `nvim` test reference per `editor-policy.md`.
+
+[SCOPE_LOCK]
+ALLOWED_FILES:
+  - src/tui/terminal.rs
+  - src/tui/app/actions.rs
+  - src/tui/app/mod.rs
+READ_ONLY_REFS:
+  - .phased/interfaces/phase-37.md (§2.1, §2.2, §4.3)
+  - src/tui/terminal.rs:99-226,624-696 (parse_editor_command, suspend_for_editor, editor parsing tests)
+  - src/tui/app/actions.rs:1028-1039 (KeyCode::Char('v') handler)
+  - src/tui/app/mod.rs:435-476,633-648 (v-key editor queueing tests)
+FORBIDDEN_SCOPE:
+  - Any file not listed in ALLOWED_FILES, including Cargo.toml, README.md, docs/*, .rocket/*, tests/*, scripts/*, and STEPPED_IMPLEMENTATION_PLAN.md.
+  - Do not introduce `unsafe` code (including unsafe process env mutations); do not address parked backlog item `BUG-0090` (missing `nano` executable fallback); do not reference `vi`, `vim`, or `nvim` anywhere in code, comments, or tests.
+
+[PRE_GATE]
+true
+
+[MUTATION_SPEC]
+Goal: Resolve the TUI external Markdown editor in strict `$VISUAL` -> `$EDITOR` -> `nano` precedence with quote/escape-aware argument splitting, update TUI status messages to match, and eliminate the banned `nvim` test string from `src/tui/terminal.rs`.
+
+Contract & Behavior:
+  1. `src/tui/terminal.rs` per `.phased/interfaces/phase-37.md` §2.1 & §2.2:
+     - Add module-private pure helper `fn resolve_editor_command(visual: Option<&str>, editor: Option<&str>) -> (String, Vec<String>)` implementing `$VISUAL` -> `$EDITOR` -> `nano` resolution where empty, whitespace-only, empty-quoted, or unclosed-quote values fall through to the next candidate in order.
+     - Keep `parse_editor_command(editor_value: Option<&str>) -> (String, Vec<String>)` delegating to `resolve_editor_command(None, editor_value)`.
+     - Update `suspend_for_editor` to read `std::env::var("VISUAL").ok()` and `std::env::var("EDITOR").ok()` and pass both to `resolve_editor_command`, preserving existing terminal teardown/restore and error handling.
+     - Replace the `"  nvim   -u  NONE  "` test case in `parse_editor_command_splits_args_and_falls_back_to_nano` with an approved editor fixture (`"  micro   -softwrap  true  "` -> `("micro", vec!["-softwrap", "true"])`).
+  2. `src/tui/app/actions.rs` & `src/tui/app/mod.rs` per `.phased/interfaces/phase-37.md` §2.2:
+     - Update the `KeyCode::Char('v')` status messages in `src/tui/app/actions.rs` to `format!("Opening {name} in external editor...")` and `"No component selected to open in external editor".to_string()`.
+     - Update the `$EDITOR`-only test comment at `src/tui/app/mod.rs:639` to reference the external editor (`$VISUAL`/`$EDITOR`).
+
+Must still work:
+  - Quoted editor paths with spaces, escaped quotes/backslashes, `process_pending_editor_with` autosave/reload/symlink-guard flow, `app_v_key_queues_editor_and_reloads_markdown_from_disk`, and `tests/regression.rs` editor reload tests.
+
+Drops: none
+
+Tests:
+  - `resolve_editor_command_prefers_visual_then_editor_then_nano` (`src/tui/terminal.rs`): tests `(Some("micro -softwrap true"), Some("nano -w"))` -> `micro`; `(Some(""), Some("scriptui"))` and `(Some("   \t "), Some("nano -w"))` and `(Some("\"/unclosed"), Some("micro"))` -> `$EDITOR` value; `(Some("  "), Some(""))` and `(None, None)` -> `("nano", vec![])`; and quoted paths with spaces in `$VISUAL`.
+  - `parse_editor_command_splits_args_and_falls_back_to_nano` (`src/tui/terminal.rs`): verifies `"code --wait"`, `"  micro   -softwrap  true  "`, `None`, `Some("")`, and `Some("   \t\n ")` with zero `vi`/`vim`/`nvim` literals.
+  - `app_v_key_queues_editor_and_reloads_markdown_from_disk` (`src/tui/app/mod.rs`): verifies `v` queues `pending_editor_component`, sets `"Opening ... in external editor..."` status message, and reloads Markdown from disk.
+
+[POST_GATE]
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && grep -qE 'fn resolve_editor_command\b' src/tui/terminal.rs && grep -qE 'std::env::var\("VISUAL"\)' src/tui/terminal.rs && grep -qE 'fn resolve_editor_command_prefers_visual_then_editor_then_nano\b' src/tui/terminal.rs && ! grep -qiE '\b(n?vim|vi)\b' src/tui/terminal.rs src/tui/app/actions.rs src/tui/app/mod.rs
+
+[HALT_INVARIANT]
+Halt immediately after POST_GATE exits 0 and report verification status.
+```
+
+---
+
+### STEP 37C: Automate `CHANGELOG.md` Release Notes in `release.yml`, Switch `ci.yml` to `main`, & Lock Parity Tests
+
+* **Recommended Command:** `/goal`
+
+```text
+[STEP_ID]
+STEP 37C: Automate POSIX `awk` `CHANGELOG.md` release-body extraction into `body_path` in `.github/workflows/release.yml`, switch `.github/workflows/ci.yml` push triggers to `main`, and add structural + live extractor parity tests in `tests/ci_parity.rs`.
+
+[SCOPE_LOCK]
+ALLOWED_FILES:
+  - .github/workflows/release.yml
+  - .github/workflows/ci.yml
+  - tests/ci_parity.rs
+READ_ONLY_REFS:
+  - .phased/interfaces/phase-37.md (§3.1, §3.2, §3.3, §4.3)
+  - .github/workflows/ci.yml:1-124 (triggers, permissions, jobs, pinned SHAs)
+  - .github/workflows/release.yml:1-115 (build matrix, publish job, pinned SHAs)
+  - CHANGELOG.md:1-43 (Keep a Changelog headings and bottom compare links)
+  - tests/ci_parity.rs:14-364,2075-2299 (SHA/permissions/release/schedule helpers and tests)
+FORBIDDEN_SCOPE:
+  - Any file not listed in ALLOWED_FILES, including Cargo.toml, Cargo.lock, CHANGELOG.md, README.md, src/*, docs/*, scripts/*, .rocket/*, and STEPPED_IMPLEMENTATION_PLAN.md.
+  - Do not weaken any existing SHA-pinning, `permissions: contents: read`, OS matrix, schedule cron, or `assert_release_workflow_invariants` synthetic tests; do not introduce Python or GNU-only `gawk` syntax.
+
+[PRE_GATE]
+true
+
+[MUTATION_SPEC]
+Goal: Ensure tagged GitHub Releases automatically publish the matching `CHANGELOG.md` section via `softprops/action-gh-release` `body_path` (failing fast if missing or empty), switch CI push triggers to `main`, and verify both workflow structure and live POSIX `awk` extraction in `tests/ci_parity.rs`.
+
+Contract & Behavior:
+  1. `.github/workflows/ci.yml` per `.phased/interfaces/phase-37.md` §3.1:
+     - Under `on.push.branches`, remove `- master` so only `- main` remains.
+     - Preserve `on.pull_request:`, `on.workflow_dispatch:`, `on.schedule: - cron: "37 11 * * 1"`, top-level `permissions: contents: read`, all 3 jobs, and all 40-char pinned SHAs.
+  2. `.github/workflows/release.yml` per `.phased/interfaces/phase-37.md` §3.2:
+     - In `publish:`, add `actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2` before `Download build artifacts` so `CHANGELOG.md` is checked out on the `publish` runner.
+     - Add a `shell: bash` step named `Extract release notes from CHANGELOG.md` before `Publish GitHub Release` that strips leading `v` from `GITHUB_REF_NAME`, uses strictly POSIX `awk` (CRLF-safe via `sub(/\r$/, "")`, literal `substr`/`index` prefix match on `## [<VERSION>]` with no unescaped regex interpolation so `.` matches literally and `0.1.0` ignores `0.1.0-rc.1`, stopping before the next `## [` heading or `^\[[^]]+\]:` link-reference definition, trimming leading/trailing blank lines), writes `${RUNNER_TEMP}/release-notes.md`, and exits non-zero if `CHANGELOG.md` is missing, the heading is absent, or the extracted body has no non-whitespace content.
+     - Pass `body_path: ${{ runner.temp }}/release-notes.md` alongside `files: dist/*` to `softprops/action-gh-release@da05d552573ad5aba039eaac05058a918a7bf631 # v2.2.2` (without `generate_release_notes: true`).
+  3. `tests/ci_parity.rs` per `.phased/interfaces/phase-37.md` §3.3:
+     - Add `assert_ci_default_branch_is_main` (wired into `ci_parity_workflows_pin_shas_and_define_required_jobs`) plus synthetic tests rejecting `master` or missing `main`.
+     - Add `assert_release_notes_workflow_invariants` (wired into `ci_parity_workflows_pin_shas_and_define_required_jobs` and `ci_parity_release_workflow_check_handles_crlf_line_endings`) plus synthetic negative tests (missing `actions/checkout` in `publish`, missing `body_path`, `generate_release_notes: true`, wrong step order).
+     - Add `#[cfg(unix)]` test `ci_parity_release_changelog_extractor_matches_tags_and_rejects_missing` that parses and runs the real `Extract release notes from CHANGELOG.md` `run:` block via `bash` against the repository's `CHANGELOG.md` (`v<CARGO_PKG_VERSION>`, `v0.1.1`, `v0.1.0`) and synthetic fixtures (CRLF, `v0.1.0` vs `## [0.1.0-rc.1]`, missing version, empty section, bottom `[0.1.1]:` link exclusion).
+
+Must still work:
+  - Existing `assert_release_workflow_invariants` and its synthetic negative tests (`tests/ci_parity.rs:281-364`), `assert_all_uses_pinned_to_40_char_sha`, `assert_top_level_permissions_contents_read`, `assert_security_audit_workflow_invariants`, `assert_ci_schedule_cron_avoids_top_of_hour`, and `ci_parity_workflows_pin_verified_cache_and_download_artifact_shas`.
+
+Drops: none
+
+Tests:
+  - `ci_parity_ci_default_branch_check_enforces_main_only` (`tests/ci_parity.rs`): verifies `assert_ci_default_branch_is_main` accepts `main`-only LF/CRLF `ci.yml` and panics when `master` is present or `main` is missing.
+  - `ci_parity_release_notes_workflow_check_enforces_checkout_extract_and_body_path` (`tests/ci_parity.rs`): verifies `assert_release_notes_workflow_invariants` accepts real `release.yml` (LF + CRLF) and panics when `actions/checkout` is absent from `publish`, `body_path` is missing, `generate_release_notes` is set, or extract runs after publish.
+  - `ci_parity_release_changelog_extractor_matches_tags_and_rejects_missing` (`tests/ci_parity.rs`, `#[cfg(unix)]`): executes the parsed `release.yml` extractor script via `bash` -> succeeds with non-empty body and no trailing `[x.y.z]:` links for `v<CARGO_PKG_VERSION>`, `v0.1.1`, `v0.1.0`, CRLF, and `v0.1.0` alongside `0.1.0-rc.1`; exits non-zero for missing tag `v9.9.9` and empty section `v0.0.1`.
+
+[POST_GATE]
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && grep -qE 'body_path:[[:space:]]*\$\{\{[[:space:]]*runner\.temp[[:space:]]*\}\}/release-notes\.md' .github/workflows/release.yml && grep -qE 'fn assert_ci_default_branch_is_main\b' tests/ci_parity.rs && grep -qE 'fn assert_release_notes_workflow_invariants\b' tests/ci_parity.rs && grep -qE 'fn ci_parity_release_changelog_extractor_matches_tags_and_rejects_missing\b' tests/ci_parity.rs
+
+[HALT_INVARIANT]
+Halt immediately after POST_GATE exits 0 and report verification status.
+```
+
+---
+
+### STEP 37D: Refactor `README.md` into Categorized `docs/` Guides, Tighten `Cargo.toml` Description & Update `.rocket/components/docs.toml`
+
+* **Recommended Command:** `/goal`
+
+```text
+[STEP_ID]
+STEP 37D: Refactor `README.md` into a concise entry point with categorized `docs/` guides (`cli`, `tui`, `workspace-and-themes`, `adapters`), explicit operational steps and `$PATH` setup, `main` branch refs, factual `Cargo.toml` description, and updated `.rocket/components/docs.{toml,md}`.
+
+[SCOPE_LOCK]
+ALLOWED_FILES:
+  - README.md
+  - docs/cli.md (NEW)
+  - docs/tui.md (NEW)
+  - docs/workspace-and-themes.md (NEW)
+  - docs/adapters.md (NEW)
+  - Cargo.toml
+  - .rocket/components/docs.toml
+  - .rocket/components/docs.md
+READ_ONLY_REFS:
+  - .phased/interfaces/phase-37.md (§4.1, §4.3)
+  - README.md:1-369 (current content to categorize and tighten)
+  - Cargo.toml:1-23 ([package] description, version 0.1.1, exclude)
+  - .rocket/components/docs.toml:1-36 (docs component manifest)
+  - .rocket/components/docs.md:1-10 (docs component markdown)
+  - src/cli.rs:15-213 (exact CLI flags and subcommands)
+  - src/tui/app/actions.rs:848-1091 (exact TUI keybinds)
+  - src/tui/terminal.rs:99-226 ($VISUAL -> $EDITOR -> nano quote/escape-aware parsing)
+  - src/model.rs:87-161 (exact Component/ProjectConfig #[serde(default)] schema)
+  - src/theme.rs:15-63,105-186 (theme palette, search dirs, validation)
+  - src/adapter.rs:15-103,454-517 (adapters.toml schema, timeout/cap, push/pull JSON)
+FORBIDDEN_SCOPE:
+  - Any file not listed in ALLOWED_FILES, including docs/codebase-audit-report.md, Rocket Factory.md, src/*, tests/*, CHANGELOG.md, Cargo.lock, .github/workflows/*, scripts/*, .rocket/project.toml, other .rocket/components/*, and STEPPED_IMPLEMENTATION_PLAN.md.
+  - Do not bump `[package] version` in `Cargo.toml` (`"0.1.1"`, reserved for `STEP 37E`) or change `[dependencies]` or `exclude` (must retain `"docs/**"`). Do not bump `v0.1.1` references in `README.md` (reserved for `STEP 37E`). Do not reference `vi`, `vim`, or `nvim` in any doc.
+
+[PRE_GATE]
+grep -qE '^toml[[:space:]]*=[[:space:]]*"1\.2"' Cargo.toml && grep -qE '^ron[[:space:]]*=[[:space:]]*"0\.12"' Cargo.toml && grep -qE 'fn resolve_editor_command\b' src/tui/terminal.rs && grep -qE 'body_path:' .github/workflows/release.yml
+
+[MUTATION_SPEC]
+Goal: Bring `README.md`, `docs/`, `Cargo.toml` description, and `.rocket/components/docs.{toml,md}` into compliance with `documentation-policy.md` and `editor-policy.md` while keeping `.rocket/` hierarchy and `cargo package` clean.
+
+Contract & Behavior:
+  1. `Cargo.toml` per `.phased/interfaces/phase-37.md` §4.1:
+     - Update `[package] description` to `"Terminal UI and CLI workbench for planning application architectures in .rocket/ workspaces"`, keeping `version = "0.1.1"`, `readme = "README.md"`, `exclude` (including `"docs/**"`), `rust-version = "1.88"`, `[lints.rust]`, and all `[dependencies]` unchanged.
+  2. `README.md` per `.phased/interfaces/phase-37.md` §4.1:
+     - Keep `README.md` concise and factual (no marketing/gimmick copy; do not present default color palette as a headline feature).
+     - Add a Git-browsable `## Documentation` index linking relative repository paths: `[CLI Reference](docs/cli.md)`, `[TUI Guide](docs/tui.md)`, `[Workspace Layout & Themes](docs/workspace-and-themes.md)`, `[External Adapters](docs/adapters.md)`, and `[Changelog](CHANGELOG.md)`.
+     - Ensure every install, quick-start, verification, testing, and release-archive verification procedure states an explicit starting directory/context, states the expected end state and context transition between steps, uses strictly **one execution unit per fenced code block** (separate `git clone`, `cd` + `cargo install`, each `cargo` check command, `sha256sum -c`, and `tar -xzf`), includes concrete `$PATH` setup instructions for `~/.cargo/bin` (POSIX shell export/profile and Windows PowerShell), uses `main` (zero `master` references), notes that tagged releases publish notes from `CHANGELOG.md`, and preserves `v0.1.1` tags until `STEP 37E`.
+  3. Categorized guides `(NEW)` per `.phased/interfaces/phase-37.md` §4.1:
+     - `docs/cli.md`: accurate global flags, all subcommands (`init`, `audit`, `export`, `push`, `pull`, `component add|edit|remove`, `connect add|remove`), and environment variables (`RKTB_POLL_INTERVAL_SECS`, `VISUAL`, `EDITOR` with quote/escape-aware parsing and `nano` default).
+     - `docs/tui.md`: 3-pane layout, navigation, focus-aware `+/-` scaling, CRUD/connect modals, `v` Markdown editing (`$VISUAL` -> `$EDITOR` -> `nano`), `s` Settings, `t` Theme switcher, `Ctrl+L`/`F5` refresh, sync/push keys, and `?` help.
+     - `docs/workspace-and-themes.md`: `.rocket/` layout, accurate TOML schema matching `src/model.rs` (`id` required, remaining fields defaulted via `#[serde(default)]`, dual `parent_id` + `kind = "contains"` sub-component invariant, unique `[position]`), and RON theme directories/schema (palette described factually alongside customization).
+     - `docs/adapters.md`: `adapters.toml` path/schema, `30s` timeout and `4 MiB` output cap (`src/adapter.rs:15-16`), `push`/`pull` stdin/stdout JSON schemas, valid task statuses, and reconciliation rules.
+  4. `.rocket/components/docs.toml` & `.rocket/components/docs.md` per `.phased/interfaces/phase-37.md` §4.1:
+     - Preserve the `rocket-bench` sub-component hierarchy invariant (`docs` remains a standalone top-level component with no `parent_id`, no `contains` edge, unique `[position] col = 2, row = 2`, and existing `[[features]]` retained; existing parent/child sub-components untouched).
+     - Register `"docs/cli.md"`, `"docs/tui.md"`, `"docs/workspace-and-themes.md"`, `"docs/adapters.md"`, and `"CHANGELOG.md"` in `.rocket/components/docs.toml` `files` and update `description` and `.rocket/components/docs.md` factually.
+
+Must still work:
+  - `ci_parity_cargo_metadata_and_release_docs_present`, `ci_parity_cargo_lock_excludes_flagged_rustsec_crates`, `ci_parity_cargo_toml_requires_patched_serde_and_serde_json`, `ci_parity_cargo_toml_requires_modern_toml_and_ron`, `cargo doc --no-deps --workspace --locked`, `cargo package --locked --allow-dirty`, and `rktb --path . audit --strict --fail-on-warnings` (`No audit findings.`, zero `[ERROR]` including `HierarchyDrift` and zero `[WARN]`).
+
+Drops: none
+
+Tests:
+  - `ci_parity_cargo_metadata_and_release_docs_present` (`tests/ci_parity.rs`): verifies `Cargo.toml` metadata, `exclude` (including `docs/**`), and non-empty `README.md`/`LICENSE`.
+  - `rktb --path . audit --strict --fail-on-warnings` (via `cargo run --quiet --locked -- --path . audit --strict --fail-on-warnings` + `test -f` checks in `POST_GATE`): verifies `.rocket/components/docs.toml` parses cleanly with zero `[ERROR]` (including `HierarchyDrift`) and zero `[WARN]` findings, and all 4 new `docs/*.md` files exist on disk.
+
+[POST_GATE]
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && cargo doc --no-deps --workspace --locked && cargo package --locked --allow-dirty && cargo run --quiet --locked -- --path . audit --strict --fail-on-warnings && test -f docs/cli.md && test -f docs/tui.md && test -f docs/workspace-and-themes.md && test -f docs/adapters.md && grep -qF '(docs/cli.md)' README.md && grep -qF '(docs/tui.md)' README.md && grep -qF '(docs/workspace-and-themes.md)' README.md && grep -qF '(docs/adapters.md)' README.md && grep -qF '(CHANGELOG.md)' README.md && grep -qF '"docs/adapters.md"' .rocket/components/docs.toml && grep -qF 'planning application architectures in .rocket/ workspaces' Cargo.toml && ! grep -qiE '\bmaster\b' README.md docs/cli.md docs/tui.md docs/workspace-and-themes.md docs/adapters.md && ! grep -qiE '\b(n?vim|vi)\b' README.md docs/cli.md docs/tui.md docs/workspace-and-themes.md docs/adapters.md
+
+[HALT_INVARIANT]
+Halt immediately after POST_GATE exits 0 and report verification status.
+```
+
+---
+
+### STEP 37E: Bump Crate Version & Release Docs to `0.1.2`
+
+* **Recommended Command:** `/goal`
+
+```text
+[STEP_ID]
+STEP 37E: Bump `rocket-bench` version to `0.1.2` in `Cargo.toml` and `Cargo.lock`, prepend the `## [0.1.2] - 2026-12-28` section to `CHANGELOG.md`, and update `README.md` release tags from `v0.1.1` to `v0.1.2`.
+
+[SCOPE_LOCK]
+ALLOWED_FILES:
+  - Cargo.toml
+  - Cargo.lock
+  - CHANGELOG.md
+  - README.md
+READ_ONLY_REFS:
+  - .phased/interfaces/phase-37.md (§3.3, §4.2, §4.3)
+  - Cargo.toml:1-51 ([package] version and dependencies)
+  - CHANGELOG.md:1-43 (Keep a Changelog format and compare links)
+  - README.md:1-160 (Installation and Releases v0.1.1 references)
+  - tests/e2e.rs:1485-1522 (e2e_binary_cli_subprocess_lifecycle_and_errors --version assertion)
+  - tests/regression.rs:334-362 (regression_cli_auto_pull_defaults_false_and_version_flag_succeeds)
+FORBIDDEN_SCOPE:
+  - Any file not listed in ALLOWED_FILES, including src/*, tests/*, docs/*, .github/workflows/*, .rocket/*, scripts/*, and STEPPED_IMPLEMENTATION_PLAN.md.
+  - Do not alter `[package] description`, `[dependencies]` floors (`serde >= 1.0.230`, `serde_json >= 1.0.157`, `toml = "1.2"`, `ron = "0.12"`), `exclude`, resolved dependency versions in `Cargo.lock`, or existing `## [0.1.1]` / `## [0.1.0]` sections in `CHANGELOG.md`.
+
+[PRE_GATE]
+grep -qE '^toml[[:space:]]*=[[:space:]]*"1\.2"' Cargo.toml && grep -qE '^ron[[:space:]]*=[[:space:]]*"0\.12"' Cargo.toml && grep -qE 'fn resolve_editor_command\b' src/tui/terminal.rs && grep -qE 'body_path:' .github/workflows/release.yml && test -f docs/cli.md && test -f docs/tui.md && test -f docs/workspace-and-themes.md && test -f docs/adapters.md
+
+[MUTATION_SPEC]
+Goal: Cut patch release `0.1.2` across manifest, lockfile, changelog, and README so `rktb --version` outputs `0.1.2`, `release.yml`'s `CHANGELOG.md` extractor validates `v0.1.2` cleanly, and `cargo test --workspace --locked` and `cargo package --locked` pass.
+
+Contract & Behavior:
+  1. `Cargo.toml` & `Cargo.lock` per `.phased/interfaces/phase-37.md` §4.2:
+     - Bump `[package] version` in `Cargo.toml` from `"0.1.1"` to `"0.1.2"`, preserving all other fields and dependencies.
+     - Update only the `rocket-bench` `[[package]]` entry in `Cargo.lock` to `"0.1.2"` (e.g., via `cargo update -w` or `cargo check --workspace`) with zero unrelated dependency churn, verifying `cargo test --workspace --locked` and `cargo package --locked --allow-dirty` pass.
+  2. `CHANGELOG.md` per `.phased/interfaces/phase-37.md` §4.2:
+     - Prepend `## [0.1.2] - 2026-12-28` above `## [0.1.1] - 2026-12-14` following Keep a Changelog format (`### Added` / `### Changed` / `### Fixed` summarizing `toml 1.2` + `ron 0.12` + `RbError::RonParse` boxing + lockfile refresh, `$VISUAL` -> `$EDITOR` -> `nano` editor resolution, automated `CHANGELOG.md` release-body extraction in `.github/workflows/release.yml` + `main` branch cutover in `.github/workflows/ci.yml`, and categorized `docs/` guides + operational README refactor).
+     - Prepend `[0.1.2]: https://github.com/TheInfoMoose/Rocket-Bench/compare/v0.1.1...v0.1.2` above `[0.1.1]: ...` at the bottom of `CHANGELOG.md`, leaving `## [0.1.1]` and `## [0.1.0]` intact.
+  3. `README.md` per `.phased/interfaces/phase-37.md` §4.2:
+     - Update every `v0.1.1` tag reference (install command, current release, archive verification) to `v0.1.2` with zero remaining `v0.1.1` references.
+
+Must still work:
+  - `rktb --version` prints `rktb 0.1.2`; `ci_parity_release_changelog_extractor_matches_tags_and_rejects_missing` dynamically extracts `v0.1.2` (`v<CARGO_PKG_VERSION>`) alongside `v0.1.1` and `v0.1.0` from `CHANGELOG.md`; all existing `tests/e2e.rs`, `tests/regression.rs`, and `tests/ci_parity.rs` tests, `cargo doc --no-deps --workspace --locked`, and `cargo package --locked --allow-dirty` pass cleanly.
+
+Drops: none
+
+Tests:
+  - `e2e_binary_cli_subprocess_lifecycle_and_errors` (`tests/e2e.rs`) and `regression_cli_auto_pull_defaults_false_and_version_flag_succeeds` (`tests/regression.rs`): run compiled `rktb --version` -> stdout contains `rktb` and `0.1.2`.
+  - `ci_parity_release_changelog_extractor_matches_tags_and_rejects_missing` (`tests/ci_parity.rs`): extracts `v0.1.2` from `CHANGELOG.md` using `.github/workflows/release.yml`'s POSIX `awk` step -> exits 0 with non-empty release body and zero trailing compare links.
+  - `ci_parity_cargo_metadata_and_release_docs_present`, `ci_parity_cargo_lock_excludes_flagged_rustsec_crates`, `ci_parity_cargo_toml_requires_patched_serde_and_serde_json`, and `ci_parity_cargo_toml_requires_modern_toml_and_ron` (`tests/ci_parity.rs`): pass under `cargo test --workspace --locked`.
+
+[POST_GATE]
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && cargo test --workspace --locked && cargo package --locked --allow-dirty && grep -qE '^version[[:space:]]*=[[:space:]]*"0\.1\.2"' Cargo.toml && grep -qF '## [0.1.2]' CHANGELOG.md && grep -qF 'v0.1.2' README.md && ! grep -qF 'v0.1.1' README.md
 
 [HALT_INVARIANT]
 Halt immediately after POST_GATE exits 0 and report verification status.

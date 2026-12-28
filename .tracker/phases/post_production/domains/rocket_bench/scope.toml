@@ -30,3 +30,24 @@ title = "packaging"
 status = "closed"
 severity = "medium"
 created_at = "2026-12-07T19:23:51Z"
+
+[[items.tasks]]
+id = "TASK-0188"
+title = "packaging"
+status = "open"
+severity = "medium"
+created_at = "2026-12-28T21:15:09Z"
+
+[[items.tasks]]
+id = "TASK-0190"
+title = "ci"
+status = "open"
+severity = "medium"
+created_at = "2026-12-28T21:15:09Z"
+
+[[items.tasks]]
+id = "TASK-0192"
+title = "packaging"
+status = "open"
+severity = "medium"
+created_at = "2026-12-28T21:15:09Z"

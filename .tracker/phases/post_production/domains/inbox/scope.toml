@@ -7,3 +7,10 @@ description = "Default unscoped triage inbox"
 [items]
 bugs = []
 features = []
+
+[[items.tasks]]
+id = "TASK-0191"
+title = "docs"
+status = "open"
+severity = "medium"
+created_at = "2026-12-28T21:15:09Z"

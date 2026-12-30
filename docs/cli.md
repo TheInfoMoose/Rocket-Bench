@@ -133,8 +133,9 @@ rktb connect remove --from <ID> --to <ID> [--kind <KIND>]
 
 | Exit Code | Meaning |
 | :--- | :--- |
-| `0` | Command succeeded (or `audit` completed without failing `--strict` / `--fail-on-warnings`). |
-| `1` | Command failed (invalid arguments, I/O or validation error, adapter failure, or `audit` failed under `--strict` / `--fail-on-warnings`). |
+| `0` | Command succeeded (or `audit` completed without failing `--strict` / `--fail-on-warnings`, or `--help` / `--version`). |
+| `1` | Runtime failure (post-parse `RbError::InvalidArgument`, I/O or validation error, adapter failure, or `audit` failed under `--strict` / `--fail-on-warnings`). |
+| `2` | CLI argument parsing error from `clap` (unknown flag, missing required option/subcommand, or invalid flag value syntax). |
 
 ## Environment Variables
 
@@ -142,4 +143,4 @@ rktb connect remove --from <ID> --to <ID> [--kind <KIND>]
 | :--- | :--- |
 | `RKTB_POLL_INTERVAL_SECS` | Positive integer interval in seconds for automatic `pull` sync in the TUI when `active_adapters` is non-empty and no modal is open. Disabled when unset, invalid, or `0`. |
 | `VISUAL` | Primary external editor command launched when pressing `v` in the TUI to edit `.rocket/components/<id>.md`. Parsed with quote/escape-aware tokenization (`'...'`, `"..."` with `\"` and `\\` escapes, and unquoted `\x` escapes). Falls through to `EDITOR` when unset, empty, whitespace-only, empty-quoted, or containing unclosed quotes. |
-| `EDITOR` | Secondary external editor command used when `VISUAL` is unset or invalid. Uses the same quote/escape-aware parser and falls back to `nano` when unset or invalid. |
+| `EDITOR` | Secondary external editor command used when `VISUAL` is unset or invalid. Uses the same quote/escape-aware parser. When neither `VISUAL` nor `EDITOR` resolves to a valid command, Rocket Bench tries `nano`, then `micro`, then `scriptui` in order on `NotFound` (reporting an actionable error if none are installed; explicitly configured `VISUAL`/`EDITOR` commands never fall back). |

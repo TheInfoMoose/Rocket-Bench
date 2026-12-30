@@ -112,7 +112,7 @@ When multiple active adapters define `push_feature_cmd`, each unpushed feature i
 ## Task Statuses & Reconciliation Rules
 
 - **Valid `status` values**: `"pending"`, `"in_progress"`, `"blocked"`, and `"complete"`.
-- **Reconciliation**: For each component returned in `PullStatusResponse.components`:
-  1. The component's `external_tasks` list is replaced with the returned `tasks`.
-  2. Each component feature is linked (`pushed = true` and `external_id` populated) when a returned task matches the feature's existing `external_id` or matches its exact `title`.
+- **Reconciliation**:
+  1. Across all active adapters, responses are merged per component ID (unknown component IDs are ignored) and deduplicated by `external_id` (later entries overwrite earlier ones). Only components returned by at least one adapter have their `external_tasks` list replaced; omitted components retain their existing `external_tasks`.
+  2. Each component feature is linked (`pushed = true` and `external_id` populated) when a merged task matches the feature's existing `external_id`, or — if `external_id` is unset — when **exactly one** merged task matches the feature's exact `title` (ambiguous duplicate task titles are skipped and left unlinked).
   3. Updated component manifests are persisted to `.rocket/components/<id>.toml`.

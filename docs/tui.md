@@ -86,6 +86,6 @@ Editor command resolution order:
 
 1. `$VISUAL` — tokenized with quote/escape-aware parsing (`'...'`, `"..."` with `\"` and `\\` escapes, and unquoted `\x` escapes).
 2. `$EDITOR` — used if `$VISUAL` is unset, empty, whitespace-only, empty-quoted, or has unclosed quotes.
-3. `nano` — default fallback if neither `$VISUAL` nor `$EDITOR` resolves to a valid command.
+3. Default fallback (`nano` -> `micro` -> `scriptui`) — if neither `$VISUAL` nor `$EDITOR` resolves to a valid command, Rocket Bench tries `nano`, then `micro`, then `scriptui` in order on `NotFound` (default fallback only; explicitly configured `$VISUAL`/`$EDITOR` commands never fall back). If none of the three are installed, an actionable error is shown in the status bar.
 
 For example, `VISUAL='code --wait'` invokes `code` with `--wait` followed by the Markdown file path.

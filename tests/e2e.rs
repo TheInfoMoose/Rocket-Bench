@@ -1965,9 +1965,10 @@ fn e2e_cli_binary_error_and_invalid_flag_exit_codes() {
             .args(&args)
             .output()
             .unwrap_or_else(|err| panic!("failed to run case '{label}': {err}"));
-        assert!(
-            !output.status.success(),
-            "expected non-zero exit code for case '{label}', got {:?}, stdout: {}",
+        assert_eq!(
+            output.status.code(),
+            Some(1),
+            "expected exit code 1 for runtime error case '{label}', got {:?}, stdout: {}",
             output.status,
             String::from_utf8_lossy(&output.stdout)
         );
@@ -1975,6 +1976,38 @@ fn e2e_cli_binary_error_and_invalid_flag_exit_codes() {
         assert!(
             stderr.contains("error:"),
             "expected 'error:' on stderr for case '{label}', got:\n{stderr}"
+        );
+    }
+}
+
+#[test]
+fn e2e_cli_clap_parse_errors_exit_with_code_2() {
+    let bin = env!("CARGO_BIN_EXE_rktb");
+    let cases: [(&str, Vec<&str>); 3] = [
+        ("unknown flag", vec!["--no-such-flag"]),
+        ("invalid enum value", vec!["export", "--format", "invalid"]),
+        (
+            "missing required option",
+            vec!["component", "add", "--name", "Missing Id"],
+        ),
+    ];
+
+    for (label, args) in cases {
+        let output = std::process::Command::new(bin)
+            .args(&args)
+            .output()
+            .unwrap_or_else(|err| panic!("failed to run clap parse error case '{label}': {err}"));
+        assert_eq!(
+            output.status.code(),
+            Some(2),
+            "expected exit code 2 for clap parse error case '{label}', got {:?}, stdout: {}",
+            output.status,
+            String::from_utf8_lossy(&output.stdout)
+        );
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            !stderr.trim().is_empty() && (stderr.contains("error:") || stderr.contains("Usage:")),
+            "expected non-empty clap diagnostics on stderr for case '{label}', got:\n{stderr}"
         );
     }
 }

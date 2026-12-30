@@ -4,17 +4,22 @@ schema_version = 2
 id = "TASK-0193"
 type = "task"
 title = "cli"
-status = "open"
+status = "closed"
 severity = "medium"
 scope_ref = "rocket_bench"
 created_at = "2026-12-30T01:54:26Z"
-updated_at = "2026-12-30T01:54:26Z"
+updated_at = "2026-12-30T04:23:28Z"
 source_ref = "STEP 38A"
 
 [effort]
-logged_time_minutes = 0
+logged_time_minutes = 3
 iteration_count = 1
+last_timer_session = "TASK-0193@2026-12-30T04:19:52Z"
 
 [history]
 recurrence_count = 0
-previous_fixes = []
+
+[[history.previous_fixes]]
+date = "2026-12-30"
+commit = "430c84a"
+summary = "STEP 38A: Harden CLI Component CRUD (OOB Grid Auto-Expansion, Dangling `Contains` Pruning & Rollback Error Propagation) (phased check PASS)"

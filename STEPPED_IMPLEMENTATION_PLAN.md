@@ -20,7 +20,7 @@
 - **Coder (`Neon Medium` for routine `/goal` steps, escalating to `Neon High` on `/boost` or Strike-1 retry; `Carbon` only when flagged complex/escalation)** executes one step inside `ALLOWED_FILES`. It never commits, never edits this plan or forbidden paths, and files bugs or scope lapses as **pending** Nebulous items.
 - **Two code-fault failures** on one step, or an unamendable scope lapse → the step is deferred (`phased:step_defer`: saves attempt patch, restores step files, parks the task). A step whose `PRE_GATE` fails is deferred without dispatching an agent. Deferrals exceeding `max(2, ⌈steps/3⌉)` stop the phase early.
 
-**Phase goal (Phase 37):** Eliminate blank GitHub Release descriptions by automating `CHANGELOG.md` release-body extraction in `.github/workflows/release.yml` (POSIX `awk` -> `body_path`, failing if missing/empty), switch `.github/workflows/ci.yml` push triggers to `main`, upgrade `toml` (`1.2`), `ron` (`0.12`), and `Cargo.lock` to latest stable releases with boxed `RbError::RonParse` and `tests/ci_parity.rs` guards, align external editor resolution to `$VISUAL` -> `$EDITOR` -> `nano` with zero `vi`/`vim`/`nvim` references (`editor-policy.md`), refactor `README.md` into categorized `docs/` guides with operational clarity, `$PATH` instructions, factual `Cargo.toml` description, and `.rocket/components/docs.toml` updates (`documentation-policy.md`), bump patch release `0.1.2`, and gate GitHub branch cutover, `v0.1.1`/`v0.1.0` release backfills, live CI verification, and `v0.1.2` tagging on `[USER] 37F` — keeping `**Nebulous stage:** \`post_production\``, keeping `scripts/*` and `docs/codebase-audit-report.md` in `**Forbidden paths:**`, and leaving all 8 `backlog` low-severity items (`BUG-0082`–`BUG-0085`, `BUG-0090`, `BUG-0096`–`BUG-0098`) parked.
+**Phase goal (Phase 38):** Resolve all 6 targeted `backlog` defects promoted to `post_production` (`BUG-0096`, `BUG-0097`, `BUG-0098` in `src/cli.rs`; `BUG-0090` in `src/tui/terminal.rs` via `editor-policy.md`-compliant `nano` -> `micro` -> `scriptui` default fallback chain with zero `vi`/`vim`/`nvim`; `BUG-0099`, `BUG-0100` in `docs/cli.md`, `docs/adapters.md`, `docs/tui.md`, and `tests/e2e.rs`), roll the Phase 38 fixes into the unreleased `## [0.1.2]` `CHANGELOG.md` release notes with a `tests/ci_parity.rs` banned-editor guard and full `--locked` / `audit --strict --fail-on-warnings` verification, and gate final `main` push, live CI verification, `v0.1.1`/`v0.1.0` GitHub Release backfills, and `v0.1.2` tag creation/push on `[USER] 38E` (superseding `[USER] 37F`) — keeping `**Nebulous stage:** \`post_production\``, keeping `scripts/*` and `docs/codebase-audit-report.md` in `**Forbidden paths:**`, and leaving `BUG-0082`–`BUG-0085` parked in `backlog/docs`.
 
 **Side findings, bugs and scope lapses** become **pending neb items**, reviewed once at phase end. Every Up Next row has a neb task (`source_ref` = `STEP <ID>`); commits start with `[<TASK-ID>](<scope>)`.
 
@@ -28,12 +28,11 @@
 
 | # | Step | Command | Scope | Target Files | Waits on |
 | :---: | :--- | :---: | :--- | :--- | :--- |
-| 1 | **STEP 37A** | `/goal` | packaging | `Cargo.toml`, `Cargo.lock`, `src/error.rs`, `src/theme.rs`, `tests/ci_parity.rs` | — |
-| 2 | **STEP 37B** | `/goal` | editor | `src/tui/terminal.rs`, `src/tui/app/actions.rs`, `src/tui/app/mod.rs` | — |
-| 3 | **STEP 37C** | `/goal` | ci | `.github/workflows/release.yml`, `.github/workflows/ci.yml`, `tests/ci_parity.rs` | — |
-| 4 | **STEP 37D** | `/goal` | docs | `README.md`, `docs/cli.md`, `docs/tui.md`, `docs/workspace-and-themes.md`, `docs/adapters.md`, `Cargo.toml`, `.rocket/components/docs.toml`, `.rocket/components/docs.md` | STEP 37A, STEP 37B, STEP 37C |
-| 5 | **STEP 37E** | `/goal` | packaging | `Cargo.toml`, `Cargo.lock`, `CHANGELOG.md`, `README.md` | STEP 37A, STEP 37B, STEP 37C, STEP 37D |
-| 6 | **[USER] 37F** | — | Rename master to main, verify live CI, backfill v0.1.1/v0.1.0 releases, tag & push v0.1.2 | `git branch -m master main && git push -u origin main && gh repo edit --default-branch main && git push origin --delete master` (plus `.tracker/project.toml` branch, release note backfills, and `v0.1.2` tag) | STEP 37E |
+| 1 | **STEP 38A** | `/goal` | cli | `src/cli.rs` | — |
+| 2 | **STEP 38B** | `/goal` | editor | `src/tui/terminal.rs` | — |
+| 3 | **STEP 38C** | `/goal` | docs | `docs/cli.md`, `docs/adapters.md`, `docs/tui.md`, `tests/e2e.rs` | STEP 38B |
+| 4 | **STEP 38D** | `/goal` | packaging | `CHANGELOG.md`, `tests/ci_parity.rs` | STEP 38A, STEP 38B, STEP 38C |
+| 5 | **[USER] 38E** | — | Push main, verify live CI, backfill v0.1.1/v0.1.0 releases, tag & push v0.1.2 | `git push origin main`, live CI green on `main`, backfill `v0.1.1`/`v0.1.0` release notes, `git tag -a v0.1.2 -m "Release v0.1.2" && git push origin v0.1.2` | STEP 38D |
 
 ### Completed
 
@@ -174,6 +173,12 @@
 | **STEP 36B** | Done (`87386ad`) | `/goal` | ci | `.github/workflows/ci.yml`, `tests/ci_parity.rs` |
 | **STEP 36C** | Done (`cc71fd4`) | `/goal` | packaging | `Cargo.toml`, `Cargo.lock`, `CHANGELOG.md`, `README.md` |
 | **[USER] 36D** | Done (`v0.1.1`) | — | release | `origin/master` push, CI green, tag `v0.1.1` |
+| **STEP 37A** | Done (`3622182`) | `/goal` | packaging | `Cargo.toml`, `Cargo.lock`, `src/error.rs`, `src/theme.rs`, `tests/ci_parity.rs` |
+| **STEP 37B** | Done (`81bf9c7`) | `/goal` | editor | `src/tui/terminal.rs`, `src/tui/app/actions.rs`, `src/tui/app/mod.rs` |
+| **STEP 37C** | Done (`35c53eb`) | `/goal` | ci | `.github/workflows/release.yml`, `.github/workflows/ci.yml`, `tests/ci_parity.rs` |
+| **STEP 37D** | Done (`7f1800b`) | `/goal` | docs | `README.md`, `docs/cli.md`, `docs/tui.md`, `docs/workspace-and-themes.md`, `docs/adapters.md`, `Cargo.toml`, `.rocket/components/docs.toml`, `.rocket/components/docs.md` |
+| **STEP 37E** | Done (`605b4d5`) | `/goal` | packaging | `Cargo.toml`, `Cargo.lock`, `CHANGELOG.md`, `README.md` |
+| **[USER] 37F** | Superseded (→ [USER] 38E) | — | release | `master` -> `main` cutover done; release backfills & `v0.1.2` tag rolled into `[USER] 38E` |
 
 ### Future phases
 
@@ -203,6 +208,7 @@
 - **Decisions (2026-12-07, Phase 36):** Transition Nebulous lifecycle stage `production -> post_production` following the tagged `v0.1.0` release (`fd13289`) and `0` pending `production` items (leaving the 4 open `.rocket/` umbrella feature anchors `FEAT-0007`–`FEAT-0010` in `production` and all 8 low-severity `backlog` items parked); keep `scripts/*` in `**Forbidden paths:**`. Schedule a 3-step + 1-user-action Phase 36 (`STEP 36A`–`STEP 36C`, `[USER] 36D`) to remediate CI run `47884953024`: upgrade `serde_json` to `>= 1.0.157` (`RUSTSEC-2026-0649`, `RUSTSEC-2026-0650`) and lock both `Cargo.toml` and `Cargo.lock` in `tests/ci_parity.rs`; stagger `.github/workflows/ci.yml`'s weekly Monday cron from `"0 6 * * 1"` to `"37 11 * * 1"` to mitigate top-of-hour `macos-latest` arm64 runner acquisition starvation while retaining full `[ubuntu-latest, macos-latest, windows-latest]` CI coverage; bump crate version and release docs (`Cargo.toml`, `Cargo.lock`, `CHANGELOG.md`, `README.md`) to `0.1.1`; and gate the live `master` push, CI green confirmation, and `v0.1.1` tag push as `[USER] 36D`.
 - **Decisions (2026-12-14, Phase 36 amendment prior to execution):** Amend unstarted Phase 36 (`STEP 36A`, `STEP 36C`) in-place to cover all 6 findings from the Dec 14 scheduled CI `cargo audit --deny warnings` run: add `RUSTSEC-2026-0659` (`serde_json 1.0.154` -> `>= 1.0.156`, covered by `>= 1.0.157`) and upgrade yanked `serde` / `serde_core` / `serde_derive` `1.0.229` to `>= 1.0.230` (MSRV 1.71.0, within `rust-version = "1.88"`) in `Cargo.toml` and `Cargo.lock` with manifest + lockfile regression guards in `tests/ci_parity.rs` and `CHANGELOG.md` dated `2026-12-14`.
 - **Decisions (2026-12-28, Phase 37):** Keep `**Nebulous stage:** \`post_production\`` and `scripts/*` in `**Forbidden paths:**` while narrowing `docs/*` to `docs/codebase-audit-report.md` in `**Forbidden paths:**` and `**Planning files:**` so `docs/` can host user-facing categorized guides; schedule Phase 37 (`STEP 37A`–`STEP 37E`, `[USER] 37F`) in `Rocket-Bench` (`Scriptui` handled separately) to upgrade `toml` (`1.2`), `ron` (`0.12`), and `Cargo.lock` to latest stable releases with `cargo audit --deny warnings` clean, align external editor resolution to `$VISUAL` → `$EDITOR` → `nano` with zero `vi`/`vim`/`nvim` references, automate `CHANGELOG.md` release-body extraction in `.github/workflows/release.yml` via POSIX `awk` (`body_path`) and backfill both `v0.1.1` and `v0.1.0` GitHub Releases via `[USER]`, cut over default branch `master` → `main` (`.github/workflows/ci.yml`, `README.md`, `[USER]` git/GitHub/`.tracker/project.toml`), refactor `README.md` into a concise overview linking categorized `docs/` guides with operational clarity and `$PATH` instructions (updating `.rocket/components/docs.toml`), and cut patch release `v0.1.2` (leaving all 8 `backlog` items parked).
+- **Decisions (2026-12-29, Phase 38):** Keep `**Nebulous stage:** \`post_production\``, keep `scripts/*` and `docs/codebase-audit-report.md` in `**Forbidden paths:**`, and leave `BUG-0082`–`BUG-0085` parked in `backlog/docs`. Promote the 6 targeted backlog defects (`BUG-0096`, `BUG-0097`, `BUG-0098`, `BUG-0090`, `BUG-0099`, `BUG-0100`) from `backlog` into `post_production` and roll their fixes into the unreleased `v0.1.2` release (`STEP 38A`–`STEP 38D`, `[USER] 38E` superseding `[USER] 37F` after the completed `master` -> `main` cutover). Resolve `BUG-0090` strictly under `editor-policy.md` using a `nano` -> `micro` -> `scriptui` default fallback chain on `ErrorKind::NotFound` (only when neither `$VISUAL` nor `$EDITOR` resolves to a valid command) plus an actionable missing-editor error and a `tests/ci_parity.rs` banned-editor guard (zero `vi`/`vim`/`nvim`).
 
 #### Phase 18: TUI, Canvas & Responsiveness Fixes (Done)
 - **Goal:** Fix Phase 17 follow-up bugs (`BUG-0054`–`BUG-0056`), fix all TUI, canvas, and terminal bugs (`BUG-0024`–`BUG-0032`, `BUG-0040`–`BUG-0043`), and eliminate UI-thread blocking and idle redraw/allocation overhead (`TASK-0074`, `TASK-0075`, `TASK-0077`).
@@ -301,19 +307,23 @@
 - **Done looks like:** `Cargo.toml` requires `serde = { version = "1.0.230", features = ["derive"] }` and `serde_json = "1.0.157"`, and `Cargo.lock` resolves `serde`/`serde_core`/`serde_derive >= 1.0.230` and `serde_json >= 1.0.157` with `tests/ci_parity.rs` locking both manifest and lockfile floors; `.github/workflows/ci.yml` keeps `[ubuntu-latest, macos-latest, windows-latest]` and staggers its weekly cron to `"37 11 * * 1"` with a parity test rejecting top-of-hour/missing schedules; `Cargo.toml`, `Cargo.lock`, `CHANGELOG.md`, and `README.md` reflect `0.1.1` with `cargo test --workspace --locked` and `cargo package --locked --allow-dirty` passing; and `[USER] 36D` pushes `master`, verifies all 5 live GitHub Actions `CI` jobs pass green (including `Security Audit & Script Checks` and `Check (macos-latest)`), and pushes tag `v0.1.1` to publish the patch release.
 - **Steps:** `STEP 36A`–`STEP 36C`, `[USER] 36D` (completed; tagged `v0.1.1`).
 
-#### Phase 37: Release Notes Automation, `main` Branch Cutover, Docs/Editor Compliance & Latest Crates (`v0.1.2`)
+#### Phase 37: Release Notes Automation, `main` Branch Cutover, Docs/Editor Compliance & Latest Crates (`v0.1.2`) (Done)
 - **Goal:** Eliminate blank GitHub Release descriptions (backfilling `v0.1.1` and `v0.1.0` and automating `CHANGELOG.md` release-body extraction in `.github/workflows/release.yml`), standardize `Rocket-Bench`'s default branch from `master` to `main`, bring documentation and external editor resolution into compliance with `documentation-policy.md` and `editor-policy.md`, upgrade all direct dependencies (`toml` `1.2`, `ron` `0.12`, plus `Cargo.lock` refresh) with clean `cargo audit --deny warnings`, and cut patch release `v0.1.2` (routine `Neon Medium`/`Neon High`; no `Carbon` escalation).
-- **Target Nebulous stage:** `post_production` (8 low-severity `backlog` items remain parked).
-- **Stage transition:** None in Phase 37. Next planned transition: `post_production -> production` when opening a new `v0.2.0` feature development cycle (exit criterion: approved feature roadmap phase ready for active implementation).
-- **`.rocket/` alignment:** Existing parent/sub-component hierarchy (`rocket_bench` → `rocket_bench_model`, `rocket_bench_audit`, `rocket_bench_export`, `rocket_bench_adapter`, `rocket_bench_tui`; standalone `docs` and `scripts`) remains unchanged; update `.rocket/components/docs.toml` `files` list to register the new categorized `docs/*.md` files and verify `rktb audit --strict` passes cleanly.
-- **Done looks like:** `Cargo.toml` / `Cargo.lock` use latest stable `toml = "1.2"` and `ron = "0.12"` (plus refreshed patches) with `std::mem::size_of::<RbError>() < 128`, manifest/lockfile guards in `tests/ci_parity.rs`, and clean `cargo audit --deny warnings`; `src/tui/terminal.rs` resolves `$VISUAL` → `$EDITOR` → `nano` with zero `vi`/`vim`/`nvim` references in code or tests; `.github/workflows/release.yml` extracts the tagged version's `CHANGELOG.md` section via POSIX `awk` into `body_path` (failing if missing, verified by `tests/ci_parity.rs`) and `.github/workflows/ci.yml` targets `main`; `README.md` is a concise overview with a Git-browsable navigation index linking categorized `docs/` guides (`docs/cli.md`, `docs/tui.md`, `docs/workspace-and-themes.md`, `docs/adapters.md`), single-unit command/validation blocks, explicit starting context/transitions, concrete `$PATH` instructions, and `main` branch references (with tightened factual `Cargo.toml` description and updated `.rocket/components/docs.toml`); `Cargo.toml`, `Cargo.lock`, `CHANGELOG.md`, and `README.md` reflect `0.1.2`; and `[USER] 37F` backfills `v0.1.1` and `v0.1.0` GitHub Release descriptions, renames `master` → `main` (local, GitHub default branch, `.tracker/project.toml`), verifies live CI green on `main`, and tags/pushes `v0.1.2`.
+- **Done looks like:** `Cargo.toml` / `Cargo.lock` use latest stable `toml = "1.2"` and `ron = "0.12"` (plus refreshed patches) with `std::mem::size_of::<RbError>() < 128`, manifest/lockfile guards in `tests/ci_parity.rs`, and clean `cargo audit --deny warnings`; `src/tui/terminal.rs` resolves `$VISUAL` → `$EDITOR` → `nano` with zero `vi`/`vim`/`nvim` references in code or tests; `.github/workflows/release.yml` extracts the tagged version's `CHANGELOG.md` section via POSIX `awk` into `body_path` (failing if missing, verified by `tests/ci_parity.rs`) and `.github/workflows/ci.yml` targets `main`; `README.md` is a concise overview with a Git-browsable navigation index linking categorized `docs/` guides (`docs/cli.md`, `docs/tui.md`, `docs/workspace-and-themes.md`, `docs/adapters.md`), single-unit command/validation blocks, explicit starting context/transitions, concrete `$PATH` instructions, and `main` branch references (with tightened factual `Cargo.toml` description and updated `.rocket/components/docs.toml`); and `Cargo.toml`, `Cargo.lock`, `CHANGELOG.md`, and `README.md` reflect `0.1.2`.
+- **Steps:** `STEP 37A`–`STEP 37E` (completed); `[USER] 37F` (`master` -> `main` cutover completed; remaining `v0.1.1`/`v0.1.0` backfills and `v0.1.2` tag superseded by `[USER] 38E`).
+
+#### Phase 38: Backlog CLI/TUI Hardening, Documentation Precision & `v0.1.2` Release Cut
+- **Goal:** Resolve the 6 promoted backlog items (`BUG-0096`, `BUG-0097`, `BUG-0098` in `rocket_bench`; `BUG-0090` in `rocket_bench_tui` strictly under `editor-policy.md`; `BUG-0099`, `BUG-0100` in `docs`), update unreleased `CHANGELOG.md` `## [0.1.2]` notes with a `tests/ci_parity.rs` banned-editor guard, and complete the `v0.1.2` release cut and push (`[USER] 38E`).
+- **Target Nebulous stage:** `post_production` (`BUG-0082`–`BUG-0085` remain parked in `backlog/docs`).
+- **Stage transition:** None in Phase 38. Next planned transition: `post_production -> production` when opening a new `v0.2.0` feature development cycle.
+- **`.rocket/` alignment:** Existing parent/sub-component hierarchy (`rocket_bench` → `rocket_bench_model`, `rocket_bench_audit`, `rocket_bench_export`, `rocket_bench_adapter`, `rocket_bench_tui`; standalone `docs` and `scripts`) remains unchanged; `rktb --path . audit --strict --fail-on-warnings` must pass cleanly.
+- **Done looks like:** `resolve_add_grid_pos` auto-expansion skips pre-existing out-of-bounds occupied cells (`BUG-0096`), `ComponentCommand::Add` prunes pre-existing dangling `Contains` edges targeting the new ID (`BUG-0098`), and `ComponentCommand::{Add, Edit, Remove}` propagate rollback failures inside `RbError::Io` (`BUG-0097`); `src/tui/terminal.rs` uses the `editor-policy.md`-compliant `nano` -> `micro` -> `scriptui` default fallback chain on `NotFound` (never falling back for explicit `$VISUAL`/`$EDITOR`) with an actionable missing-editor error (`BUG-0090`); `docs/cli.md`, `docs/adapters.md`, `docs/tui.md`, and `tests/e2e.rs` accurately document and verify exit code `2`, multi-adapter `external_id` merge/dedup + unique-title linking, and the editor fallback chain (`BUG-0099`, `BUG-0100`); `CHANGELOG.md` `## [0.1.2]` reflects all Phase 37 + Phase 38 changes and passes `tests/ci_parity.rs` release extraction plus the new banned-editor parity test; and `[USER] 38E` pushes `main`, confirms live CI green, backfills `v0.1.1`/`v0.1.0` GitHub Releases, and tags/pushes `v0.1.2`.
 - **Step titles:**
-  1. `STEP 37A`: Upgrade `toml` (`1.2`), `ron` (`0.12`), and `Cargo.lock` to latest stable releases with `RbError` size & `ci_parity` lockfile/manifest guards
-  2. `STEP 37B`: Align external editor resolution (`$VISUAL` → `$EDITOR` → `nano`) and remove `nvim` test reference (`editor-policy.md`)
-  3. `STEP 37C`: Automate `CHANGELOG.md` release-body extraction in `.github/workflows/release.yml`, switch `.github/workflows/ci.yml` to `main`, and update `tests/ci_parity.rs`
-  4. `STEP 37D`: Refactor `README.md` into categorized `docs/` guides with operational clarity, `$PATH` instructions, `main` branch refs, factual `Cargo.toml` description, and `.rocket/components/docs.toml` update (`documentation-policy.md`)
-  5. `STEP 37E`: Bump version and release docs (`Cargo.toml`, `Cargo.lock`, `CHANGELOG.md`, `README.md`) to `0.1.2`
-  6. `[USER] 37F`: Backfill `v0.1.1` and `v0.1.0` GitHub Release descriptions, rename `master` → `main` (local, GitHub default branch, `.tracker/project.toml`), verify live CI green on `main`, and tag/push `v0.1.2`
+  1. `STEP 38A`: Harden CLI component CRUD (`resolve_add_grid_pos` OOB auto-expand, dangling `Contains` pruning, and rollback error propagation)
+  2. `STEP 38B`: Add `nano` -> `micro` -> `scriptui` default editor fallback chain and actionable missing-editor error in `src/tui/terminal.rs`
+  3. `STEP 38C`: Update `docs/cli.md`, `docs/adapters.md`, `docs/tui.md` and add `clap` exit-code-2 E2E coverage in `tests/e2e.rs`
+  4. `STEP 38D`: Roll Phase 38 fixes into `CHANGELOG.md` `## [0.1.2]` and add banned-editor guard in `tests/ci_parity.rs`
+  5. `[USER] 38E`: Push `main`, verify live CI green, backfill `v0.1.1`/`v0.1.0` GitHub Releases, and tag/push `v0.1.2`
 
 _Note (`TASK-0060`): the 117-column footer layout is accepted as-is because it keeps `? help` and `q quit` visible at 80 columns._
 
@@ -8625,6 +8635,258 @@ Tests:
 
 [POST_GATE]
 cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && cargo test --workspace --locked && cargo package --locked --allow-dirty && grep -qE '^version[[:space:]]*=[[:space:]]*"0\.1\.2"' Cargo.toml && grep -qF '## [0.1.2]' CHANGELOG.md && grep -qF 'v0.1.2' README.md && ! grep -qF 'v0.1.1' README.md
+
+[HALT_INVARIANT]
+Halt immediately after POST_GATE exits 0 and report verification status.
+```
+
+
+---
+
+## Phase 38 Step Blocks
+
+### STEP 38A: Harden CLI Component CRUD (OOB Grid Auto-Expansion, Dangling `Contains` Pruning & Rollback Error Propagation)
+
+* **Recommended Command:** `/goal`
+* **Advances:** `BUG-0096`, `BUG-0097`, `BUG-0098`
+
+```text
+[STEP_ID]
+STEP 38A: Fix `resolve_add_grid_pos` out-of-bounds auto-expansion collision (`BUG-0096`), prune pre-existing dangling `Contains` edges in `ComponentCommand::Add` (`BUG-0098`), and propagate rollback failures in `ComponentCommand::{Add, Edit, Remove}` (`BUG-0097`) in `src/cli.rs`.
+
+[SCOPE_LOCK]
+ALLOWED_FILES:
+  - src/cli.rs
+READ_ONLY_REFS:
+  - .phased/interfaces/phase-38.md (§1, §1.1, §1.2, §1.3, §5.1)
+  - src/cli.rs:391-589 (resolve_add_grid_pos, ComponentCommand::Add)
+  - src/cli.rs:670-802 (ComponentCommand::Edit, ComponentCommand::Remove)
+  - src/cli.rs:865-968 (execute_connect_command Contains pruning & rollback RbError::Io pattern)
+  - src/tui/app/actions.rs:730-759 (multi-file rollback error aggregation pattern)
+  - src/error.rs:4-68 (RbError variants & < 128 byte size assertion)
+  - src/audit.rs:160-278 (InvalidGrid, HierarchyDrift error rules)
+FORBIDDEN_SCOPE:
+  - Any file not listed in ALLOWED_FILES, including src/error.rs, src/storage.rs, src/audit.rs, src/tui/*, docs/*, scripts/*, .rocket/*, and STEPPED_IMPLEMENTATION_PLAN.md.
+  - Do not change existing CLI flag names, stdout success messages, or public `Cli` / `Command` / `ComponentCommand` signatures.
+  - Do not add `#[allow(...)]` suppressions or ignore rollback `Result`s with `let _ = ...` in `ComponentCommand::{Add, Edit, Remove}`.
+
+[PRE_GATE]
+true
+
+[MUTATION_SPEC]
+Goal: Guarantee `rktb component add` never places a new component onto a cell occupied by a pre-existing out-of-bounds component or leaves stale `Contains` edges that trigger `HierarchyDrift`, and ensure `rktb component add|edit|remove` report rollback failures inside `RbError::Io` rather than silently discarding them.
+
+Contract & Behavior:
+  1. `resolve_add_grid_pos` (`src/cli.rs`) per `.phased/interfaces/phase-38.md` §1.1:
+     - When `explicit_pos` is `None` and all in-bounds cells are occupied, iteratively increment `grid.rows` (`checked_add(1)` returning `RbError::Validation("grid row limit reached".into())` on overflow) until an unoccupied cell is found in the newly expanded row:
+       - With `parent_pos == Some(p_pos)`: choose the unoccupied column in `old_rows` minimizing `(c.abs_diff(p_pos.col), c)` (preserving `p_pos.col.min(grid.cols - 1)` when free), continuing to the next row if every column in `old_rows` is occupied.
+       - With `parent_pos == None`: choose the first unoccupied column `0..grid.cols` in `old_rows`, continuing to the next row if every column in `old_rows` is occupied.
+     - Preserve exact explicit-position collision rejection and in-bounds placement ordering.
+  2. `ComponentCommand::Add` (`src/cli.rs`) per `.phased/interfaces/phase-38.md` §1.2:
+     - Prune pre-existing `EdgeKind::Contains` edges in `candidate_config.connections` targeting `id` from other parents when `parent == Some(pid)` (and deduplicate any pre-existing duplicate `(pid -> id, Contains)` edges so exactly one remains), or prune all pre-existing `EdgeKind::Contains` edges targeting `id` when `parent == None`.
+     - Preserve all non-`Contains` connections intact; ensure `config_changed` persists the pruned `candidate_config`.
+  3. `ComponentCommand::{Add, Edit, Remove}` (`src/cli.rs`) per `.phased/interfaces/phase-38.md` §1.3:
+     - Remove all `let _ = ...` rollback discards across `Add`, `Edit`, and `Remove`, returning `RbError::Io` with the exact paths and `"(rollback failed: ...)"` message formats specified in §1.3 (aggregating multiple `Remove` rollback failures with `"; "`), while returning the original primary error when rollback succeeds.
+     - Extract private closure-injected persistence helpers so both rollback-succeeds and rollback-fails branches are unit-tested portably on Linux, macOS, and Windows.
+
+Must still work:
+  - All existing CLI `component` and `connect` unit tests in `src/cli.rs:1692-2824`, E2E tests in `tests/e2e.rs`, and `tests/regression.rs` pass unchanged.
+  - `audit_project` reports zero `InvalidGrid` and zero `HierarchyDrift` errors after `component add` under out-of-bounds occupancy or pre-existing dangling `Contains` edges.
+
+Drops: none
+
+Tests:
+  - `cli_component_add_auto_expand_skips_oob_occupied_cells`: fill a `2x1` grid (`(0,0)`, `(1,0)`) and place pre-existing out-of-bounds components occupying `(0,1)` and `(1,1)` (plus `(0,2)` for parented/unparented variants) -> `resolve_add_grid_pos` and `execute_command(ComponentCommand::Add)` expand past fully occupied OOB rows, pick an unoccupied cell with `!occupied.contains(&pos)`, and handle `grid.rows == u16::MAX` with `RbError::Validation("grid row limit reached")`.
+  - `cli_component_add_prunes_dangling_contains_edges`: seed `.rocket/project.toml` with dangling `Contains` edges targeting `"new_child"` (plus a non-`Contains` edge targeting `"new_child"`) -> `ComponentCommand::Add` without `--parent` strips all dangling `Contains` edges and keeps the non-`Contains` edge; `ComponentCommand::Add` with `--parent parent_b` strips stale `(parent_a -> new_child, Contains)` and duplicate `(parent_b -> new_child, Contains)` leaving exactly one `(parent_b -> new_child, Contains)` and zero `HierarchyDrift` findings in `audit_project`.
+  - `cli_component_crud_propagates_rollback_failures`: exercise the private persistence helpers for `Add`, `Edit`, and all 3 `Remove` failure points (child detach failure, config save failure, delete component failure) with both succeeding rollback (returns original error) and failing rollback (returns `RbError::Io` containing both primary error and `"(rollback failed: ...)"`, including `"; "`-joined multi-rollback aggregation on `Remove`).
+
+[POST_GATE]
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && grep -qE 'fn cli_component_add_auto_expand_skips_oob_occupied_cells\b' src/cli.rs && grep -qE 'fn cli_component_add_prunes_dangling_contains_edges\b' src/cli.rs && grep -qE 'fn cli_component_crud_propagates_rollback_failures\b' src/cli.rs
+
+[HALT_INVARIANT]
+Halt immediately after POST_GATE exits 0 and report verification status.
+```
+
+---
+
+### STEP 38B: Add Approved Default Editor Fallback Chain (`nano` -> `micro` -> `scriptui`) & Missing-Editor Error
+
+* **Recommended Command:** `/goal`
+* **Advances:** `BUG-0090`
+
+```text
+[STEP_ID]
+STEP 38B: Implement the `editor-policy.md`-compliant `nano` -> `micro` -> `scriptui` default fallback chain on `ErrorKind::NotFound` and actionable missing-editor error in `src/tui/terminal.rs`.
+
+[SCOPE_LOCK]
+ALLOWED_FILES:
+  - src/tui/terminal.rs
+READ_ONLY_REFS:
+  - .phased/interfaces/phase-38.md (§2, §2.1, §2.2, §5.1)
+  - src/tui/terminal.rs:64-83 (restore_terminal)
+  - src/tui/terminal.rs:99-238 (try_parse_editor_command, resolve_editor_command, parse_editor_command, suspend_for_editor)
+  - src/tui/terminal.rs:239-289 (process_pending_editor_with)
+  - src/tui/terminal.rs:635-753 (existing editor parsing & resolution tests)
+  - src/error.rs:4-15 (RbError::Io)
+FORBIDDEN_SCOPE:
+  - Any file not listed in ALLOWED_FILES, including src/tui/app/*, src/tui/mod.rs, docs/*, tests/*, scripts/*, .rocket/*, and STEPPED_IMPLEMENTATION_PLAN.md.
+  - Strictly zero references to `vi`, `vim`, or `nvim` (in code, comments, strings, or tests) per permanent `editor-policy.md`.
+  - No `unsafe` code (`Cargo.toml` sets `unsafe_code = "forbid"`) and no process-global `std::env::set_var` mutation in tests.
+
+[PRE_GATE]
+true
+
+[MUTATION_SPEC]
+Goal: Ensure pressing `v` in the TUI when neither `$VISUAL` nor `$EDITOR` is validly set falls back across approved editors (`nano` -> `micro` -> `scriptui`) on `ErrorKind::NotFound` and returns an actionable error if none are installed, while never silently overriding an explicitly configured `$VISUAL`/`$EDITOR` binary.
+
+Contract & Behavior:
+  1. Constants & selection helpers (`src/tui/terminal.rs`) per `.phased/interfaces/phase-38.md` §2.1–§2.2:
+     - Define `const DEFAULT_EDITOR_CANDIDATES: [&str; 3] = ["nano", "micro", "scriptui"];`.
+     - Add private `EditorSelection` (`Configured { program, args }` vs `DefaultFallback`), `EditorExit` (`Success` vs `NonZero(String)`), and `select_editor(visual: Option<&str>, editor: Option<&str>) -> EditorSelection` using `try_parse_editor_command` in order `$VISUAL` -> `$EDITOR`.
+     - Mark `resolve_editor_command(visual, editor) -> (String, Vec<String>)` with `#[cfg(test)]` (delegating to `select_editor`, avoiding `dead_code` under `-D warnings`) alongside `#[cfg(test)] fn parse_editor_command(...)`, preserving all existing test return values (`("nano".to_string(), Vec::new())` on default fallback).
+  2. Portable execution helper & `suspend_for_editor` (`src/tui/terminal.rs`) per `.phased/interfaces/phase-38.md` §2.2:
+     - Add `run_editor_with<F>(visual: Option<&str>, editor: Option<&str>, file_path: &Path, spawn: F) -> RbResult<()>` implementing exact §2.2 rules:
+       - `Configured`: invokes `spawn` once; never falls back on `ErrorKind::NotFound`; formats non-zero exits as `"editor '{program}' exited with status {status}"`.
+       - `DefaultFallback`: tries `"nano"`, then `"micro"`, then `"scriptui"` with empty args; advances ONLY on `io::ErrorKind::NotFound`; stops immediately on `Ok(EditorExit::Success)`, `Ok(EditorExit::NonZero(_))`, or any non-`NotFound` `io::Error` (e.g., `PermissionDenied`); if all 3 return `NotFound`, returns `RbError::Io` with `ErrorKind::NotFound` and message `"no default editor found (tried nano, micro, scriptui); install nano or set $VISUAL/$EDITOR"`.
+     - Wire `suspend_for_editor` to call `run_editor_with` after `restore_terminal(terminal)?` and ALWAYS run `enable_raw_mode` + `EnterAlternateScreen` + `terminal.clear()` before returning `Err` from `run_editor_with`.
+
+Must still work:
+  - `resolve_editor_command_prefers_visual_then_editor_then_nano`, `parse_editor_command_*`, `process_pending_editor_*`, and `regression_tui_editor_handoff_sets_pending_and_reloads_updated_markdown` continue to pass unchanged.
+  - Terminal raw-mode/alternate-screen restoration in `suspend_for_editor` remains unconditional on spawn failure and non-zero exit.
+
+Drops: none
+
+Tests:
+  - `run_editor_with_falls_back_through_approved_defaults_on_not_found`: with `(None, None)` and invalid/blank `VISUAL`/`EDITOR`, inject `NotFound` for `nano` -> invokes `micro` and succeeds; inject `NotFound` for `nano` and `micro` -> invokes `scriptui` and succeeds; inject `NotFound` for all 3 -> returns `RbError::Io` with `ErrorKind::NotFound` and message containing `"no default editor found (tried nano, micro, scriptui)"`; inject `PermissionDenied` on `nano` or `NonZero` exit on `nano` -> stops immediately without trying `micro` or `scriptui`.
+  - `run_editor_with_does_not_fallback_for_explicit_visual_or_editor`: with `VISUAL="my-editor --wait"` (and separately `EDITOR="custom-ed"`), inject `NotFound` -> invokes ONLY the configured program once (never tries `nano`, `micro`, or `scriptui`) and returns the `NotFound` `RbError::Io`; inject `NonZero("exit status: 1")` -> returns `RbError::Io` naming the configured program.
+
+[POST_GATE]
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && grep -qE 'DEFAULT_EDITOR_CANDIDATES' src/tui/terminal.rs && grep -qE 'fn run_editor_with_falls_back_through_approved_defaults_on_not_found\b' src/tui/terminal.rs && grep -qE 'fn run_editor_with_does_not_fallback_for_explicit_visual_or_editor\b' src/tui/terminal.rs
+
+[HALT_INVARIANT]
+Halt immediately after POST_GATE exits 0 and report verification status.
+```
+
+---
+
+### STEP 38C: Fix CLI/Adapter/TUI Documentation Precision & Add `clap` Exit-Code-2 E2E Coverage
+
+* **Recommended Command:** `/goal`
+* **Advances:** `BUG-0099`, `BUG-0100`, `BUG-0090`
+
+```text
+[STEP_ID]
+STEP 38C: Document CLI exit code `2` and updated `EDITOR` fallback in `docs/cli.md` (`BUG-0099`), multi-adapter merge/dedup and unique-title linking in `docs/adapters.md` (`BUG-0100`), the `nano` -> `micro` -> `scriptui` fallback chain in `docs/tui.md` (`BUG-0090`), and verify `clap` exit code `2` vs runtime exit code `1` in `tests/e2e.rs`.
+
+[SCOPE_LOCK]
+ALLOWED_FILES:
+  - docs/cli.md
+  - docs/adapters.md
+  - docs/tui.md
+  - tests/e2e.rs
+READ_ONLY_REFS:
+  - .phased/interfaces/phase-38.md (§2.2, §3, §3.1, §3.2, §3.3, §3.4)
+  - docs/cli.md:125-145 (Exit Codes & Environment Variables tables)
+  - docs/adapters.md:110-118 (Task Statuses & Reconciliation Rules)
+  - docs/tui.md:81-91 (External Markdown Editing)
+  - src/main.rs:6-29 (Cli::parse exit 2 vs execute_command exit 1)
+  - src/adapter.rs:160-234 (reconcile_status_batch multi-adapter dedup & unique-title linking)
+  - src/tui/terminal.rs:189-245 (DEFAULT_EDITOR_CANDIDATES & run_editor_with)
+  - tests/e2e.rs:1889-1980 (e2e_cli_binary_error_and_invalid_flag_exit_codes)
+FORBIDDEN_SCOPE:
+  - Any file not listed in ALLOWED_FILES, including README.md, CHANGELOG.md, docs/codebase-audit-report.md, docs/workspace-and-themes.md, src/*, tests/ci_parity.rs, .rocket/*, scripts/*, and STEPPED_IMPLEMENTATION_PLAN.md.
+  - Strictly zero references to `vi`, `vim`, or `nvim` in docs or tests per permanent `editor-policy.md`.
+  - Use only reserved placeholder domains/users (`example.com`, `testuser`) in tests/examples.
+
+[PRE_GATE]
+grep -qE 'DEFAULT_EDITOR_CANDIDATES' src/tui/terminal.rs
+
+[MUTATION_SPEC]
+Goal: Align `docs/cli.md`, `docs/adapters.md`, and `docs/tui.md` with exact runtime behavior for CLI exit codes, adapter reconciliation, and default editor fallback, and prove `rktb`'s exit code `2` vs `1` contract via binary E2E tests.
+
+Contract & Behavior:
+  1. `docs/cli.md` per `.phased/interfaces/phase-38.md` §3.1:
+     - Update `## Exit Codes` table to list `0`, `1` (runtime errors including post-parse `RbError::InvalidArgument`, I/O/validation/adapter errors, or failed `audit --strict`/`--fail-on-warnings`), and `2` (`clap` CLI argument parse errors: unknown flag, missing required option/subcommand, or invalid flag value syntax).
+     - Update the `EDITOR` row in `## Environment Variables` to state that when neither `VISUAL` nor `EDITOR` resolves to a valid command, Rocket Bench tries `nano`, then `micro`, then `scriptui` in order on `NotFound` (reporting an actionable error if none are installed; explicitly configured `VISUAL`/`EDITOR` commands never fall back).
+  2. `docs/adapters.md` per `.phased/interfaces/phase-38.md` §3.2:
+     - Update `## Task Statuses & Reconciliation Rules` to state that responses across all active adapters are merged per component ID (ignoring unknown component IDs) and deduplicated by `external_id` (later entries overwrite earlier ones), only components returned by at least one adapter have `external_tasks` replaced (omitted components keep existing tasks), and unlinked features (without `external_id`) link by exact `title` only when the title match is unique (ambiguous duplicate task titles are skipped).
+  3. `docs/tui.md` per `.phased/interfaces/phase-38.md` §3.3:
+     - Update `## External Markdown Editing (\`v\`)` item 3 to document the `nano` -> `micro` -> `scriptui` fallback chain on `NotFound` (default fallback only; explicitly configured commands never fall back) and the actionable status-bar error if none are installed.
+  4. `tests/e2e.rs` per `.phased/interfaces/phase-38.md` §3.4:
+     - Tighten `e2e_cli_binary_error_and_invalid_flag_exit_codes` to assert `output.status.code() == Some(1)` for runtime error cases.
+     - Add test `e2e_cli_clap_parse_errors_exit_with_code_2` invoking `CARGO_BIN_EXE_rktb` with `clap` parse errors (unknown flag `--no-such-flag`, invalid enum value `export --format invalid`, missing required option `component add --name "Missing Id"`) and asserting `output.status.code() == Some(2)` with non-empty stderr mentioning `"error:"` or `"Usage:"`.
+
+Must still work:
+  - All existing tests in `tests/e2e.rs`, `tests/ci_parity.rs`, and `tests/regression.rs` pass unchanged.
+  - All links and headings across `docs/cli.md`, `docs/adapters.md`, and `docs/tui.md` remain valid and consistent with `README.md`.
+
+Drops: none
+
+Tests:
+  - `e2e_cli_binary_error_and_invalid_flag_exit_codes`: runs compiled `rktb` binary on all 7 runtime error cases -> each exits specifically with `Some(1)` and writes `"error:"` to stderr.
+  - `e2e_cli_clap_parse_errors_exit_with_code_2`: runs compiled `rktb` binary on `--no-such-flag`, `export --format invalid`, and `component add --name "Missing Id"` -> each exits specifically with `Some(2)` and writes `clap` error/usage diagnostics to stderr.
+
+[POST_GATE]
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && grep -qF '| `2` |' docs/cli.md && grep -qF 'micro' docs/cli.md && grep -qF 'scriptui' docs/tui.md && grep -qiF 'deduplicated' docs/adapters.md && grep -qiF 'ambiguous' docs/adapters.md && grep -qE 'fn e2e_cli_clap_parse_errors_exit_with_code_2\b' tests/e2e.rs
+
+[HALT_INVARIANT]
+Halt immediately after POST_GATE exits 0 and report verification status.
+```
+
+---
+
+### STEP 38D: Update `CHANGELOG.md` (`0.1.2`) Release Notes & Add Banned-Editor Guard in `tests/ci_parity.rs`
+
+* **Recommended Command:** `/goal`
+* **Advances:** `BUG-0090`, `BUG-0096`, `BUG-0097`, `BUG-0098`, `BUG-0099`, `BUG-0100`
+
+```text
+[STEP_ID]
+STEP 38D: Roll Phase 38 fixes into the unreleased `## [0.1.2]` section of `CHANGELOG.md` and add a cross-platform `editor-policy.md` banned-editor parity test in `tests/ci_parity.rs`.
+
+[SCOPE_LOCK]
+ALLOWED_FILES:
+  - CHANGELOG.md
+  - tests/ci_parity.rs
+READ_ONLY_REFS:
+  - .phased/interfaces/phase-38.md (§4, §4.1, §4.2, §5.1)
+  - CHANGELOG.md:1-62 (existing 0.1.2, 0.1.1, 0.1.0 sections and compare links)
+  - Cargo.toml:1-24 (version 0.1.2 metadata)
+  - .github/workflows/release.yml:115-206 (POSIX awk release-notes extractor)
+  - tests/ci_parity.rs:2950-3081 (ci_parity_release_changelog_extractor_matches_tags_and_rejects_missing)
+FORBIDDEN_SCOPE:
+  - Any file not listed in ALLOWED_FILES, including Cargo.toml, Cargo.lock, README.md, src/*, docs/*, .github/*, .rocket/*, scripts/*, and STEPPED_IMPLEMENTATION_PLAN.md.
+  - Do not bump the crate version past `0.1.2` or alter existing `## [0.1.1]` / `## [0.1.0]` sections or compare links in `CHANGELOG.md`.
+  - Do not place raw banned editor word literals in `tests/ci_parity.rs`; build banned test tokens via `concat!` so source scans stay clean.
+
+[PRE_GATE]
+grep -qE 'fn cli_component_crud_propagates_rollback_failures\b' src/cli.rs && grep -qE 'DEFAULT_EDITOR_CANDIDATES' src/tui/terminal.rs && grep -qE 'fn e2e_cli_clap_parse_errors_exit_with_code_2\b' tests/e2e.rs
+
+[MUTATION_SPEC]
+Goal: Make the unreleased `## [0.1.2]` `CHANGELOG.md` section accurately describe all Phase 37 + Phase 38 changes for `.github/workflows/release.yml` release-notes extraction, and lock in an automated CI parity test preventing banned editor regressions across `src/`, workflows, and user-facing docs.
+
+Contract & Behavior:
+  1. `CHANGELOG.md` per `.phased/interfaces/phase-38.md` §4.1:
+     - Update the `## [0.1.2]` heading date to `2026-12-29` (`## [0.1.2] - 2026-12-29`), retaining all Phase 37 entries.
+     - Update the external Markdown editor bullet under `### Changed` to reflect the `$VISUAL` -> `$EDITOR` -> `nano` -> `micro` -> `scriptui` default fallback chain on `NotFound` and actionable missing-editor error.
+     - Add `### Fixed` bullets covering CLI `component add` OOB grid auto-expansion + dangling `Contains` edge pruning, CLI `component add`/`edit`/`remove` rollback error propagation via `RbError::Io`, and documentation accuracy for CLI exit code `2` (`docs/cli.md`) and multi-adapter `external_id` merge/dedup + unique-title feature linking (`docs/adapters.md`).
+     - Keep `[0.1.2]: https://github.com/TheInfoMoose/Rocket-Bench/compare/v0.1.1...v0.1.2` and POSIX `awk` extractor compatibility intact.
+  2. `tests/ci_parity.rs` per `.phased/interfaces/phase-38.md` §4.2:
+     - Add test `ci_parity_no_banned_editor_references_in_src_workflows_or_user_docs` that recursively collects all `.rs` files under `src/`, `README.md`, `CHANGELOG.md`, `.github/workflows/*.yml`, and all `docs/*.md` files except historical `docs/codebase-audit-report.md`, and fails if any file contains a standalone case-insensitive word token matching any of the 3 banned editor names (constructed with `concat!`).
+     - Include an inline self-check in that test confirming the word-boundary scanner detects standalone banned tokens (e.g., inside quotes or whitespace) while ignoring ordinary English/Rust words containing those substrings (`via`, `view`, `visible`, `environment`, `provide`).
+
+Must still work:
+  - `ci_parity_release_changelog_extractor_matches_tags_and_rejects_missing` extracts `v0.1.2`, `v0.1.1`, and `v0.1.0` cleanly via `.github/workflows/release.yml`'s POSIX `awk` script.
+  - `cargo test --workspace --locked`, `cargo doc --no-deps --workspace --locked`, `cargo package --locked --allow-dirty`, and `rktb --path . audit --strict --fail-on-warnings` all exit `0`.
+
+Drops: none
+
+Tests:
+  - `ci_parity_no_banned_editor_references_in_src_workflows_or_user_docs`: verifies word-boundary scanner positive/negative cases and scans all `src/**/*.rs`, `README.md`, `CHANGELOG.md`, `.github/workflows/*.yml`, and user-facing `docs/*.md` (excluding `docs/codebase-audit-report.md`) -> exits with zero banned-editor violations.
+  - `ci_parity_release_changelog_extractor_matches_tags_and_rejects_missing`: executes `.github/workflows/release.yml`'s extractor against updated `CHANGELOG.md` for `v0.1.2`, `v0.1.1`, and `v0.1.0` -> exits `0` with non-empty trimmed bodies and zero compare-link leakage.
+
+[POST_GATE]
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && cargo test --workspace --locked && cargo doc --no-deps --workspace --locked && cargo package --locked --allow-dirty && cargo run --quiet --locked -- --path . audit --strict --fail-on-warnings && grep -qF '## [0.1.2] - 2026-12-29' CHANGELOG.md && grep -qF 'scriptui' CHANGELOG.md && grep -qE 'fn ci_parity_no_banned_editor_references_in_src_workflows_or_user_docs\b' tests/ci_parity.rs
 
 [HALT_INVARIANT]
 Halt immediately after POST_GATE exits 0 and report verification status.

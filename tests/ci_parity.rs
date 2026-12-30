@@ -3079,3 +3079,116 @@ fn ci_parity_release_changelog_extractor_matches_tags_and_rejects_missing() {
         "extractor must fail non-zero when CHANGELOG.md is missing"
     );
 }
+
+fn collect_files_with_extension(dir: &Path, ext: &str, out: &mut Vec<PathBuf>) {
+    let entries =
+        fs::read_dir(dir).unwrap_or_else(|e| panic!("failed to read dir {}: {e}", dir.display()));
+    for entry in entries {
+        let entry = entry.unwrap_or_else(|e| panic!("failed to read dir entry: {e}"));
+        let path = entry.path();
+        if path.is_dir() {
+            collect_files_with_extension(&path, ext, out);
+        } else if path.extension().and_then(|e| e.to_str()) == Some(ext) {
+            out.push(path);
+        }
+    }
+}
+
+fn find_banned_editor_tokens<'a>(content: &'a str, banned: &[&str]) -> Vec<(usize, &'a str)> {
+    let mut hits = Vec::new();
+    for (idx, line) in content.lines().enumerate() {
+        for token in line.split(|c: char| !c.is_alphanumeric() && c != '_') {
+            if !token.is_empty() && banned.iter().any(|b| token.eq_ignore_ascii_case(b)) {
+                hits.push((idx + 1, token));
+            }
+        }
+    }
+    hits
+}
+
+#[test]
+fn ci_parity_no_banned_editor_references_in_src_workflows_or_user_docs() {
+    let banned: [&str; 3] = [
+        concat!('v', 'i'),
+        concat!('v', 'i', 'm'),
+        concat!('n', 'v', 'i', 'm'),
+    ];
+
+    // Self-check: scanner flags standalone banned tokens (case-insensitively, including
+    // inside quotes/punctuation/whitespace) while ignoring words containing those substrings.
+    let positive_sample = format!(
+        "fallback to {} if unset\nEDITOR=\"{}\"\ntry ({})\n",
+        banned[0],
+        banned[1].to_ascii_uppercase(),
+        banned[2]
+    );
+    let positive_hits = find_banned_editor_tokens(&positive_sample, &banned);
+    assert_eq!(
+        positive_hits.len(),
+        3,
+        "scanner must detect all 3 standalone banned tokens, got: {positive_hits:?}"
+    );
+    assert_eq!(positive_hits[0].0, 1);
+    assert_eq!(positive_hits[1].0, 2);
+    assert_eq!(positive_hits[2].0, 3);
+
+    let negative_sample = format!(
+        "via view visible environment provide visual_mode my_{}_mode {}_helper",
+        banned[0], banned[1]
+    );
+    let negative_hits = find_banned_editor_tokens(&negative_sample, &banned);
+    assert!(
+        negative_hits.is_empty(),
+        "scanner must ignore ordinary words and underscore-joined identifiers, got: {negative_hits:?}"
+    );
+
+    let root = repo_root();
+    let mut files_to_scan: Vec<PathBuf> = Vec::new();
+
+    let mut src_files = Vec::new();
+    collect_files_with_extension(&root.join("src"), "rs", &mut src_files);
+    assert!(
+        !src_files.is_empty(),
+        "expected at least one .rs file under src/"
+    );
+    files_to_scan.extend(src_files);
+
+    files_to_scan.push(root.join("README.md"));
+    files_to_scan.push(root.join("CHANGELOG.md"));
+
+    let mut workflow_files = Vec::new();
+    collect_files_with_extension(&root.join(".github/workflows"), "yml", &mut workflow_files);
+    assert!(
+        !workflow_files.is_empty(),
+        "expected at least one .yml file under .github/workflows/"
+    );
+    files_to_scan.extend(workflow_files);
+
+    let excluded_audit_report = root.join("docs").join("codebase-audit-report.md");
+    let mut doc_files = Vec::new();
+    collect_files_with_extension(&root.join("docs"), "md", &mut doc_files);
+    doc_files.retain(|p| p != &excluded_audit_report);
+    assert!(
+        !doc_files.is_empty(),
+        "expected at least one user-facing .md file under docs/"
+    );
+    files_to_scan.extend(doc_files);
+
+    files_to_scan.sort();
+
+    let mut violations = Vec::new();
+    for path in &files_to_scan {
+        let content = fs::read_to_string(path)
+            .unwrap_or_else(|e| panic!("failed to read {}: {e}", path.display()));
+        let rel = path.strip_prefix(&root).unwrap_or(path);
+        for (line_no, token) in find_banned_editor_tokens(&content, &banned) {
+            violations.push(format!("{}:{}: `{}`", rel.display(), line_no, token));
+        }
+    }
+
+    assert!(
+        violations.is_empty(),
+        "banned editor references found in src/, workflows, or user-facing docs:\n{}",
+        violations.join("\n")
+    );
+}

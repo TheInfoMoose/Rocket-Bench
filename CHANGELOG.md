@@ -4,7 +4,7 @@ All notable changes to Rocket Bench (`rktb`) are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.1.2] - 2026-12-28
+## [0.1.2] - 2026-12-29
 
 ### Added
 
@@ -14,13 +14,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Changed
 
 - Upgraded direct dependencies to `toml = "1.2"` and `ron = "0.12"`, refreshed `Cargo.lock`, and added manifest/lockfile floor parity checks in `tests/ci_parity.rs`.
-- Aligned external Markdown editor resolution to `$VISUAL` -> `$EDITOR` -> `nano` with quote/escape-aware command parsing and neutral external editor status messages.
+- Aligned external Markdown editor resolution to `$VISUAL` -> `$EDITOR` -> `nano` -> `micro` -> `scriptui` default fallback chain on `NotFound` (explicitly configured `$VISUAL`/`$EDITOR` commands never fall back) with quote/escape-aware command parsing, neutral external editor status messages, and an actionable error when no default editor is installed.
 - Cut over `.github/workflows/ci.yml` push triggers to `main` only.
 - Refactored `README.md` into a concise, operationally clear entry point with single-unit command blocks, explicit `$PATH` setup instructions, and links to `docs/`, and updated `Cargo.toml`'s package description.
 
 ### Fixed
 
 - Boxed `ron::error::SpannedError` inside `RbError::RonParse` to keep `RbError` below Clippy's large-error threshold while preserving `Display` and `Error::source`.
+- CLI `component add` auto-expansion now avoids pre-existing out-of-bounds occupied grid cells and prunes pre-existing dangling `Contains` edges targeting the new component ID.
+- CLI `component add`, `edit`, and `remove` now propagate multi-file rollback failures inside `RbError::Io` instead of silently discarding them.
+- Updated `docs/cli.md` to document CLI exit code `2` for `clap` argument parse errors and `docs/adapters.md` to accurately describe multi-adapter `external_id` merge/dedup and unique-title feature linking.
 
 ## [0.1.1] - 2026-12-14
 

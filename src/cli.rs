@@ -8,7 +8,7 @@ use crate::audit::{self, FindingSeverity};
 use crate::error::{RbError, RbResult};
 use crate::export;
 use crate::model::{
-    Component, ComponentKind, Connection, EdgeKind, FeatureItem, GridConfig, GridPos,
+    Component, ComponentKind, Connection, EdgeKind, FeatureItem, GridConfig, GridPos, ProjectConfig,
 };
 use crate::storage;
 
@@ -433,14 +433,28 @@ fn resolve_add_grid_pos(
         if let Some((_, row, col)) = best {
             return Ok(GridPos { col, row });
         }
-        let old_rows = grid.rows;
-        grid.rows = old_rows
-            .checked_add(1)
-            .ok_or_else(|| RbError::Validation("grid row limit reached".into()))?;
-        return Ok(GridPos {
-            col: p_pos.col.min(grid.cols - 1),
-            row: old_rows,
-        });
+        loop {
+            let old_rows = grid.rows;
+            grid.rows = old_rows
+                .checked_add(1)
+                .ok_or_else(|| RbError::Validation("grid row limit reached".into()))?;
+            let mut best_col: Option<(u16, u16)> = None;
+            for c in 0..grid.cols {
+                let cand = GridPos {
+                    col: c,
+                    row: old_rows,
+                };
+                if !occupied.contains(&cand) {
+                    let key = (c.abs_diff(p_pos.col), c);
+                    if best_col.is_none_or(|b| key < b) {
+                        best_col = Some(key);
+                    }
+                }
+            }
+            if let Some((_, col)) = best_col {
+                return Ok(GridPos { col, row: old_rows });
+            }
+        }
     }
 
     for r in 0..grid.rows {
@@ -452,14 +466,182 @@ fn resolve_add_grid_pos(
         }
     }
 
-    let old_rows = grid.rows;
-    grid.rows = old_rows
-        .checked_add(1)
-        .ok_or_else(|| RbError::Validation("grid row limit reached".into()))?;
-    Ok(GridPos {
-        col: 0,
-        row: old_rows,
-    })
+    loop {
+        let old_rows = grid.rows;
+        grid.rows = old_rows
+            .checked_add(1)
+            .ok_or_else(|| RbError::Validation("grid row limit reached".into()))?;
+        for c in 0..grid.cols {
+            let cand = GridPos {
+                col: c,
+                row: old_rows,
+            };
+            if !occupied.contains(&cand) {
+                return Ok(cand);
+            }
+        }
+    }
+}
+
+fn persist_component_add<FSaveComp, FSaveCfg, FDelComp>(
+    root: &Path,
+    comp: &Component,
+    candidate_config: &ProjectConfig,
+    config_changed: bool,
+    mut save_component: FSaveComp,
+    mut save_project_config: FSaveCfg,
+    mut delete_component: FDelComp,
+) -> RbResult<()>
+where
+    FSaveComp: FnMut(&Path, &Component) -> RbResult<()>,
+    FSaveCfg: FnMut(&Path, &ProjectConfig) -> RbResult<()>,
+    FDelComp: FnMut(&Path, &str) -> RbResult<()>,
+{
+    save_component(root, comp)?;
+    if config_changed {
+        if let Err(err) = save_project_config(root, candidate_config) {
+            if let Err(rb_err) = delete_component(root, &comp.id) {
+                return Err(RbError::Io {
+                    path: root
+                        .join(".rocket")
+                        .join("components")
+                        .join(format!("{}.toml", comp.id)),
+                    source: std::io::Error::other(format!(
+                        "failed to save project config after adding component {}: {err} (rollback failed: {rb_err})",
+                        comp.id
+                    )),
+                });
+            }
+            return Err(err);
+        }
+    }
+    Ok(())
+}
+
+fn persist_component_edit<FSaveComp, FSaveCfg>(
+    root: &Path,
+    previous: &Component,
+    candidate: &Component,
+    candidate_config: &ProjectConfig,
+    config_changed: bool,
+    mut save_component: FSaveComp,
+    mut save_project_config: FSaveCfg,
+) -> RbResult<()>
+where
+    FSaveComp: FnMut(&Path, &Component) -> RbResult<()>,
+    FSaveCfg: FnMut(&Path, &ProjectConfig) -> RbResult<()>,
+{
+    save_component(root, candidate)?;
+    if config_changed {
+        if let Err(err) = save_project_config(root, candidate_config) {
+            if let Err(rb_err) = save_component(root, previous) {
+                return Err(RbError::Io {
+                    path: root
+                        .join(".rocket")
+                        .join("components")
+                        .join(format!("{}.toml", previous.id)),
+                    source: std::io::Error::other(format!(
+                        "failed to save project config after editing component {}: {err} (rollback failed: {rb_err})",
+                        previous.id
+                    )),
+                });
+            }
+            return Err(err);
+        }
+    }
+    Ok(())
+}
+
+fn persist_component_remove<FSaveComp, FSaveCfg, FDelComp>(
+    root: &Path,
+    id: &str,
+    detached_children: &[(Component, Component)],
+    config_update: Option<(&ProjectConfig, &ProjectConfig)>,
+    mut save_component: FSaveComp,
+    mut save_project_config: FSaveCfg,
+    mut delete_component: FDelComp,
+) -> RbResult<()>
+where
+    FSaveComp: FnMut(&Path, &Component) -> RbResult<()>,
+    FSaveCfg: FnMut(&Path, &ProjectConfig) -> RbResult<()>,
+    FDelComp: FnMut(&Path, &str) -> RbResult<()>,
+{
+    let mut written_children: Vec<usize> = Vec::new();
+    for (idx, (_, detached)) in detached_children.iter().enumerate() {
+        if let Err(err) = save_component(root, detached) {
+            let mut rollback_errs = Vec::new();
+            for prev_idx in written_children.into_iter().rev() {
+                let previous = &detached_children[prev_idx].0;
+                if let Err(rb_err) = save_component(root, previous) {
+                    rollback_errs.push(format!("restore {}: {rb_err}", previous.id));
+                }
+            }
+            if !rollback_errs.is_empty() {
+                return Err(RbError::Io {
+                    path: root.join(".rocket").join("components"),
+                    source: std::io::Error::other(format!(
+                        "failed to detach child component {}: {err} (rollback failed: {})",
+                        detached.id,
+                        rollback_errs.join("; ")
+                    )),
+                });
+            }
+            return Err(err);
+        }
+        written_children.push(idx);
+    }
+
+    if let Some((_, candidate_config)) = config_update {
+        if let Err(err) = save_project_config(root, candidate_config) {
+            let mut rollback_errs = Vec::new();
+            for prev_idx in written_children.into_iter().rev() {
+                let previous = &detached_children[prev_idx].0;
+                if let Err(rb_err) = save_component(root, previous) {
+                    rollback_errs.push(format!("restore {}: {rb_err}", previous.id));
+                }
+            }
+            if !rollback_errs.is_empty() {
+                return Err(RbError::Io {
+                    path: root.join(".rocket").join("project.toml"),
+                    source: std::io::Error::other(format!(
+                        "failed to save project config while removing component {id}: {err} (rollback failed: {})",
+                        rollback_errs.join("; ")
+                    )),
+                });
+            }
+            return Err(err);
+        }
+    }
+
+    if let Err(err) = delete_component(root, id) {
+        let mut rollback_errs = Vec::new();
+        if let Some((original_config, _)) = config_update {
+            if let Err(rb_err) = save_project_config(root, original_config) {
+                rollback_errs.push(format!("restore config: {rb_err}"));
+            }
+        }
+        for prev_idx in written_children.into_iter().rev() {
+            let previous = &detached_children[prev_idx].0;
+            if let Err(rb_err) = save_component(root, previous) {
+                rollback_errs.push(format!("restore {}: {rb_err}", previous.id));
+            }
+        }
+        if !rollback_errs.is_empty() {
+            return Err(RbError::Io {
+                path: root
+                    .join(".rocket")
+                    .join("components")
+                    .join(format!("{id}.toml")),
+                source: std::io::Error::other(format!(
+                    "failed to delete component {id}: {err} (rollback failed: {})",
+                    rollback_errs.join("; ")
+                )),
+            });
+        }
+        return Err(err);
+    }
+
+    Ok(())
 }
 
 fn execute_component_command(root: &Path, action: ComponentCommand) -> RbResult<CliOutput> {
@@ -526,11 +708,20 @@ fn execute_component_command(root: &Path, action: ComponentCommand) -> RbResult<
             )?;
 
             let mut comp = if let Some(ref pid) = parent {
-                let already_contains = candidate_config
-                    .connections
-                    .iter()
-                    .any(|c| c.from == *pid && c.to == id && c.kind == EdgeKind::Contains);
-                if !already_contains {
+                let mut seen_contains = false;
+                candidate_config.connections.retain(|c| {
+                    if c.kind == EdgeKind::Contains && c.to == id {
+                        if c.from == *pid && !seen_contains {
+                            seen_contains = true;
+                            true
+                        } else {
+                            false
+                        }
+                    } else {
+                        true
+                    }
+                });
+                if !seen_contains {
                     candidate_config.connections.push(Connection {
                         from: pid.clone(),
                         to: id.clone(),
@@ -540,6 +731,9 @@ fn execute_component_command(root: &Path, action: ComponentCommand) -> RbResult<
                 }
                 archetype::scaffold_sub_component(&id, trimmed_name, kind.into(), pos, pid)
             } else {
+                candidate_config
+                    .connections
+                    .retain(|c| !(c.kind == EdgeKind::Contains && c.to == id));
                 archetype::scaffold_component(&id, trimmed_name, kind.into(), pos)
             };
 
@@ -571,13 +765,15 @@ fn execute_component_command(root: &Path, action: ComponentCommand) -> RbResult<
             append_features(&mut comp, feature)?;
 
             let config_changed = candidate_config != project.config;
-            storage::save_component(root, &comp)?;
-            if config_changed {
-                if let Err(err) = storage::save_project_config(root, &candidate_config) {
-                    let _ = storage::delete_component(root, &comp.id);
-                    return Err(err);
-                }
-            }
+            persist_component_add(
+                root,
+                &comp,
+                &candidate_config,
+                config_changed,
+                storage::save_component,
+                storage::save_project_config,
+                storage::delete_component,
+            )?;
 
             Ok(CliOutput {
                 stdout: format!(
@@ -725,13 +921,15 @@ fn execute_component_command(root: &Path, action: ComponentCommand) -> RbResult<
             }
 
             let config_changed = candidate_config != project.config;
-            storage::save_component(root, &candidate)?;
-            if config_changed {
-                if let Err(err) = storage::save_project_config(root, &candidate_config) {
-                    let _ = storage::save_component(root, &previous);
-                    return Err(err);
-                }
-            }
+            persist_component_edit(
+                root,
+                &previous,
+                &candidate,
+                &candidate_config,
+                config_changed,
+                storage::save_component,
+                storage::save_project_config,
+            )?;
 
             Ok(CliOutput {
                 stdout: format!("Updated component '{}'.\n", candidate.id),
@@ -757,41 +955,22 @@ fn execute_component_command(root: &Path, action: ComponentCommand) -> RbResult<
                 })
                 .collect();
 
-            let mut written_children: Vec<usize> = Vec::new();
-            for (idx, (_, detached)) in detached_children.iter().enumerate() {
-                if let Err(err) = storage::save_component(root, detached) {
-                    for prev_idx in written_children.into_iter().rev() {
-                        let _ = storage::save_component(root, &detached_children[prev_idx].0);
-                    }
-                    return Err(err);
-                }
-                written_children.push(idx);
-            }
-
             let mut candidate_config = project.config.clone();
             candidate_config
                 .connections
                 .retain(|c| c.from != id && c.to != id);
             let config_changed = candidate_config != project.config;
+            let config_update = config_changed.then_some((&project.config, &candidate_config));
 
-            if config_changed {
-                if let Err(err) = storage::save_project_config(root, &candidate_config) {
-                    for prev_idx in written_children.into_iter().rev() {
-                        let _ = storage::save_component(root, &detached_children[prev_idx].0);
-                    }
-                    return Err(err);
-                }
-            }
-
-            if let Err(err) = storage::delete_component(root, &id) {
-                if config_changed {
-                    let _ = storage::save_project_config(root, &project.config);
-                }
-                for prev_idx in written_children.into_iter().rev() {
-                    let _ = storage::save_component(root, &detached_children[prev_idx].0);
-                }
-                return Err(err);
-            }
+            persist_component_remove(
+                root,
+                &id,
+                &detached_children,
+                config_update,
+                storage::save_component,
+                storage::save_project_config,
+                storage::delete_component,
+            )?;
 
             Ok(CliOutput {
                 stdout: format!("Removed component '{id}'.\n"),
@@ -2821,5 +3000,658 @@ mod tests {
         // Verify on-disk state untouched
         let after = storage::load_project(dir.path()).expect("load project after rejected ops");
         assert_eq!(after, baseline);
+    }
+
+    #[test]
+    fn cli_component_add_auto_expand_skips_oob_occupied_cells() {
+        // 1. Direct resolve_add_grid_pos: unparented skips fully occupied OOB row 1 and (0, 2)
+        let occupied: HashSet<GridPos> = [
+            GridPos { col: 0, row: 0 },
+            GridPos { col: 1, row: 0 },
+            GridPos { col: 0, row: 1 },
+            GridPos { col: 1, row: 1 },
+            GridPos { col: 0, row: 2 },
+        ]
+        .into_iter()
+        .collect();
+
+        let mut grid_unparented = GridConfig { cols: 2, rows: 1 };
+        let pos = resolve_add_grid_pos(&mut grid_unparented, &occupied, None, None)
+            .expect("unparented expand skips OOB");
+        assert_eq!(pos, GridPos { col: 1, row: 2 });
+        assert!(!occupied.contains(&pos));
+        assert_eq!(grid_unparented.rows, 3);
+        assert!(pos.col < grid_unparented.cols && pos.row < grid_unparented.rows);
+
+        // 2. Direct resolve_add_grid_pos: parented skips fully occupied OOB row 1 and (0, 2)
+        let mut grid_parented = GridConfig { cols: 2, rows: 1 };
+        let pos_p = resolve_add_grid_pos(
+            &mut grid_parented,
+            &occupied,
+            None,
+            Some(GridPos { col: 0, row: 0 }),
+        )
+        .expect("parented expand skips OOB");
+        assert_eq!(pos_p, GridPos { col: 1, row: 2 });
+        assert!(!occupied.contains(&pos_p));
+        assert_eq!(grid_parented.rows, 3);
+
+        // 3. Parented picks closest free column in expanded row when preferred col is OOB-occupied
+        let partial_oob: HashSet<GridPos> = [
+            GridPos { col: 0, row: 0 },
+            GridPos { col: 1, row: 0 },
+            GridPos { col: 0, row: 1 },
+        ]
+        .into_iter()
+        .collect();
+        let mut grid_partial = GridConfig { cols: 2, rows: 1 };
+        let pos_partial = resolve_add_grid_pos(
+            &mut grid_partial,
+            &partial_oob,
+            None,
+            Some(GridPos { col: 0, row: 0 }),
+        )
+        .expect("parented picks alternate free column in expanded row");
+        assert_eq!(pos_partial, GridPos { col: 1, row: 1 });
+        assert!(!partial_oob.contains(&pos_partial));
+        assert_eq!(grid_partial.rows, 2);
+
+        // 4. u16::MAX overflow returns RbError::Validation("grid row limit reached")
+        let full_col: HashSet<GridPos> =
+            (0..u16::MAX).map(|r| GridPos { col: 0, row: r }).collect();
+        let mut grid_max = GridConfig {
+            cols: 1,
+            rows: u16::MAX,
+        };
+        let err_unp = resolve_add_grid_pos(&mut grid_max, &full_col, None, None)
+            .expect_err("unparented overflow should fail");
+        assert!(
+            matches!(err_unp, RbError::Validation(ref msg) if msg == "grid row limit reached"),
+            "unexpected error: {err_unp:?}"
+        );
+        let mut grid_max_p = GridConfig {
+            cols: 1,
+            rows: u16::MAX,
+        };
+        let err_par = resolve_add_grid_pos(
+            &mut grid_max_p,
+            &full_col,
+            None,
+            Some(GridPos { col: 0, row: 0 }),
+        )
+        .expect_err("parented overflow should fail");
+        assert!(
+            matches!(err_par, RbError::Validation(ref msg) if msg == "grid row limit reached"),
+            "unexpected error: {err_par:?}"
+        );
+
+        // 5. End-to-end via execute_command(ComponentCommand::Add)
+        let dir = tempfile::tempdir().expect("create tempdir");
+        let adapters = dir.path().join("adapters.toml");
+        storage::init_workspace(dir.path(), "oob-expand", "OOB grid expansion")
+            .expect("init workspace");
+        let mut project = storage::load_project(dir.path()).expect("load project");
+        project.config.grid = GridConfig { cols: 2, rows: 1 };
+        storage::save_project_config(dir.path(), &project.config).expect("save 2x1 grid");
+
+        for (cid, pos) in [
+            ("c00", GridPos { col: 0, row: 0 }),
+            ("c10", GridPos { col: 1, row: 0 }),
+            ("oob01", GridPos { col: 0, row: 1 }),
+            ("oob11", GridPos { col: 1, row: 1 }),
+            ("oob02", GridPos { col: 0, row: 2 }),
+        ] {
+            let comp = scaffold_component(cid, cid, ComponentKind::ServiceCore, pos);
+            storage::save_component(dir.path(), &comp).expect("save seed component");
+        }
+
+        let out = execute_command(
+            dir.path(),
+            &adapters,
+            Command::Component {
+                action: ComponentCommand::Add {
+                    id: "fresh".into(),
+                    name: "Fresh Service".into(),
+                    kind: ComponentKindArg::ServiceCore,
+                    parent: Some("c00".into()),
+                    description: None,
+                    relative_path: None,
+                    col: None,
+                    row: None,
+                    tag: vec![],
+                    tech: vec![],
+                    file: vec![],
+                    feature: vec![],
+                },
+            },
+        )
+        .expect("add component with OOB occupied cells");
+        assert_eq!(out.exit_code, 0);
+
+        let loaded = storage::load_project(dir.path()).expect("reload project");
+        let fresh = loaded.component("fresh").expect("fresh component present");
+        assert_eq!(fresh.position, GridPos { col: 1, row: 2 });
+        assert_eq!(loaded.config.grid.rows, 3);
+
+        let findings = audit::audit_project(&loaded);
+        assert!(
+            !findings
+                .iter()
+                .any(|f| f.kind == audit::FindingKind::InvalidGrid),
+            "expected zero InvalidGrid findings, got: {findings:?}"
+        );
+    }
+
+    #[test]
+    fn cli_component_add_prunes_dangling_contains_edges() {
+        // Variant A: Add without --parent prunes all dangling Contains targeting new_child
+        {
+            let dir = tempfile::tempdir().expect("create tempdir");
+            let adapters = dir.path().join("adapters.toml");
+            storage::init_workspace(dir.path(), "prune-none", "Prune dangling contains")
+                .expect("init workspace");
+            storage::save_component(
+                dir.path(),
+                &scaffold_component(
+                    "parent_a",
+                    "Parent A",
+                    ComponentKind::ServiceCore,
+                    GridPos { col: 0, row: 0 },
+                ),
+            )
+            .expect("save parent_a");
+            storage::save_component(
+                dir.path(),
+                &scaffold_component(
+                    "other",
+                    "Other",
+                    ComponentKind::Logic,
+                    GridPos { col: 1, row: 0 },
+                ),
+            )
+            .expect("save other");
+
+            let mut project = storage::load_project(dir.path()).expect("load project");
+            project.config.connections.push(Connection {
+                from: "parent_a".into(),
+                to: "new_child".into(),
+                kind: EdgeKind::Contains,
+                label: None,
+            });
+            project.config.connections.push(Connection {
+                from: "other".into(),
+                to: "new_child".into(),
+                kind: EdgeKind::DependsOn,
+                label: Some("uses".into()),
+            });
+            storage::save_project_config(dir.path(), &project.config).expect("seed connections");
+
+            let out = execute_command(
+                dir.path(),
+                &adapters,
+                Command::Component {
+                    action: ComponentCommand::Add {
+                        id: "new_child".into(),
+                        name: "New Child".into(),
+                        kind: ComponentKindArg::Logic,
+                        parent: None,
+                        description: None,
+                        relative_path: None,
+                        col: None,
+                        row: None,
+                        tag: vec![],
+                        tech: vec![],
+                        file: vec![],
+                        feature: vec![],
+                    },
+                },
+            )
+            .expect("add unparented new_child");
+            assert_eq!(out.exit_code, 0);
+
+            let loaded = storage::load_project(dir.path()).expect("reload project");
+            assert!(
+                !loaded
+                    .config
+                    .connections
+                    .iter()
+                    .any(|c| c.kind == EdgeKind::Contains && c.to == "new_child"),
+                "dangling Contains edge should be stripped"
+            );
+            assert!(
+                loaded.config.connections.iter().any(|c| {
+                    c.from == "other"
+                        && c.to == "new_child"
+                        && c.kind == EdgeKind::DependsOn
+                        && c.label.as_deref() == Some("uses")
+                }),
+                "non-Contains edge targeting new_child must be preserved"
+            );
+            let findings = audit::audit_project(&loaded);
+            assert!(
+                !findings
+                    .iter()
+                    .any(|f| f.kind == audit::FindingKind::HierarchyDrift),
+                "expected zero HierarchyDrift findings, got: {findings:?}"
+            );
+        }
+
+        // Variant B: Add with --parent parent_b prunes stale parent_a Contains & deduplicates parent_b Contains
+        {
+            let dir = tempfile::tempdir().expect("create tempdir");
+            let adapters = dir.path().join("adapters.toml");
+            storage::init_workspace(dir.path(), "prune-parent", "Prune & dedup contains")
+                .expect("init workspace");
+            storage::save_component(
+                dir.path(),
+                &scaffold_component(
+                    "parent_a",
+                    "Parent A",
+                    ComponentKind::ServiceCore,
+                    GridPos { col: 0, row: 0 },
+                ),
+            )
+            .expect("save parent_a");
+            storage::save_component(
+                dir.path(),
+                &scaffold_component(
+                    "parent_b",
+                    "Parent B",
+                    ComponentKind::ServiceCore,
+                    GridPos { col: 1, row: 0 },
+                ),
+            )
+            .expect("save parent_b");
+            storage::save_component(
+                dir.path(),
+                &scaffold_component(
+                    "other",
+                    "Other",
+                    ComponentKind::Logic,
+                    GridPos { col: 2, row: 0 },
+                ),
+            )
+            .expect("save other");
+
+            let mut project = storage::load_project(dir.path()).expect("load project");
+            project.config.connections.push(Connection {
+                from: "parent_a".into(),
+                to: "new_child".into(),
+                kind: EdgeKind::Contains,
+                label: None,
+            });
+            project.config.connections.push(Connection {
+                from: "parent_b".into(),
+                to: "new_child".into(),
+                kind: EdgeKind::Contains,
+                label: None,
+            });
+            project.config.connections.push(Connection {
+                from: "parent_b".into(),
+                to: "new_child".into(),
+                kind: EdgeKind::Contains,
+                label: Some("dup".into()),
+            });
+            project.config.connections.push(Connection {
+                from: "other".into(),
+                to: "new_child".into(),
+                kind: EdgeKind::DependsOn,
+                label: None,
+            });
+            storage::save_project_config(dir.path(), &project.config).expect("seed connections");
+
+            let out = execute_command(
+                dir.path(),
+                &adapters,
+                Command::Component {
+                    action: ComponentCommand::Add {
+                        id: "new_child".into(),
+                        name: "New Child".into(),
+                        kind: ComponentKindArg::Logic,
+                        parent: Some("parent_b".into()),
+                        description: None,
+                        relative_path: None,
+                        col: None,
+                        row: None,
+                        tag: vec![],
+                        tech: vec![],
+                        file: vec![],
+                        feature: vec![],
+                    },
+                },
+            )
+            .expect("add parented new_child");
+            assert_eq!(out.exit_code, 0);
+
+            let loaded = storage::load_project(dir.path()).expect("reload project");
+            let contains_to_child: Vec<&Connection> = loaded
+                .config
+                .connections
+                .iter()
+                .filter(|c| c.kind == EdgeKind::Contains && c.to == "new_child")
+                .collect();
+            assert_eq!(
+                contains_to_child.len(),
+                1,
+                "expected exactly one Contains edge, got: {contains_to_child:?}"
+            );
+            assert_eq!(contains_to_child[0].from, "parent_b");
+            assert!(
+                loaded.config.connections.iter().any(|c| {
+                    c.from == "other" && c.to == "new_child" && c.kind == EdgeKind::DependsOn
+                }),
+                "non-Contains edge targeting new_child must be preserved"
+            );
+            let findings = audit::audit_project(&loaded);
+            assert!(
+                !findings
+                    .iter()
+                    .any(|f| f.kind == audit::FindingKind::HierarchyDrift),
+                "expected zero HierarchyDrift findings, got: {findings:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn cli_component_crud_propagates_rollback_failures() {
+        let root = Path::new("/tmp/rocket-bench-rollback-test");
+        let cfg = ProjectConfig {
+            name: "test-proj".into(),
+            description: "desc".into(),
+            theme: "crt_amber".into(),
+            active_adapters: vec![],
+            grid: GridConfig { cols: 4, rows: 4 },
+            connections: vec![],
+        };
+        let comp = scaffold_component(
+            "svc_a",
+            "Service A",
+            ComponentKind::ServiceCore,
+            GridPos { col: 0, row: 0 },
+        );
+        let edited = scaffold_component(
+            "svc_a",
+            "Service A Updated",
+            ComponentKind::ServiceCore,
+            GridPos { col: 1, row: 0 },
+        );
+
+        let io_err = |msg: &str| RbError::Io {
+            path: root.join("simulated"),
+            source: std::io::Error::other(msg.to_string()),
+        };
+
+        // 1. Add: rollback succeeds -> original error returned
+        let err = persist_component_add(
+            root,
+            &comp,
+            &cfg,
+            true,
+            |_, _| Ok(()),
+            |_, _| Err(io_err("config write denied")),
+            |_, _| Ok(()),
+        )
+        .expect_err("add config failure should error");
+        let msg = err.to_string();
+        assert!(msg.contains("config write denied"), "got: {msg}");
+        assert!(!msg.contains("rollback failed"), "got: {msg}");
+
+        // 1b. Add: rollback fails -> RbError::Io with primary + rollback error
+        let err = persist_component_add(
+            root,
+            &comp,
+            &cfg,
+            true,
+            |_, _| Ok(()),
+            |_, _| Err(io_err("config write denied")),
+            |_, _| Err(io_err("delete comp failed")),
+        )
+        .expect_err("add rollback failure should error");
+        match err {
+            RbError::Io { path, source } => {
+                assert_eq!(
+                    path,
+                    root.join(".rocket").join("components").join("svc_a.toml")
+                );
+                let s = source.to_string();
+                assert!(s.contains("failed to save project config after adding component svc_a:"));
+                assert!(s.contains("config write denied"));
+                assert!(s.contains("(rollback failed:"));
+                assert!(s.contains("delete comp failed"));
+            }
+            other => panic!("expected RbError::Io, got: {other:?}"),
+        }
+
+        // 2. Edit: rollback succeeds -> original error returned
+        let mut edit_save_calls = 0usize;
+        let err = persist_component_edit(
+            root,
+            &comp,
+            &edited,
+            &cfg,
+            true,
+            |_, _| {
+                edit_save_calls += 1;
+                Ok(())
+            },
+            |_, _| Err(io_err("edit config write denied")),
+        )
+        .expect_err("edit config failure should error");
+        assert_eq!(edit_save_calls, 2);
+        assert!(err.to_string().contains("edit config write denied"));
+        assert!(!err.to_string().contains("rollback failed"));
+
+        // 2b. Edit: rollback fails -> RbError::Io with primary + rollback error
+        let mut edit_save_calls = 0usize;
+        let err = persist_component_edit(
+            root,
+            &comp,
+            &edited,
+            &cfg,
+            true,
+            |_, _| {
+                edit_save_calls += 1;
+                if edit_save_calls == 1 {
+                    Ok(())
+                } else {
+                    Err(io_err("restore svc_a denied"))
+                }
+            },
+            |_, _| Err(io_err("edit config write denied")),
+        )
+        .expect_err("edit rollback failure should error");
+        match err {
+            RbError::Io { path, source } => {
+                assert_eq!(
+                    path,
+                    root.join(".rocket").join("components").join("svc_a.toml")
+                );
+                let s = source.to_string();
+                assert!(s.contains("failed to save project config after editing component svc_a:"));
+                assert!(s.contains("edit config write denied"));
+                assert!(s.contains("(rollback failed:"));
+                assert!(s.contains("restore svc_a denied"));
+            }
+            other => panic!("expected RbError::Io, got: {other:?}"),
+        }
+
+        // Prepare 3 children for Remove tests
+        let make_pair = |cid: &str, col: u16| {
+            let prev = archetype::scaffold_sub_component(
+                cid,
+                cid,
+                ComponentKind::Logic,
+                GridPos { col, row: 1 },
+                "svc_a",
+            );
+            let mut det = prev.clone();
+            det.parent_id = None;
+            (prev, det)
+        };
+        let detached_three = vec![
+            make_pair("child_1", 0),
+            make_pair("child_2", 1),
+            make_pair("child_3", 2),
+        ];
+        let detached_two = vec![make_pair("child_1", 0), make_pair("child_2", 1)];
+
+        // 3a. Remove: child detach fails (rollback succeeds) -> original error
+        let mut rollback_order = Vec::new();
+        let err = persist_component_remove(
+            root,
+            "svc_a",
+            &detached_three,
+            Some((&cfg, &cfg)),
+            |_, c| {
+                if c.parent_id.is_none() {
+                    if c.id == "child_3" {
+                        Err(io_err("detach child_3 denied"))
+                    } else {
+                        Ok(())
+                    }
+                } else {
+                    rollback_order.push(c.id.clone());
+                    Ok(())
+                }
+            },
+            |_, _| Ok(()),
+            |_, _| Ok(()),
+        )
+        .expect_err("child detach failure should error");
+        assert_eq!(rollback_order, vec!["child_2", "child_1"]);
+        assert!(err.to_string().contains("detach child_3 denied"));
+        assert!(!err.to_string().contains("rollback failed"));
+
+        // 3b. Remove: child detach fails (multi-rollback fails) -> "; "-joined RbError::Io
+        let err = persist_component_remove(
+            root,
+            "svc_a",
+            &detached_three,
+            Some((&cfg, &cfg)),
+            |_, c| {
+                if c.parent_id.is_none() {
+                    if c.id == "child_3" {
+                        Err(io_err("detach child_3 denied"))
+                    } else {
+                        Ok(())
+                    }
+                } else {
+                    Err(io_err(&format!("rb {}", c.id)))
+                }
+            },
+            |_, _| Ok(()),
+            |_, _| Ok(()),
+        )
+        .expect_err("child detach rollback failure should error");
+        match err {
+            RbError::Io { path, source } => {
+                assert_eq!(path, root.join(".rocket").join("components"));
+                let s = source.to_string();
+                assert!(s.contains("failed to detach child component child_3:"));
+                assert!(s.contains("detach child_3 denied"));
+                assert!(s.contains("(rollback failed: restore child_2:"));
+                assert!(s.contains("; restore child_1:"));
+            }
+            other => panic!("expected RbError::Io, got: {other:?}"),
+        }
+
+        // 4a. Remove: save_project_config fails (rollback succeeds) -> original error
+        let err = persist_component_remove(
+            root,
+            "svc_a",
+            &detached_two,
+            Some((&cfg, &cfg)),
+            |_, _| Ok(()),
+            |_, _| Err(io_err("remove config denied")),
+            |_, _| Ok(()),
+        )
+        .expect_err("remove config failure should error");
+        assert!(err.to_string().contains("remove config denied"));
+        assert!(!err.to_string().contains("rollback failed"));
+
+        // 4b. Remove: save_project_config fails (multi-rollback fails) -> "; "-joined RbError::Io
+        let err = persist_component_remove(
+            root,
+            "svc_a",
+            &detached_two,
+            Some((&cfg, &cfg)),
+            |_, c| {
+                if c.parent_id.is_none() {
+                    Ok(())
+                } else {
+                    Err(io_err(&format!("rb {}", c.id)))
+                }
+            },
+            |_, _| Err(io_err("remove config denied")),
+            |_, _| Ok(()),
+        )
+        .expect_err("remove config rollback failure should error");
+        match err {
+            RbError::Io { path, source } => {
+                assert_eq!(path, root.join(".rocket").join("project.toml"));
+                let s = source.to_string();
+                assert!(s.contains("failed to save project config while removing component svc_a:"));
+                assert!(s.contains("remove config denied"));
+                assert!(s.contains("(rollback failed: restore child_2:"));
+                assert!(s.contains("; restore child_1:"));
+            }
+            other => panic!("expected RbError::Io, got: {other:?}"),
+        }
+
+        // 5a. Remove: delete_component fails (rollback succeeds) -> original error
+        let err = persist_component_remove(
+            root,
+            "svc_a",
+            &detached_two,
+            Some((&cfg, &cfg)),
+            |_, _| Ok(()),
+            |_, _| Ok(()),
+            |_, _| Err(io_err("delete svc_a denied")),
+        )
+        .expect_err("delete component failure should error");
+        assert!(err.to_string().contains("delete svc_a denied"));
+        assert!(!err.to_string().contains("rollback failed"));
+
+        // 5b. Remove: delete_component fails (config + children rollback fails) -> "; "-joined RbError::Io
+        let mut cfg_calls = 0usize;
+        let err = persist_component_remove(
+            root,
+            "svc_a",
+            &detached_two,
+            Some((&cfg, &cfg)),
+            |_, c| {
+                if c.parent_id.is_none() {
+                    Ok(())
+                } else {
+                    Err(io_err(&format!("rb {}", c.id)))
+                }
+            },
+            |_, _| {
+                cfg_calls += 1;
+                if cfg_calls == 1 {
+                    Ok(())
+                } else {
+                    Err(io_err("restore cfg denied"))
+                }
+            },
+            |_, _| Err(io_err("delete svc_a denied")),
+        )
+        .expect_err("delete component rollback failure should error");
+        match err {
+            RbError::Io { path, source } => {
+                assert_eq!(
+                    path,
+                    root.join(".rocket").join("components").join("svc_a.toml")
+                );
+                let s = source.to_string();
+                assert!(s.contains("failed to delete component svc_a:"));
+                assert!(s.contains("delete svc_a denied"));
+                assert!(s.contains("(rollback failed: restore config:"));
+                assert!(s.contains("restore cfg denied"));
+                assert!(s.contains("; restore child_2:"));
+                assert!(s.contains("; restore child_1:"));
+            }
+            other => panic!("expected RbError::Io, got: {other:?}"),
+        }
     }
 }

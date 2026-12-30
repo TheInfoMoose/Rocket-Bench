@@ -4,17 +4,22 @@ schema_version = 2
 id = "TASK-0194"
 type = "task"
 title = "editor"
-status = "open"
+status = "closed"
 severity = "medium"
 scope_ref = "rocket_bench_tui"
 created_at = "2026-12-30T01:54:26Z"
-updated_at = "2026-12-30T01:54:26Z"
+updated_at = "2026-12-30T04:25:34Z"
 source_ref = "STEP 38B"
 
 [effort]
-logged_time_minutes = 0
+logged_time_minutes = 2
 iteration_count = 1
+last_timer_session = "TASK-0194@2026-12-30T04:23:28Z"
 
 [history]
 recurrence_count = 0
-previous_fixes = []
+
+[[history.previous_fixes]]
+date = "2026-12-30"
+commit = "23a8246"
+summary = "STEP 38B: Add Approved Default Editor Fallback Chain (`nano` -> `micro` -> `scriptui`) & Missing-Editor Error (phased check PASS)"

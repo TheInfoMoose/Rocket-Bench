@@ -186,14 +186,36 @@ fn try_parse_editor_command(raw: &str) -> Option<(String, Vec<String>)> {
     Some((program, iter.collect()))
 }
 
+const DEFAULT_EDITOR_CANDIDATES: [&str; 3] = ["nano", "micro", "scriptui"];
+
+#[derive(Debug, PartialEq, Eq)]
+enum EditorSelection {
+    Configured { program: String, args: Vec<String> },
+    DefaultFallback,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum EditorExit {
+    Success,
+    NonZero(String),
+}
+
+fn select_editor(visual: Option<&str>, editor: Option<&str>) -> EditorSelection {
+    if let Some((program, args)) = visual.and_then(try_parse_editor_command) {
+        return EditorSelection::Configured { program, args };
+    }
+    if let Some((program, args)) = editor.and_then(try_parse_editor_command) {
+        return EditorSelection::Configured { program, args };
+    }
+    EditorSelection::DefaultFallback
+}
+
+#[cfg(test)]
 fn resolve_editor_command(visual: Option<&str>, editor: Option<&str>) -> (String, Vec<String>) {
-    if let Some(parsed) = visual.and_then(try_parse_editor_command) {
-        return parsed;
+    match select_editor(visual, editor) {
+        EditorSelection::Configured { program, args } => (program, args),
+        EditorSelection::DefaultFallback => (DEFAULT_EDITOR_CANDIDATES[0].to_string(), Vec::new()),
     }
-    if let Some(parsed) = editor.and_then(try_parse_editor_command) {
-        return parsed;
-    }
-    ("nano".to_string(), Vec::new())
 }
 
 #[cfg(test)]
@@ -201,14 +223,78 @@ fn parse_editor_command(editor_value: Option<&str>) -> (String, Vec<String>) {
     resolve_editor_command(None, editor_value)
 }
 
+fn run_editor_with<F>(
+    visual: Option<&str>,
+    editor: Option<&str>,
+    file_path: &Path,
+    mut spawn: F,
+) -> RbResult<()>
+where
+    F: FnMut(&str, &[String], &Path) -> io::Result<EditorExit>,
+{
+    match select_editor(visual, editor) {
+        EditorSelection::Configured { program, args } => match spawn(&program, &args, file_path) {
+            Ok(EditorExit::Success) => Ok(()),
+            Ok(EditorExit::NonZero(status)) => Err(RbError::Io {
+                path: file_path.to_path_buf(),
+                source: io::Error::other(format!("editor '{program}' exited with status {status}")),
+            }),
+            Err(source) => Err(RbError::Io {
+                path: file_path.to_path_buf(),
+                source,
+            }),
+        },
+        EditorSelection::DefaultFallback => {
+            for candidate in DEFAULT_EDITOR_CANDIDATES {
+                match spawn(candidate, &[], file_path) {
+                    Ok(EditorExit::Success) => return Ok(()),
+                    Ok(EditorExit::NonZero(status)) => {
+                        return Err(RbError::Io {
+                            path: file_path.to_path_buf(),
+                            source: io::Error::other(format!(
+                                "editor '{candidate}' exited with status {status}"
+                            )),
+                        });
+                    }
+                    Err(err) if err.kind() == io::ErrorKind::NotFound => continue,
+                    Err(source) => {
+                        return Err(RbError::Io {
+                            path: file_path.to_path_buf(),
+                            source,
+                        });
+                    }
+                }
+            }
+            Err(RbError::Io {
+                path: file_path.to_path_buf(),
+                source: io::Error::new(
+                    io::ErrorKind::NotFound,
+                    "no default editor found (tried nano, micro, scriptui); install nano or set $VISUAL/$EDITOR",
+                ),
+            })
+        }
+    }
+}
+
 pub fn suspend_for_editor(terminal: &mut TuiTerminal, file_path: &Path) -> RbResult<()> {
     restore_terminal(terminal)?;
 
     let visual_env = std::env::var("VISUAL").ok();
     let editor_env = std::env::var("EDITOR").ok();
-    let (program, args) = resolve_editor_command(visual_env.as_deref(), editor_env.as_deref());
 
-    let status_res = Command::new(&program).args(&args).arg(file_path).status();
+    let editor_res = run_editor_with(
+        visual_env.as_deref(),
+        editor_env.as_deref(),
+        file_path,
+        |program, args, path| {
+            let status = Command::new(program).args(args).arg(path).status()?;
+            if status.success() {
+                Ok(EditorExit::Success)
+            } else {
+                Ok(EditorExit::NonZero(status.to_string()))
+            }
+        },
+    );
 
     enable_raw_mode().map_err(terminal_io_err)?;
     if let Err(err) = execute!(terminal.backend_mut(), EnterAlternateScreen) {
@@ -221,19 +307,7 @@ pub fn suspend_for_editor(terminal: &mut TuiTerminal, file_path: &Path) -> RbRes
         return Err(terminal_io_err(err));
     }
 
-    let status = status_res.map_err(|source| RbError::Io {
-        path: file_path.to_path_buf(),
-        source,
-    })?;
-
-    if !status.success() {
-        return Err(RbError::Io {
-            path: file_path.to_path_buf(),
-            source: io::Error::other(format!("editor '{program}' exited with status {status}")),
-        });
-    }
-
-    Ok(())
+    editor_res
 }
 
 fn process_pending_editor_with<F>(app: &mut App, mut run_editor: F)
@@ -749,6 +823,179 @@ mod tests {
             parse_editor_command(Some("'/opt/unclosed editor")),
             ("nano".to_string(), Vec::new())
         );
+    }
+
+    #[test]
+    fn run_editor_with_falls_back_through_approved_defaults_on_not_found() {
+        let target = Path::new("/tmp/testuser_component.md");
+
+        for (visual, editor) in [(None, None), (Some("   "), Some("\"/unclosed"))] {
+            // NotFound for nano -> falls back to micro and succeeds.
+            let mut calls = Vec::new();
+            let res = run_editor_with(visual, editor, target, |program, args, path| {
+                assert_eq!(path, target);
+                assert!(args.is_empty());
+                calls.push(program.to_string());
+                if program == "nano" {
+                    Err(io::Error::new(io::ErrorKind::NotFound, "nano missing"))
+                } else {
+                    Ok(EditorExit::Success)
+                }
+            });
+            assert!(res.is_ok());
+            assert_eq!(calls, vec!["nano".to_string(), "micro".to_string()]);
+
+            // NotFound for nano and micro -> falls back to scriptui and succeeds.
+            let mut calls = Vec::new();
+            let res = run_editor_with(visual, editor, target, |program, args, path| {
+                assert_eq!(path, target);
+                assert!(args.is_empty());
+                calls.push(program.to_string());
+                if program == "nano" || program == "micro" {
+                    Err(io::Error::new(io::ErrorKind::NotFound, "missing"))
+                } else {
+                    Ok(EditorExit::Success)
+                }
+            });
+            assert!(res.is_ok());
+            assert_eq!(
+                calls,
+                vec![
+                    "nano".to_string(),
+                    "micro".to_string(),
+                    "scriptui".to_string()
+                ]
+            );
+
+            // NotFound for all 3 -> returns actionable NotFound RbError::Io.
+            let mut calls = Vec::new();
+            let err = run_editor_with(visual, editor, target, |program, args, path| {
+                assert_eq!(path, target);
+                assert!(args.is_empty());
+                calls.push(program.to_string());
+                Err(io::Error::new(io::ErrorKind::NotFound, "missing"))
+            })
+            .expect_err("all default candidates missing should error");
+            assert_eq!(
+                calls,
+                vec![
+                    "nano".to_string(),
+                    "micro".to_string(),
+                    "scriptui".to_string()
+                ]
+            );
+            match err {
+                RbError::Io { path, source } => {
+                    assert_eq!(path, target);
+                    assert_eq!(source.kind(), io::ErrorKind::NotFound);
+                    assert!(
+                        source
+                            .to_string()
+                            .contains("no default editor found (tried nano, micro, scriptui)"),
+                        "unexpected message: {source}"
+                    );
+                }
+                other => panic!("expected RbError::Io, got {other:?}"),
+            }
+
+            // PermissionDenied on nano -> stops immediately without trying micro or scriptui.
+            let mut calls = Vec::new();
+            let err = run_editor_with(visual, editor, target, |program, _args, _path| {
+                calls.push(program.to_string());
+                Err(io::Error::new(
+                    io::ErrorKind::PermissionDenied,
+                    "permission denied",
+                ))
+            })
+            .expect_err("permission denied should fail immediately");
+            assert_eq!(calls, vec!["nano".to_string()]);
+            match err {
+                RbError::Io { path, source } => {
+                    assert_eq!(path, target);
+                    assert_eq!(source.kind(), io::ErrorKind::PermissionDenied);
+                }
+                other => panic!("expected RbError::Io, got {other:?}"),
+            }
+
+            // NonZero exit on nano -> stops immediately without trying micro or scriptui.
+            let mut calls = Vec::new();
+            let err = run_editor_with(visual, editor, target, |program, _args, _path| {
+                calls.push(program.to_string());
+                Ok(EditorExit::NonZero("exit status: 1".to_string()))
+            })
+            .expect_err("non-zero exit should fail immediately");
+            assert_eq!(calls, vec!["nano".to_string()]);
+            match err {
+                RbError::Io { path, source } => {
+                    assert_eq!(path, target);
+                    assert_eq!(
+                        source.to_string(),
+                        "editor 'nano' exited with status exit status: 1"
+                    );
+                }
+                other => panic!("expected RbError::Io, got {other:?}"),
+            }
+        }
+    }
+
+    #[test]
+    fn run_editor_with_does_not_fallback_for_explicit_visual_or_editor() {
+        let target = Path::new("/tmp/testuser_component.md");
+
+        let cases = [
+            (
+                Some("my-editor --wait"),
+                None,
+                "my-editor",
+                vec!["--wait".to_string()],
+            ),
+            (None, Some("custom-ed"), "custom-ed", Vec::new()),
+        ];
+
+        for (visual, editor, expected_program, expected_args) in cases {
+            // NotFound on explicitly configured editor must not fall back.
+            let mut calls = Vec::new();
+            let err = run_editor_with(visual, editor, target, |program, args, path| {
+                assert_eq!(path, target);
+                calls.push((program.to_string(), args.to_vec()));
+                Err(io::Error::new(io::ErrorKind::NotFound, "binary not found"))
+            })
+            .expect_err("missing configured editor should return NotFound");
+            assert_eq!(
+                calls,
+                vec![(expected_program.to_string(), expected_args.clone())]
+            );
+            match err {
+                RbError::Io { path, source } => {
+                    assert_eq!(path, target);
+                    assert_eq!(source.kind(), io::ErrorKind::NotFound);
+                }
+                other => panic!("expected RbError::Io, got {other:?}"),
+            }
+
+            // NonZero exit on explicitly configured editor reports configured program name.
+            let mut calls = Vec::new();
+            let err = run_editor_with(visual, editor, target, |program, args, path| {
+                assert_eq!(path, target);
+                calls.push((program.to_string(), args.to_vec()));
+                Ok(EditorExit::NonZero("exit status: 1".to_string()))
+            })
+            .expect_err("non-zero configured editor should error");
+            assert_eq!(
+                calls,
+                vec![(expected_program.to_string(), expected_args.clone())]
+            );
+            match err {
+                RbError::Io { path, source } => {
+                    assert_eq!(path, target);
+                    assert_eq!(
+                        source.to_string(),
+                        format!("editor '{expected_program}' exited with status exit status: 1")
+                    );
+                }
+                other => panic!("expected RbError::Io, got {other:?}"),
+            }
+        }
     }
 
     #[test]
